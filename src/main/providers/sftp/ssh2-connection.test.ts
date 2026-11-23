@@ -1,7 +1,7 @@
-import { Readable, Writable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionConfig } from '@shared/types/index.js'
 import { TIMEOUTS } from '@shared/constants/index.js'
+import type { SftpOpenFlag } from './connection-types.js'
 import type { Ssh2SftpPort } from './ssh2-connection.js'
 import { Ssh2SftpConnection } from './ssh2-connection.js'
 
@@ -51,15 +51,35 @@ function makeSftp() {
     unlink: vi.fn((_path: string, cb: (error?: Error | null) => void) => cb(null)),
     rename: vi.fn((_from: string, _to: string, cb: (error?: Error | null) => void) => cb(null)),
     chmod: vi.fn((_path: string, _mode: number, cb: (error?: Error | null) => void) => cb(null)),
-    createReadStream: vi.fn(() => Readable.from(['abc'])),
-    createWriteStream: vi.fn(
-      () =>
-        new Writable({
-          write(_chunk, _encoding, callback) {
-            callback()
-          },
-        }),
+    open: vi.fn(
+      (
+        _path: string,
+        _flags: SftpOpenFlag,
+        _mode: number,
+        cb: (error: Error | null | undefined, handle: Buffer) => void,
+      ) => cb(null, Buffer.from('handle')),
     ),
+    read: vi.fn(
+      (
+        _handle: Buffer,
+        _buffer: Buffer,
+        _offset: number,
+        _length: number,
+        _position: number,
+        cb: (error: Error | null | undefined, bytesRead: number) => void,
+      ) => cb(null, 0),
+    ),
+    write: vi.fn(
+      (
+        _handle: Buffer,
+        _buffer: Buffer,
+        _offset: number,
+        _length: number,
+        _position: number,
+        cb: (error?: Error | null) => void,
+      ) => cb(null),
+    ),
+    close: vi.fn((_handle: Buffer, cb: (error?: Error | null) => void) => cb(null)),
   }
 }
 

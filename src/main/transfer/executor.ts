@@ -100,7 +100,7 @@ interface ProgressReporter {
 
 /**
  * 分块事件可能每秒上千次，先在这里按时间窗口合并，再由主进程 ProgressAggregator
- * 按 200ms 批量发给渲染层。flush 保证结束/取消时一定发出最终字节数。
+ * 合并成批发给渲染层。flush 保证结束/取消时一定发出最终字节数。
  */
 function createProgressReporter(
   task: TransferTask,

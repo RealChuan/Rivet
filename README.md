@@ -94,12 +94,13 @@ pnpm run verify
 - `pnpm run verify` 依次执行 typecheck、lint、单元测试、类型测试、i18n 检查、生产依赖审计与打包。
 - `pnpm run build` 产出可运行的免安装目录（`pnpm run verify` 用的是它）；要安装包用 `pnpm run package`。
 - 国内网络卡在 Electron 二进制下载时，先设临时镜像再装依赖：`$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"`（PowerShell）。
-- 真实服务集成测试（provider 层，默认不进 verify）：先起 `scripts/sftp/serve.py` 与 `scripts/dav/serve.py`（或 Docker），再 `RIVET_INTEGRATION=1 pnpm run test:integration`；S3 用例默认连 `127.0.0.1:9000`，可用 `RIVET_S3_ENDPOINT`、`RIVET_S3_BUCKET`、`RIVET_S3_ACCESS_KEY`、`RIVET_S3_SECRET_KEY` 指向任意 S3 兼容端点。SMB 用例默认连 `127.0.0.1:1445`，用 `RIVET_SMB_*` 覆盖。
+- 真实服务集成测试（provider 层，默认不进 verify）：先起 `scripts/sftp/serve.py` 与 `scripts/dav/serve.py`（或 Docker），再 `RIVET_INTEGRATION=1 pnpm run test:integration`；S3 用例默认连 `127.0.0.1:9000`，可用 `RIVET_S3_ENDPOINT`、`RIVET_S3_BUCKET`、`RIVET_S3_ACCESS_KEY`、`RIVET_S3_SECRET_KEY` 指向任意 S3 兼容端点。SMB 用例默认连 `127.0.0.1:1445`，用 `RIVET_SMB_*` 覆盖。加 `RIVET_BENCH=1` 时会额外跑各协议的「上传/下载吞吐」用例（默认只跑正确性，`RIVET_BENCH_PROTOCOLS`、`RIVET_BENCH_SIZE_MB` 可筛选）。
 - E2E 需要 Docker：`pnpm run e2e:servers` → `pnpm run build` → `pnpm run test:e2e` → `pnpm run e2e:servers:down`。E2E 包含 SFTP、SSH 终端、SMB（Samba，SMB2-only）、WebDAV 与 S3（s3mock）。
 - 手动验证 SFTP 页面：`python scripts/sftp/serve.py`（Paramiko，依赖见 `scripts/sftp/requirements.txt`；`--auth publickey`、`--emit-client-key`、`--readonly`、`--rotate-host-key` 切换分支）。
 - 手动验证 SMB 页面：连接真实 SMB2 服务器；不知道共享名时用 `python scripts/smb/list-shares.py <host> --user <user>` 枚举。
 - 手动验证 WebDAV 页面：`python scripts/dav/serve.py`（WsgiDAV，依赖见 `scripts/dav/requirements.txt`；`--auth digest`、`--https`、`--base-path`、`--readonly` 切换分支）。
 - 手动验证 S3 页面：`python scripts/s3/serve.py`（moto，依赖见 `scripts/s3/requirements.txt`；本机没装 Docker 时用）。
+- 传输吞吐探针（Go 1.26+，独立基线工具，不参与 `verify`）：见 [tools/probe/README.md](tools/probe/README.md)。`pnpm run probe -- sftp` 跑单个协议；`pnpm run probe:remote -- --host <ip> --user <user> --password <pass>` 会 SSH 到远端 Docker 主机，起一套独立端口的 e2e 服务并跑完四个协议。它测的是协议与链路上限；Rivet 自身链路用上面集成测试里的吞吐用例测。
 - 更多命令与工程约定见 [AGENTS.md](AGENTS.md)。
 
 ## 架构

@@ -539,6 +539,7 @@ export class TransferService {
     this.taskKeys.delete(taskKey(task))
     this.controllers.delete(taskId)
     this.operationsByTask.delete(taskId)
+    this.options.progress.forget(taskId)
   }
 
   private removeTaskWithEvent(task: TransferTask): void {

@@ -13,6 +13,8 @@ import type {
 } from './connection-types.js'
 import { ProviderError } from '../errors.js'
 import { buildSshAuthConfig, mapSshAuthError } from './auth.js'
+import { SFTP_OPEN_FLAG } from './connection-types.js'
+import { createPipelinedReadStream, createPipelinedWriteStream } from './pipelined-streams.js'
 import { ssh2 } from './ssh2-module.js'
 
 export interface Ssh2Stats {
@@ -38,8 +40,29 @@ export interface Ssh2SftpPort {
   unlink(path: string, callback: (error?: Error | null) => void): void
   rename(from: string, to: string, callback: (error?: Error | null) => void): void
   chmod(path: string, mode: number, callback: (error?: Error | null) => void): void
-  createReadStream(path: string, options: { start: number }): Readable
-  createWriteStream(path: string, options: { flags: SftpOpenFlag; mode: number }): Writable
+  open(
+    path: string,
+    flags: SftpOpenFlag,
+    mode: number,
+    callback: (error: Error | null | undefined, handle: Buffer) => void,
+  ): void
+  read(
+    handle: Buffer,
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number,
+    callback: (error: Error | null | undefined, bytesRead: number) => void,
+  ): void
+  write(
+    handle: Buffer,
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number,
+    callback: (error?: Error | null) => void,
+  ): void
+  close(handle: Buffer, callback: (error?: Error | null) => void): void
 }
 
 export interface Ssh2ClientPort {
@@ -265,17 +288,25 @@ export class Ssh2SftpConnection implements SftpConnection {
     })
   }
 
-  openRead(path: string, start: number, signal: AbortSignal): Promise<Readable> {
+  async openRead(path: string, start: number, signal: AbortSignal): Promise<Readable> {
     signal.throwIfAborted()
-    const stream = this.requireSftp().createReadStream(path, { start })
+    const sftp = this.requireSftp()
+    const handle = await this.call<Buffer>(ERROR_CODE.DOWNLOAD_ERROR, (callback) => {
+      sftp.open(path, SFTP_OPEN_FLAG.READ, 0, (error, opened) => callback(error, opened))
+    })
+    const stream = createPipelinedReadStream(sftp, handle, start)
     signal.addEventListener('abort', () => stream.destroy(), { once: true })
-    return Promise.resolve(stream)
+    return stream
   }
 
-  openWrite(path: string, flags: SftpOpenFlag, signal: AbortSignal): Promise<Writable> {
+  async openWrite(path: string, flags: SftpOpenFlag, signal: AbortSignal): Promise<Writable> {
     signal.throwIfAborted()
-    const stream = this.requireSftp().createWriteStream(path, { flags, mode: UPLOAD_FILE_MODE })
+    const sftp = this.requireSftp()
+    const handle = await this.call<Buffer>(ERROR_CODE.UPLOAD_ERROR, (callback) => {
+      sftp.open(path, flags, UPLOAD_FILE_MODE, (error, opened) => callback(error, opened))
+    })
+    const stream = createPipelinedWriteStream(sftp, handle)
     signal.addEventListener('abort', () => stream.destroy(), { once: true })
-    return Promise.resolve(stream)
+    return stream
   }
 }
