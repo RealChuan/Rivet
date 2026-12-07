@@ -61,7 +61,7 @@ export type TransferOperationType =
   (typeof TRANSFER_OPERATION_TYPE)[keyof typeof TRANSFER_OPERATION_TYPE]
 
 export const TRANSFER_CONFIG = {
-  /** 单文件分块进度合并窗口；与主进程聚合窗口同量级，避免高频 IPC 之外的重复计算。 */
+  /** 单文件分块进度合并窗口；它决定 3s 速度窗口的采样密度，不要跟着 IPC 窗口一起放大。 */
   PROGRESS_THROTTLE_MS: 200,
   DEFAULT_CONCURRENCY: 5,
   MIN_CONCURRENCY: 1,
@@ -85,8 +85,8 @@ export const TRANSFER_CONFIG = {
   DEFAULT_SPEED_LIMIT: 0,
 } as const
 
-/** 主进程进度聚合窗口：同一 task 在窗口内只保留最后一条快照。 */
-export const PROGRESS_BATCH_MS = 200
+/** 主进程进度聚合窗口：同一 task 在窗口内只保留最后一条快照，合并后每 500ms 推一批。 */
+export const PROGRESS_BATCH_MS = 500
 
 /** 失败任务历史上限；超出按 createdAt 淘汰最旧的。 */
 export const MAX_FINISHED_TASKS = 500

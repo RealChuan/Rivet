@@ -5,6 +5,7 @@ import { ERROR_CODE } from '@shared/constants/index.js'
 import type { FileProvider } from '../types.js'
 import { createProvider } from '../registry.js'
 import { createV9uSmbClient } from '../smb/client.js'
+import { BENCH_ENABLED, BENCH_TIMEOUT_MS, protocolSelected, runProtocolBench } from './bench.js'
 import {
   assertIntegrationEnabled,
   env,
@@ -128,4 +129,12 @@ describe('SMB provider 对真实服务', () => {
     await provider.stat(workspace)
     expect(createdSessions - before).toBe(2)
   })
+
+  it.skipIf(!BENCH_ENABLED || !protocolSelected('smb'))(
+    '上传/下载吞吐',
+    async () => {
+      await runProtocolBench('smb', provider, workspace)
+    },
+    BENCH_TIMEOUT_MS,
+  )
 })

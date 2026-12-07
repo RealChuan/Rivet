@@ -47,6 +47,19 @@ jobs:
         shell: bash
         run: pnpm install
 
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/probe/go.mod
+          cache-dependency-path: tools/probe/go.sum
+
+      # 探针是独立 Go 模块，不参与 Electron 构建；这里只保证它可编译、格式与静态检查通过。
+      - name: Check Go probe
+        working-directory: tools/probe
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+
       - name: Run CI checks
         shell: bash
         run: pnpm run verify
@@ -92,6 +105,23 @@ jobs:
           RIVET_INTEGRATION=1 \
           RIVET_SFTP_PRIVATE_KEY=e2e/servers/sftp-keys/id_ed25519 \
           pnpm run test:integration
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/probe/go.mod
+          cache-dependency-path: tools/probe/go.sum
+
+      # 只做四协议的连通与数据正确性冒烟（探针内部校验 SHA-256）。
+      # 共享 runner 的吞吐数字没有比较意义，不对速度做任何断言。
+      - name: Probe all protocols
+        working-directory: tools/probe
+        run: |
+          for protocol in sftp webdav s3 smb; do
+            echo "::group::$protocol"
+            go run . "$protocol" --size 8
+            echo "::endgroup::"
+          done
 
       - name: Install Electron runtime libraries
         run: |

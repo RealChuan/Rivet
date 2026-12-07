@@ -1,5 +1,5 @@
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web'
-import { Readable, Transform } from 'node:stream'
+import { Readable, Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Entry } from '@shared/domain/entry.js'
 import type {
@@ -100,7 +100,7 @@ interface ProgressReporter {
 
 /**
  * 分块事件可能每秒上千次，先在这里按时间窗口合并，再由主进程 ProgressAggregator
- * 按 200ms 批量发给渲染层。flush 保证结束/取消时一定发出最终字节数。
+ * 合并成批发给渲染层。flush 保证结束/取消时一定发出最终字节数。
  */
 function createProgressReporter(
   task: TransferTask,
@@ -596,20 +596,32 @@ export class FileTransferExecutor implements TransferExecutor {
 
     try {
       let transferred = 0
-      const counter = new TransformStream<Uint8Array, Uint8Array>({
-        // 先放行再计数，进度不会跑到数据前面。
-        transform: async (chunk, controller) => {
-          await limiter.consume(chunk.length, signal)
-          transferred += chunk.length
-          reporter.report(transferred)
-          controller.enqueue(chunk)
+      // 与下载段同形：Node 流直接接 provider 的 Web 流，少两层 Web 适配与每块一次 promise 往返。
+      const counter = new Transform({
+        transform(chunk: Buffer, _encoding, callback) {
+          // 先放行再计数，进度不会跑到数据前面。
+          void limiter.consume(chunk.length, signal).then(
+            () => {
+              transferred += chunk.length
+              reporter.report(transferred)
+              callback(null, chunk)
+            },
+            (error: unknown) => {
+              callback(error instanceof Error ? error : new Error('rate limit wait aborted'))
+            },
+          )
         },
       })
 
-      const source = Readable.toWeb(
-        this.options.localFs.createReadStream(task.localPath),
-      ) as ReadableStream<Uint8Array>
-      await source.pipeThrough(counter).pipeTo(handle.stream, { signal })
+      await pipeline(
+        // SFTP 的写是逐请求往返，源端不预取就喂不满在途窗口；HTTP/SMB 由自身流控负责。
+        this.options.localFs.createReadStream(task.localPath, {
+          readAhead: provider.kind === 'sftp',
+        }),
+        counter,
+        Writable.fromWeb(handle.stream),
+        { signal },
+      )
       await handle.commit()
       return { kind: 'completed' }
     } catch (error) {

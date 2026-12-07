@@ -3,6 +3,7 @@ import type { ConnectionConfig } from '@shared/types/connection.js'
 import { ERROR_CODE } from '@shared/constants/index.js'
 import type { FileProvider } from '../types.js'
 import { createProvider } from '../registry.js'
+import { BENCH_ENABLED, BENCH_TIMEOUT_MS, protocolSelected, runProtocolBench } from './bench.js'
 import {
   assertIntegrationEnabled,
   env,
@@ -190,4 +191,12 @@ describe('S3 provider 对真实对象存储', () => {
     expect(names).toContain('item-0')
     expect(names).toContain(`item-${total - 1}`)
   }, 120_000)
+
+  it.skipIf(!BENCH_ENABLED || !protocolSelected('s3'))(
+    '上传/下载吞吐',
+    async () => {
+      await runProtocolBench('s3', provider, workspace)
+    },
+    BENCH_TIMEOUT_MS,
+  )
 })

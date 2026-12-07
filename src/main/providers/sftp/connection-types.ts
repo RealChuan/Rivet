@@ -17,8 +17,9 @@ export interface SftpConnectOptions {
   hostVerifier?: (publicKey: Buffer) => boolean
 }
 
-/** SFTP 打开模式：`w` 覆盖创建，`wx` 只在目标不存在时创建。 */
+/** SFTP 打开模式：`r` 只读，`w` 覆盖创建，`wx` 只在目标不存在时创建。 */
 export const SFTP_OPEN_FLAG = {
+  READ: 'r',
   WRITE: 'w',
   EXCLUSIVE: 'wx',
 } as const

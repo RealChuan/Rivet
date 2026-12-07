@@ -11,7 +11,7 @@ interface QueueSummaryProps {
   showCounts: boolean
 }
 
-/** 收起态汇总行：单独订阅进度，避免每 200ms 重渲染整个面板。 */
+/** 收起态汇总行：单独订阅进度，避免每批进度都重渲染整个面板。 */
 export const QueueSummary = ({ tasks, showCounts }: QueueSummaryProps) => {
   const { t, i18n } = useTranslation()
   const taskProgress = useTransferStore((state) => state.taskProgress)

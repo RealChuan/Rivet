@@ -6,6 +6,7 @@ import type { FileProvider } from '../types.js'
 import { ProviderError } from '../errors.js'
 import { createProvider } from '../registry.js'
 import { parseHostPublicKey, type ParsedHostKey } from '../sftp/host-key.js'
+import { BENCH_ENABLED, BENCH_TIMEOUT_MS, protocolSelected, runProtocolBench } from './bench.js'
 import {
   assertIntegrationEnabled,
   env,
@@ -198,5 +199,13 @@ describe('SFTP provider 对真实服务', () => {
         await keyProvider.disconnect()
       }
     },
+  )
+
+  it.skipIf(!BENCH_ENABLED || !protocolSelected('sftp'))(
+    '上传/下载吞吐',
+    async () => {
+      await runProtocolBench('sftp', provider, workspace)
+    },
+    BENCH_TIMEOUT_MS,
   )
 })

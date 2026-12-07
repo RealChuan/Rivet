@@ -144,7 +144,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   },
 
   handleProgress: (batch) => {
-    // 主进程已按 200ms 窗口聚合，渲染层只合并快照。
+    // 主进程已按聚合窗口合并成批，渲染层只合并快照。
     set(applyBatchToState(batch))
   },
 
