@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,16 +17,22 @@ const transferActions = {
 
 const mockUpdateCurrentPath = vi.fn()
 
-const renderFileView = (options: { filterQuery?: string; currentPath?: string } = {}) =>
-  render(
+let queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+const viewElement = (options: { filterQuery?: string; currentPath?: string } = {}) => (
+  <QueryClientProvider client={queryClient}>
     <TransferActionsContext value={transferActions}>
       <FileView
         sessionId="s1"
         currentPath={options.currentPath ?? '/'}
         filterQuery={options.filterQuery}
       />
-    </TransferActionsContext>,
-  )
+    </TransferActionsContext>
+  </QueryClientProvider>
+)
+
+const renderFileView = (options: { filterQuery?: string; currentPath?: string } = {}) =>
+  render(viewElement(options))
 
 const mockDirectory = {
   files: [] as FileInfo[],
@@ -196,6 +203,7 @@ const cellByName = (name: string): HTMLElement | null =>
   screen.getByText(name).closest('[role="gridcell"]')
 
 beforeEach(() => {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   mockDirectory.files = [FILE]
   mockDirectory.isLoading = false
   mockDirectory.error = null
@@ -265,11 +273,7 @@ describe('FileView', () => {
     await userEvent.click(screen.getByText('docs'))
 
     mockUi.fileViewModes = { s1: 'grid' }
-    rerender(
-      <TransferActionsContext value={transferActions}>
-        <FileView sessionId="s1" currentPath="/" />
-      </TransferActionsContext>,
-    )
+    rerender(viewElement())
 
     await waitFor(() => expect(cellByName('docs')?.getAttribute('aria-selected')).toBe('true'))
   })
@@ -347,11 +351,7 @@ describe('FileView', () => {
     expect(screen.queryByText('.env')).toBeNull()
 
     mockUi.showHiddenFiles = true
-    rerender(
-      <TransferActionsContext value={transferActions}>
-        <FileView sessionId="s1" currentPath="/" />
-      </TransferActionsContext>,
-    )
+    rerender(viewElement())
 
     expect(screen.getByText('.env')).not.toBeNull()
   })

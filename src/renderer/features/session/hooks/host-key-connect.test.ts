@@ -85,13 +85,12 @@ describe('handleConnectWithHostKey', () => {
   it('returns success on a successful connect', async () => {
     mockConnect.mockResolvedValue({
       success: true,
-      value: { sessionId: 'sess-1', capabilities: {} },
+      value: { sessionId: 'sess-1' },
     })
 
     await expect(handleConnectWithHostKey(request, signal)).resolves.toEqual({
-      success: true,
+      status: 'connected',
       sessionId: 'sess-1',
-      retry: false,
     })
     expect(mockSetHostKeyVerificationDialog).not.toHaveBeenCalled()
   })
@@ -127,7 +126,7 @@ describe('handleConnectWithHostKey', () => {
       algorithm: 'ssh-ed25519',
       fingerprint: 'SHA256:new',
     })
-    expect(result).toEqual({ success: false, sessionId: null, retry: true })
+    expect(result).toEqual({ status: 'retry' })
   })
 
   it('returns failure when the user cancels an unknown key', async () => {
@@ -135,9 +134,7 @@ describe('handleConnectWithHostKey', () => {
     cancelDialog()
 
     await expect(handleConnectWithHostKey(request, signal)).resolves.toEqual({
-      success: false,
-      sessionId: null,
-      retry: false,
+      status: 'cancelled',
     })
     expect(mockTrust).not.toHaveBeenCalled()
   })
@@ -154,7 +151,7 @@ describe('handleConnectWithHostKey', () => {
         previousFingerprint: 'SHA256:old',
       }),
     )
-    expect(result).toEqual({ success: false, sessionId: null, retry: true })
+    expect(result).toEqual({ status: 'retry' })
   })
 
   it('returns failure when the user cancels a mismatch', async () => {
@@ -162,9 +159,7 @@ describe('handleConnectWithHostKey', () => {
     cancelDialog()
 
     await expect(handleConnectWithHostKey(request, signal)).resolves.toEqual({
-      success: false,
-      sessionId: null,
-      retry: false,
+      status: 'cancelled',
     })
     expect(mockTrust).not.toHaveBeenCalled()
   })

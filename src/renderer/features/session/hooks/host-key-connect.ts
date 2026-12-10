@@ -9,6 +9,10 @@ import { protocolApi } from '../../../api/protocol.js'
 import { isApiError } from '../../../api/result.js'
 import { useHostKeyStore } from '../../host-key/stores/host-key.js'
 
+/** 重试与取消不携带任何值。 */
+export type ConnectAttempt =
+  { status: 'connected'; sessionId: string } | { status: 'cancelled' } | { status: 'retry' }
+
 /**
  * 指纹确认与连接共用同一个 signal：连接被取消时对话框必须一起收掉，
  * 否则用户点了「取消连接」还卡在指纹框上，等于假取消。
@@ -53,10 +57,13 @@ const showHostKeyVerificationDialog = async (
 export const handleConnectWithHostKey = async (
   request: ConnectRequest,
   signal: AbortSignal,
-): Promise<{ success: boolean; sessionId: string | null; retry: boolean }> => {
+): Promise<ConnectAttempt> => {
   try {
     const result = await protocolApi.connect(request, signal)
-    return { success: true, sessionId: result.sessionId, retry: false }
+    return {
+      status: 'connected',
+      sessionId: result.sessionId,
+    }
   } catch (error) {
     if (!isApiError(error) || signal.aborted) throw error
 
@@ -69,7 +76,7 @@ export const handleConnectWithHostKey = async (
         : HOST_KEY_DIALOG_TYPE.UNKNOWN
     const confirmed = await showHostKeyVerificationDialog(detail, type, signal)
     if (!confirmed) {
-      return { success: false, sessionId: null, retry: false }
+      return { status: 'cancelled' }
     }
 
     await hostKeyApi.trust({
@@ -78,6 +85,6 @@ export const handleConnectWithHostKey = async (
       algorithm: detail.algorithm,
       fingerprint: detail.fingerprint,
     })
-    return { success: false, sessionId: null, retry: true }
+    return { status: 'retry' }
   }
 }

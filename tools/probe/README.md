@@ -1,6 +1,6 @@
 # rivet probe
 
-各协议真实链路的吞吐探针（Go 1.26+）。
+各协议真实链路的吞吐探针（Go 1.27+）。
 
 它测的是协议、服务器和链路的上限，不是 Rivet 的实现。Rivet 自身的传输链路用
 `src/main/providers/integration/*.integration.ts` 里的「上传/下载吞吐」用例测。
@@ -28,7 +28,7 @@ pnpm run probe -- s3 --size 48
 pnpm run probe -- smb --size 256
 
 # 不经过 pnpm
-cd tools/probe; go run . sftp --host 10.1.1.188 --port 22 --user admin --pass '***' --dir /tmp/rivet-probe
+cd tools/probe; go run ./cmd/probe sftp --host 10.1.1.188 --port 22 --user admin --pass '***' --dir /tmp/rivet-probe
 ```
 
 | 参数            | 默认     | 说明                                                          |

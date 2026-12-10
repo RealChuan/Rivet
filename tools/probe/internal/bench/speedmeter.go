@@ -1,4 +1,4 @@
-package main
+package bench
 
 import (
 	"sync"
@@ -13,23 +13,23 @@ type speedSample struct {
 	bytes int64
 }
 
-// speedMeter 记录每次数据推进的时刻与累计字节，口径与 Rivet 的 3s 滑动窗口一致。
-type speedMeter struct {
+// SpeedMeter 记录每次数据推进的时刻与累计字节，口径与 Rivet 的 3s 滑动窗口一致。
+type SpeedMeter struct {
 	mu      sync.Mutex
 	started time.Time
 	total   int64
 	samples []speedSample
 }
 
-func newSpeedMeter() *speedMeter {
-	return &speedMeter{
+func NewSpeedMeter() *SpeedMeter {
+	return &SpeedMeter{
 		started: time.Now(),
 		// 起点样本让「只有一次写入」的协议也能算出整段速度，与 Rivet 的窗口起点一致。
 		samples: []speedSample{{at: 0, bytes: 0}},
 	}
 }
 
-func (m *speedMeter) add(bytes int) {
+func (m *SpeedMeter) Add(bytes int) {
 	if bytes <= 0 {
 		return
 	}
@@ -39,8 +39,8 @@ func (m *speedMeter) add(bytes int) {
 	m.mu.Unlock()
 }
 
-// result 返回累计字节、数据通路的秒数、整段平均与最近 3s 窗口，单位均为 MB/s。
-func (m *speedMeter) result() (bytes int64, seconds float64, average float64, windowed float64) {
+// Result 返回累计字节、数据通路的秒数、整段平均与最近 3s 窗口，单位均为 MB/s。
+func (m *SpeedMeter) Result() (bytes int64, seconds float64, average float64, windowed float64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 

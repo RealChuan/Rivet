@@ -14,6 +14,10 @@ const mockDisconnect = vi.fn()
 const mockSessions: Array<{ sessionId: string }> = []
 const mockLastPath: { value: string | undefined } = { value: undefined }
 
+function connectedAttempt(sessionId = 'sess-1') {
+  return { status: 'connected', sessionId }
+}
+
 vi.mock('./host-key-connect.js', () => ({
   handleConnectWithHostKey: (...args: unknown[]): Promise<unknown> =>
     Promise.resolve(mockHandleConnectWithHostKey(...args)),
@@ -76,11 +80,7 @@ describe('useSessionConnect', () => {
     vi.clearAllMocks()
     useConnectRequestsStore.setState({ pending: {}, lastRequestedId: null })
     mockSessions.length = 0
-    mockHandleConnectWithHostKey.mockResolvedValue({
-      success: true,
-      sessionId: 'sess-1',
-      retry: false,
-    })
+    mockHandleConnectWithHostKey.mockResolvedValue(connectedAttempt())
     mockGetConnectionById.mockReturnValue({ ...mockConfig })
     mockStat.mockReset()
     mockDisconnect.mockResolvedValue(undefined)
@@ -171,11 +171,7 @@ describe('useSessionConnect', () => {
     })
 
     it('returns cancelled when the host key dialog is declined', async () => {
-      mockHandleConnectWithHostKey.mockResolvedValue({
-        success: false,
-        sessionId: null,
-        retry: false,
-      })
+      mockHandleConnectWithHostKey.mockResolvedValue({ status: 'cancelled' })
 
       const { result } = renderHook(() => useSessionConnect())
 
@@ -222,8 +218,8 @@ describe('useSessionConnect', () => {
 
     it('retries when first call returns retry=true then succeeds', async () => {
       mockHandleConnectWithHostKey
-        .mockResolvedValueOnce({ success: false, sessionId: null, retry: true })
-        .mockResolvedValueOnce({ success: true, sessionId: 'sess-1', retry: false })
+        .mockResolvedValueOnce({ status: 'retry' })
+        .mockResolvedValueOnce(connectedAttempt())
 
       const { result } = renderHook(() => useSessionConnect())
 
@@ -250,7 +246,7 @@ describe('useSessionConnect', () => {
       const second = await result.current.connectSession({ connection: mockConfig })
 
       expect(second).toEqual({ status: 'busy' })
-      resolveConnect({ success: true, sessionId: 'sess-1', retry: false })
+      resolveConnect(connectedAttempt())
       await expect(first).resolves.toEqual({ status: 'connected' })
       expect(mockHandleConnectWithHostKey).toHaveBeenCalledTimes(1)
     })

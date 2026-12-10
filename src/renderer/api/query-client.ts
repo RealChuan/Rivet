@@ -33,4 +33,5 @@ export const queryKeys = {
       : (['list', sessionId, path, limit] as const),
   /** 同一会话的全部目录请求；TanStack Query 按前缀匹配，用于批量失效与在飞统计。 */
   session: (sessionId: string) => ['list', sessionId] as const,
+  systemInfo: (sessionId: string) => ['system-info', sessionId] as const,
 }

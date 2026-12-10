@@ -844,3 +844,62 @@ describe('ProtocolService.disconnect', () => {
     expect(response.error.code).toBe(ERROR_CODE.SESSION_NOT_FOUND)
   })
 })
+
+describe('ProtocolService.systemInfo', () => {
+  it('返回 SFTP 系统信息', async () => {
+    const harness = makeHarness()
+    harness.provider.systemInfo = vi.fn(() =>
+      Promise.resolve({
+        commandAccess: true,
+        os: 'Ubuntu 24.04.1 LTS',
+        hostname: 'web-01',
+        disk: { usedBytes: 300, freeBytes: 700 },
+      }),
+    )
+    harness.registerSession()
+
+    const response = await harness.service.systemInfo('s1')
+
+    expect(response.success).toBe(true)
+    if (!response.success) return
+    expect(response.value).toEqual({
+      commandAccess: true,
+      os: 'Ubuntu 24.04.1 LTS',
+      hostname: 'web-01',
+      disk: { usedBytes: 300, freeBytes: 700 },
+    })
+  })
+
+  it('协议不提供系统信息时返回 NOT_SUPPORTED', async () => {
+    const harness = makeHarness()
+    harness.registerSession()
+
+    const response = await harness.service.systemInfo('s1')
+
+    expect(response.success).toBe(false)
+    if (response.success) return
+    expect(response.error.code).toBe(ERROR_CODE.NOT_SUPPORTED)
+  })
+
+  it('探测失败返回 PING_ERROR', async () => {
+    const harness = makeHarness()
+    harness.provider.systemInfo = vi.fn(() => Promise.reject(new Error('probe failed')))
+    harness.registerSession()
+
+    const response = await harness.service.systemInfo('s1')
+
+    expect(response.success).toBe(false)
+    if (response.success) return
+    expect(response.error.code).toBe(ERROR_CODE.PING_ERROR)
+  })
+
+  it('未知会话返回 SESSION_NOT_FOUND', async () => {
+    const harness = makeHarness()
+
+    const response = await harness.service.systemInfo('missing')
+
+    expect(response.success).toBe(false)
+    if (response.success) return
+    expect(response.error.code).toBe(ERROR_CODE.SESSION_NOT_FOUND)
+  })
+})

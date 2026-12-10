@@ -1,4 +1,4 @@
-package main
+package sftp
 
 import (
 	"bytes"
@@ -8,13 +8,16 @@ import (
 	"net"
 	"path"
 	"strconv"
+	"sync"
 	"time"
 
-	"github.com/pkg/sftp"
+	sftpclient "github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
+
+	"rivet/tools/probe/internal/bench"
 )
 
-func runSFTP(args []string) {
+func Run(args []string) {
 	fs := flag.NewFlagSet("sftp", flag.ExitOnError)
 	host := fs.String("host", "127.0.0.1", "server host")
 	port := fs.Int("port", 2222, "server port")
@@ -35,56 +38,56 @@ func runSFTP(args []string) {
 		Timeout:         15 * time.Second,
 	})
 	if err != nil {
-		fail(err)
+		bench.Fail(err)
 	}
 	defer conn.Close()
 
-	client, err := sftp.NewClient(conn)
+	client, err := sftpclient.NewClient(conn)
 	if err != nil {
-		fail(err)
+		bench.Fail(err)
 	}
 	defer client.Close()
 
 	if err := client.MkdirAll(*dir); err != nil {
-		fail(err)
+		bench.Fail(err)
 	}
 
 	remotePath := path.Join(*dir, "probe.bin")
-	data := makePayload(*sizeMB)
+	data := bench.MakePayload(*sizeMB)
 	chunk := *chunkKB * 1024
-	var results []result
+	var results []bench.Result
 
 	if *op == "up" || *op == "both" {
-		meter := newSpeedMeter()
+		meter := bench.NewSpeedMeter()
 		started := time.Now()
 		if err := sftpWrite(client, remotePath, data, chunk, *concurrency, meter); err != nil {
-			fail(err)
+			bench.Fail(err)
 		}
-		results = append(results, meterResult("sftp", "upload", meter, time.Since(started).Seconds()))
+		results = append(results, bench.MeterResult("sftp", "upload", meter, time.Since(started).Seconds()))
 	}
 
 	if *op == "down" || *op == "both" {
-		meter := newSpeedMeter()
+		meter := bench.NewSpeedMeter()
 		started := time.Now()
 		got, err := sftpRead(client, remotePath, int64(len(data)), chunk, *concurrency, meter)
 		if err != nil {
-			fail(err)
+			bench.Fail(err)
 		}
-		results = append(results, meterResult("sftp", "download", meter, time.Since(started).Seconds()))
+		results = append(results, bench.MeterResult("sftp", "download", meter, time.Since(started).Seconds()))
 		if !bytes.Equal(got, data) {
-			fail(errors.New("sftp: downloaded bytes differ from payload"))
+			bench.Fail(errors.New("sftp: downloaded bytes differ from payload"))
 		}
 	}
 
-	printResults(results, *jsonOut)
+	bench.PrintResults(results, *jsonOut)
 }
 
 func sftpWrite(
-	client *sftp.Client,
+	client *sftpclient.Client,
 	remotePath string,
 	data []byte,
 	chunk, concurrency int,
-	meter *speedMeter,
+	meter *bench.SpeedMeter,
 ) error {
 	file, err := client.Create(remotePath)
 	if err != nil {
@@ -99,7 +102,7 @@ func sftpWrite(
 		if written != end-offset {
 			return io.ErrShortWrite
 		}
-		meter.add(written)
+		meter.Add(written)
 		return nil
 	})
 	if closeErr := file.Close(); err == nil {
@@ -109,11 +112,11 @@ func sftpWrite(
 }
 
 func sftpRead(
-	client *sftp.Client,
+	client *sftpclient.Client,
 	remotePath string,
 	size int64,
 	chunk, concurrency int,
-	meter *speedMeter,
+	meter *bench.SpeedMeter,
 ) ([]byte, error) {
 	file, err := client.Open(remotePath)
 	if err != nil {
@@ -130,11 +133,46 @@ func sftpRead(
 		if read != end-offset {
 			return io.ErrUnexpectedEOF
 		}
-		meter.add(read)
+		meter.Add(read)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return buffer, nil
+}
+
+// forEachChunk 把 [0,total) 切成 chunk 大小的区间，最多 concurrency 个并发执行。
+func forEachChunk(total, chunk, concurrency int, run func(offset, end int) error) error {
+	if chunk <= 0 || concurrency <= 0 {
+		return errors.New("chunk and concurrency must be positive")
+	}
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, concurrency)
+	errCh := make(chan error, 1)
+
+	for offset := 0; offset < total; offset += chunk {
+		end := min(offset+chunk, total)
+		sem <- struct{}{}
+		wg.Add(1)
+		go func(start, stop int) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			if err := run(start, stop); err != nil {
+				select {
+				case errCh <- err:
+				default:
+				}
+			}
+		}(offset, end)
+	}
+
+	wg.Wait()
+	select {
+	case err := <-errCh:
+		return err
+	default:
+		return nil
+	}
 }

@@ -40,6 +40,10 @@ vi.mock('./window-factory.js', () => ({
   createAppWindow: vi.fn(() => mockWin),
 }))
 
+vi.mock('./sentry.js', () => ({
+  flushSentry: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock('./main-window.js', () => ({
   setMainWindow: (...args: unknown[]) => mockSetMainWindow(...args),
   getMainWindow: () => mockGetMainWindow(),

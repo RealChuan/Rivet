@@ -119,7 +119,7 @@ jobs:
         run: |
           for protocol in sftp webdav s3 smb; do
             echo "::group::$protocol"
-            go run . "$protocol" --size 8
+            go run ./cmd/probe "$protocol" --size 8
             echo "::endgroup::"
           done
 

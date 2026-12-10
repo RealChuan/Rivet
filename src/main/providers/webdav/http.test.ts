@@ -263,11 +263,14 @@ describe('WebdavHttpClient', () => {
     await server.close()
   })
 
-  it('createDispatcher 把 rejectUnauthorized 传给工厂', () => {
+  it('createDispatcher 把 rejectUnauthorized 和 HTTP/1.1 传给工厂', () => {
     const dispatcher = { dispatch: vi.fn(), close: vi.fn() } as unknown as Dispatcher
     const factory = vi.fn(() => dispatcher)
 
     expect(createDispatcher(false, factory)).toBe(dispatcher)
-    expect(factory).toHaveBeenCalledWith({ connect: { rejectUnauthorized: false } })
+    expect(factory).toHaveBeenCalledWith({
+      connect: { rejectUnauthorized: false },
+      allowH2: false,
+    })
   })
 })

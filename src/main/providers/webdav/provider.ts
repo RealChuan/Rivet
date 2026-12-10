@@ -292,7 +292,9 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileProvid
           write: (chunk) => {
             // PUT 一失败就立刻拒绝后续写入，让 pipeTo 中止本地读取，
             // 否则剩余文件会全部堆在一个没人消费的 PassThrough 里（大文件直接 OOM 闪退）。
-            if (putFailure) return Promise.reject(putFailure)
+            if (putFailure) {
+              return Promise.reject(putFailure)
+            }
             if (body.destroyed) {
               return Promise.reject(
                 new ProviderError(ERROR_CODE.UPLOAD_ERROR, 'WebDAV upload stream was closed'),
@@ -300,10 +302,43 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileProvid
             }
 
             return new Promise<void>((resolve, reject) => {
-              body.write(chunk, (error) => {
-                if (error) reject(error)
-                else resolve()
-              })
+              if (body.destroyed) {
+                reject(
+                  new ProviderError(ERROR_CODE.UPLOAD_ERROR, 'WebDAV upload stream was closed'),
+                )
+                return
+              }
+
+              let settled = false
+              const settle = (error?: Error): void => {
+                if (settled) return
+                settled = true
+                body.off('close', onClose)
+                body.off('error', onError)
+                if (error) {
+                  reject(error)
+                  return
+                }
+                resolve()
+              }
+              const onClose = (): void => {
+                settle(
+                  new ProviderError(ERROR_CODE.UPLOAD_ERROR, 'WebDAV upload stream was closed'),
+                )
+              }
+              const onError = (error: Error): void => {
+                settle(error)
+              }
+
+              body.once('close', onClose)
+              body.once('error', onError)
+              try {
+                body.write(chunk, (error) => {
+                  settle(error ?? undefined)
+                })
+              } catch (error) {
+                settle(error instanceof Error ? error : new Error('WebDAV upload write failed'))
+              }
             })
           },
           close: () =>

@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
+import { PROTOCOL, type ProtocolType } from '@shared/constants/index.js'
 import { formatFileSize } from '@shared/utils/index.js'
 import ParentDirectoryButton from './ParentDirectoryButton.js'
+import { SystemInfoPanel } from './SystemInfoPanel.js'
 
 interface FileExplorerStatusBarProps {
   currentPath: string
@@ -16,9 +18,12 @@ interface FileExplorerStatusBarProps {
   /** 当前目录已列出的条目数（受列举上限截断） */
   listedCount: number
   isFiltering: boolean
+  /** 会话的系统信息入口；只有 SFTP 渲染。 */
+  sessionId?: string | undefined
+  protocol?: ProtocolType | undefined
 }
 
-/** 底部状态条：左侧上级目录，右侧已选/匹配/总数。列表与宫格共用，高度固定，根目录只隐藏左侧按钮。 */
+/** 底部状态条：左侧上级目录与系统信息入口，右侧已选/匹配/总数。列表与宫格共用，高度固定。 */
 export const FileExplorerStatusBar = ({
   currentPath,
   onNavigate,
@@ -28,6 +33,8 @@ export const FileExplorerStatusBar = ({
   visibleCount,
   listedCount,
   isFiltering,
+  sessionId,
+  protocol,
 }: FileExplorerStatusBarProps) => {
   const { t, i18n } = useTranslation()
 
@@ -36,6 +43,12 @@ export const FileExplorerStatusBar = ({
       <div className="flex items-center min-h-7 min-w-0">
         <ParentDirectoryButton currentPath={currentPath} onNavigate={onNavigate} />
       </div>
+      {sessionId !== undefined && protocol === PROTOCOL.SFTP && (
+        <>
+          <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+          <SystemInfoPanel sessionId={sessionId} />
+        </>
+      )}
       <span
         data-testid="file-explorer-count"
         className="ml-auto text-xs text-text-muted tabular-nums whitespace-nowrap"

@@ -8,6 +8,8 @@ export const TIMEOUTS = {
   HEARTBEAT_INTERVAL: 30000,
   /** 连接 Ping 超时时间（5秒） */
   PING: 5000,
+  /** 系统信息探测超时时间（8秒）；一次 exec 加少量文件读取，给高延迟链路留余量 */
+  SYSTEM_INFO: 8000,
   /** 断开连接超时时间（5秒） */
   DISCONNECT: 5000,
   /**

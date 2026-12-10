@@ -22,7 +22,7 @@ import {
   setupTray,
   showMainWindow,
 } from './index.js'
-import { initSentry } from './sentry.js'
+import { initCrashReporting } from './sentry.js'
 
 app.setName(APP_NAME)
 app.enableSandbox()
@@ -76,7 +76,7 @@ function start(): void {
     showMainWindow()
   })
 
-  initSentry()
+  initCrashReporting()
   void app.whenReady().then(bootstrap)
   setupAppLifecycle()
 }

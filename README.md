@@ -100,7 +100,7 @@ pnpm run verify
 - 手动验证 SMB 页面：连接真实 SMB2 服务器；不知道共享名时用 `python scripts/smb/list-shares.py <host> --user <user>` 枚举。
 - 手动验证 WebDAV 页面：`python scripts/dav/serve.py`（WsgiDAV，依赖见 `scripts/dav/requirements.txt`；`--auth digest`、`--https`、`--base-path`、`--readonly` 切换分支）。
 - 手动验证 S3 页面：`python scripts/s3/serve.py`（moto，依赖见 `scripts/s3/requirements.txt`；本机没装 Docker 时用）。
-- 传输吞吐探针（Go 1.26+，独立基线工具，不参与 `verify`）：见 [tools/probe/README.md](tools/probe/README.md)。`pnpm run probe -- sftp` 跑单个协议；`pnpm run probe:remote -- --host <ip> --user <user> --password <pass>` 会 SSH 到远端 Docker 主机，起一套独立端口的 e2e 服务并跑完四个协议。它测的是协议与链路上限；Rivet 自身链路用上面集成测试里的吞吐用例测。
+- 传输吞吐探针（Go 1.27+，独立基线工具，不参与 `verify`）：见 [tools/probe/README.md](tools/probe/README.md)。`pnpm run probe -- sftp` 跑单个协议；`pnpm run probe:remote -- --host <ip> --user <user> --password <pass>` 会 SSH 到远端 Docker 主机，起一套独立端口的 e2e 服务并跑完四个协议。它测的是协议与链路上限；Rivet 自身链路用上面集成测试里的吞吐用例测。
 - 更多命令与工程约定见 [AGENTS.md](AGENTS.md)。
 
 ## 架构

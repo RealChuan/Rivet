@@ -511,6 +511,8 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
           visibleCount={sortedFiles.length}
           listedCount={files.length}
           isFiltering={isFiltering}
+          sessionId={sessionId}
+          protocol={connection?.protocol}
         />
 
         <FileExplorerDialogs

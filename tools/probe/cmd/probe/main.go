@@ -3,6 +3,11 @@ package main
 import (
 	"fmt"
 	"os"
+
+	"rivet/tools/probe/internal/s3"
+	"rivet/tools/probe/internal/sftp"
+	"rivet/tools/probe/internal/smb"
+	"rivet/tools/probe/internal/webdav"
 )
 
 func usage() {
@@ -43,18 +48,22 @@ func main() {
 	}
 
 	switch args[0] {
-	case "sftp":
-		runSFTP(args[1:])
-	case "webdav":
-		runWebDAV(args[1:])
-	case "s3":
-		runS3(args[1:])
-	case "smb":
-		runSMB(args[1:])
 	case "help", "-h", "--help":
 		usage()
-	default:
+		return
+	}
+
+	runners := map[string]func([]string){
+		"sftp":   sftp.Run,
+		"webdav": webdav.Run,
+		"s3":     s3.Run,
+		"smb":    smb.Run,
+	}
+
+	run, ok := runners[args[0]]
+	if !ok {
 		usage()
 		os.Exit(2)
 	}
+	run(args[1:])
 }

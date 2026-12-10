@@ -4,6 +4,7 @@ import type {
   FileInfo,
   ListBucketsRequest,
   OperationResult,
+  SystemInfo,
 } from '../types/index.js'
 import { SHARE_LINK_MAX_TTL_SECONDS } from '../constants/protocol.js'
 import { defineContract } from './define.js'
@@ -13,6 +14,7 @@ const connectRequestSchema = z.custom<ConnectRequest>()
 const listBucketsRequestSchema = z.custom<ListBucketsRequest>()
 const fileInfoSchema = z.custom<FileInfo>()
 const operationResultSchema = z.custom<OperationResult>()
+const systemInfoSchema = z.custom<SystemInfo>()
 
 /**
  * `requestId` 只作为请求参数存在：渲染层用它把 AbortSignal 桥接成主进程取消，
@@ -42,6 +44,11 @@ export const protocolContract = defineContract({
   'protocol.stat': {
     args: [z.string(), z.string(), z.string().optional()],
     result: resultSchemaOf(fileInfoSchema),
+  },
+  /** 只有 SFTP 会话提供系统信息。 */
+  'protocol.systemInfo': {
+    args: [z.string()],
+    result: resultSchemaOf(systemInfoSchema),
   },
   'protocol.mkdir': {
     args: [z.string(), z.string(), z.string().optional()],

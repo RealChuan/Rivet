@@ -1,4 +1,4 @@
-package main
+package s3
 
 import (
 	"bytes"
@@ -14,10 +14,12 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
+	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"rivet/tools/probe/internal/bench"
 )
 
-func runS3(args []string) {
+func Run(args []string) {
 	fs := flag.NewFlagSet("s3", flag.ExitOnError)
 	endpoint := fs.String("endpoint", "http://127.0.0.1:9000", "S3 endpoint")
 	bucket := fs.String("bucket", "rivet", "bucket name")
@@ -42,10 +44,10 @@ func runS3(args []string) {
 		awsconfig.WithClientLogMode(aws.LogRetries),
 	)
 	if err != nil {
-		fail(err)
+		bench.Fail(err)
 	}
 
-	client := s3.NewFromConfig(awsCfg, func(options *s3.Options) {
+	client := awss3.NewFromConfig(awsCfg, func(options *awss3.Options) {
 		options.BaseEndpoint = aws.String(*endpoint)
 		options.UsePathStyle = true
 		// 探针用不可回退的流式 body；关掉默认的输入/输出校验和，避免为算 CRC 要求可 seek。
@@ -54,51 +56,51 @@ func runS3(args []string) {
 	})
 
 	key := path.Join(*dir, "probe.bin")
-	data := makePayload(*sizeMB)
-	var results []result
+	data := bench.MakePayload(*sizeMB)
+	var results []bench.Result
 
 	if *op == "up" || *op == "both" {
-		meter := newSpeedMeter()
+		meter := bench.NewSpeedMeter()
 		started := time.Now()
 		// SigV4 需要先算一次 body hash，非可回退的流会直接失败；这里交给 SDK 处理，
 		// 上传按整次请求计时，窗口退化为整段，与一次写入的语义一致。
-		_, putErr := client.PutObject(ctx, &s3.PutObjectInput{
+		_, putErr := client.PutObject(ctx, &awss3.PutObjectInput{
 			Bucket:        aws.String(*bucket),
 			Key:           aws.String(key),
 			Body:          bytes.NewReader(data),
 			ContentLength: aws.Int64(int64(len(data))),
 		})
 		if putErr != nil {
-			fail(putErr)
+			bench.Fail(putErr)
 		}
-		meter.add(len(data))
-		results = append(results, meterResult("s3", "upload", meter, time.Since(started).Seconds()))
+		meter.Add(len(data))
+		results = append(results, bench.MeterResult("s3", "upload", meter, time.Since(started).Seconds()))
 	}
 
 	if *op == "down" || *op == "both" {
-		meter := newSpeedMeter()
+		meter := bench.NewSpeedMeter()
 		started := time.Now()
-		object, err := client.GetObject(ctx, &s3.GetObjectInput{
+		object, err := client.GetObject(ctx, &awss3.GetObjectInput{
 			Bucket: aws.String(*bucket),
 			Key:    aws.String(key),
 		})
 		if err != nil {
-			fail(err)
+			bench.Fail(err)
 		}
 		hash := sha256.New()
-		_, copyErr := io.Copy(meterWriter{target: hash, meter: meter}, object.Body)
+		_, copyErr := io.Copy(bench.MeterWriter{Target: hash, Meter: meter}, object.Body)
 		closeErr := object.Body.Close()
 		if copyErr != nil {
-			fail(copyErr)
+			bench.Fail(copyErr)
 		}
 		if closeErr != nil {
-			fail(closeErr)
+			bench.Fail(closeErr)
 		}
-		results = append(results, meterResult("s3", "download", meter, time.Since(started).Seconds()))
-		if hex.EncodeToString(hash.Sum(nil)) != sha256hex(data) {
-			fail(errors.New("s3: downloaded bytes differ from payload"))
+		results = append(results, bench.MeterResult("s3", "download", meter, time.Since(started).Seconds()))
+		if hex.EncodeToString(hash.Sum(nil)) != bench.SHA256Hex(data) {
+			bench.Fail(errors.New("s3: downloaded bytes differ from payload"))
 		}
 	}
 
-	printResults(results, *jsonOut)
+	bench.PrintResults(results, *jsonOut)
 }

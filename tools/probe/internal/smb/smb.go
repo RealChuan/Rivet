@@ -1,4 +1,4 @@
-package main
+package smb
 
 import (
 	"bytes"
@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/hirochachacha/go-smb2"
+
+	"rivet/tools/probe/internal/bench"
 )
 
-func runSMB(args []string) {
+func Run(args []string) {
 	fs := flag.NewFlagSet("smb", flag.ExitOnError)
 	host := fs.String("host", "127.0.0.1", "server host")
 	port := fs.Int("port", 1445, "server port")
@@ -34,7 +36,7 @@ func runSMB(args []string) {
 		15*time.Second,
 	)
 	if err != nil {
-		fail(err)
+		bench.Fail(err)
 	}
 
 	dialer := &smb2.Dialer{
@@ -43,66 +45,66 @@ func runSMB(args []string) {
 	conn, err := dialer.Dial(tcpConn)
 	if err != nil {
 		_ = tcpConn.Close()
-		fail(err)
+		bench.Fail(err)
 	}
 	defer func() { _ = conn.Logoff() }()
 
 	remote, err := conn.Mount(*share)
 	if err != nil {
-		fail(err)
+		bench.Fail(err)
 	}
 	defer func() { _ = remote.Umount() }()
 
 	if err := remote.MkdirAll(*dir, 0o755); err != nil {
-		fail(err)
+		bench.Fail(err)
 	}
 
 	remotePath := path.Join(*dir, "probe.bin")
-	data := makePayload(*sizeMB)
-	var results []result
+	data := bench.MakePayload(*sizeMB)
+	var results []bench.Result
 
 	if *op == "up" || *op == "both" {
-		meter := newSpeedMeter()
+		meter := bench.NewSpeedMeter()
 		started := time.Now()
 		file, err := remote.Create(remotePath)
 		if err != nil {
-			fail(err)
+			bench.Fail(err)
 		}
-		written, writeErr := io.Copy(meterWriter{target: file, meter: meter}, bytes.NewReader(data))
+		written, writeErr := io.Copy(bench.MeterWriter{Target: file, Meter: meter}, bytes.NewReader(data))
 		closeErr := file.Close()
 		if writeErr != nil {
-			fail(writeErr)
+			bench.Fail(writeErr)
 		}
 		if closeErr != nil {
-			fail(closeErr)
+			bench.Fail(closeErr)
 		}
 		if written != int64(len(data)) {
-			fail(io.ErrShortWrite)
+			bench.Fail(io.ErrShortWrite)
 		}
-		results = append(results, meterResult("smb", "upload", meter, time.Since(started).Seconds()))
+		results = append(results, bench.MeterResult("smb", "upload", meter, time.Since(started).Seconds()))
 	}
 
 	if *op == "down" || *op == "both" {
-		meter := newSpeedMeter()
+		meter := bench.NewSpeedMeter()
 		started := time.Now()
 		file, err := remote.Open(remotePath)
 		if err != nil {
-			fail(err)
+			bench.Fail(err)
 		}
 		hash := sha256.New()
-		_, copyErr := io.Copy(meterWriter{target: hash, meter: meter}, file)
+		_, copyErr := io.Copy(bench.MeterWriter{Target: hash, Meter: meter}, file)
 		closeErr := file.Close()
 		if copyErr != nil {
-			fail(copyErr)
+			bench.Fail(copyErr)
 		}
 		if closeErr != nil {
-			fail(closeErr)
+			bench.Fail(closeErr)
 		}
-		results = append(results, meterResult("smb", "download", meter, time.Since(started).Seconds()))
-		if hex.EncodeToString(hash.Sum(nil)) != sha256hex(data) {
-			fail(errors.New("smb: downloaded bytes differ from payload"))
+		results = append(results, bench.MeterResult("smb", "download", meter, time.Since(started).Seconds()))
+		if hex.EncodeToString(hash.Sum(nil)) != bench.SHA256Hex(data) {
+			bench.Fail(errors.New("smb: downloaded bytes differ from payload"))
 		}
 	}
 
-	printResults(results, *jsonOut)
+	bench.PrintResults(results, *jsonOut)
 }

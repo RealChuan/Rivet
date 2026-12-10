@@ -23,7 +23,12 @@ import { Client } from 'ssh2'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
+const rawArgs = process.argv.slice(2)
+// 包一层 pnpm/npm 时会把 `--` 原样传进来，parseArgs 会把它当作选项结束符，先跳过一个前导分隔符。
+if (rawArgs[0] === '--') rawArgs.shift()
+
 const { values } = parseArgs({
+  args: rawArgs,
   options: {
     host: { type: 'string' },
     'ssh-port': { type: 'string' },
@@ -166,7 +171,7 @@ function waitForPort(port, timeoutMs) {
 }
 
 function runProbe(protocol) {
-  const args = ['run', '.']
+  const args = ['run', './cmd/probe']
   if (protocol === 'sftp') {
     args.push(
       'sftp',

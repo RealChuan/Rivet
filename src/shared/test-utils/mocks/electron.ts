@@ -36,6 +36,7 @@ export const app = {
     return paths[name] ?? '/tmp'
   }),
   getName: vi.fn(() => 'Rivet'),
+  getVersion: vi.fn(() => '0.0.1'),
   isPackaged: vi.fn(() => false),
   getAppPath: vi.fn(() => '/app'),
   getLocale: vi.fn(() => 'zh-CN'),
@@ -81,6 +82,15 @@ export const BrowserWindow = Object.assign(
     fromWebContents: vi.fn(() => null),
   },
 )
+
+// === Crash Reporter ===
+export const crashReporter = {
+  start: vi.fn(),
+  getLastCrashReport: vi.fn(() => null),
+  getUploadedReports: vi.fn(() => []),
+  addExtraParameter: vi.fn(),
+  removeExtraParameter: vi.fn(),
+}
 
 // === NativeTheme ===
 export const nativeTheme = {

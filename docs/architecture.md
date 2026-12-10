@@ -15,6 +15,8 @@
 
 `FileProvider` 是协议边界：连接、列目录、stat、读写、重命名、删除、复制/移动。provider 工厂按协议创建实现，SFTP、SMB、WebDAV 与 S3 不互相感知。请求注册表拥有取消与超时：渲染层取消映射成 `cancel` 请求，超时在主进程收敛为 `REQUEST_TIMEOUT`。
 
+WebDAV 的 HTTP 层固定走 HTTP/1.1（`createDispatcher` 传 `allowH2: false`）。undici@8 默认允许 ALPN 协商 h2，但 h2 在上传请求被 abort 时存在流清理缺陷，可能把发送队列膨胀到 GiB 级并触发主进程 PartitionAlloc OOM（[undici#6187](https://github.com/nodejs/undici/issues/6187)、[undici#6181](https://github.com/nodejs/undici/issues/6181)）；恢复 h2 前需要先确认 undici/Node 已修复该取消路径。
+
 主机密钥是两阶段：`hostVerifier` 只做同步判定；未知/不匹配以 `HOST_KEY_*` 错误返回，渲染层确认后写 known-hosts 并重连。known-hosts 以 `host:port` + 算法为键。
 
 ## 4. 传输

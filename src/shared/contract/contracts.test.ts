@@ -45,6 +45,7 @@ describe('通道契约', () => {
       'protocol.listBuckets',
       'protocol.list',
       'protocol.stat',
+      'protocol.systemInfo',
       'protocol.mkdir',
       'protocol.rename',
       'protocol.chmod',

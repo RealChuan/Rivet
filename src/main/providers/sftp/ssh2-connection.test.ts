@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionConfig } from '@shared/types/index.js'
-import { TIMEOUTS } from '@shared/constants/index.js'
+import { ERROR_CODE, TIMEOUTS } from '@shared/constants/index.js'
 import type { SftpOpenFlag } from './connection-types.js'
 import type { Ssh2SftpPort } from './ssh2-connection.js'
 import { Ssh2SftpConnection } from './ssh2-connection.js'
@@ -51,6 +51,16 @@ function makeSftp() {
     unlink: vi.fn((_path: string, cb: (error?: Error | null) => void) => cb(null)),
     rename: vi.fn((_from: string, _to: string, cb: (error?: Error | null) => void) => cb(null)),
     chmod: vi.fn((_path: string, _mode: number, cb: (error?: Error | null) => void) => cb(null)),
+    ext_openssh_statvfs: vi.fn(
+      (_path: string, cb: (error: Error | undefined, fsInfo?: unknown) => void) =>
+        cb(undefined, {
+          f_bsize: 4096,
+          f_frsize: 4096,
+          f_blocks: 1000,
+          f_bfree: 400,
+          f_bavail: 300,
+        }),
+    ),
     open: vi.fn(
       (
         _path: string,
@@ -83,9 +93,12 @@ function makeSftp() {
   }
 }
 
-function makeClient(options: { autoReady?: boolean; sftp?: Ssh2SftpPort } = {}) {
+function makeClient(
+  options: { autoReady?: boolean; sftp?: Ssh2SftpPort; remoteVer?: string } = {},
+) {
   const listeners = new Map<string, Listener[]>()
   const client = {
+    _remoteVer: options.remoteVer,
     on: vi.fn((event: string, listener: Listener) => {
       listeners.set(event, [...(listeners.get(event) ?? []), listener])
     }),
@@ -104,6 +117,7 @@ function makeClient(options: { autoReady?: boolean; sftp?: Ssh2SftpPort } = {}) 
     sftp: vi.fn((cb: (error?: Error | null, sftp?: Ssh2SftpPort) => void) => {
       queueMicrotask(() => cb(null, options.sftp ?? makeSftp()))
     }),
+    exec: vi.fn(),
     emit,
   }
 
@@ -117,6 +131,15 @@ function makeClient(options: { autoReady?: boolean; sftp?: Ssh2SftpPort } = {}) 
 describe('Ssh2SftpConnection', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
+  })
+
+  it('connect 记录 SSH 服务端标识', async () => {
+    const client = makeClient({ remoteVer: 'OpenSSH_8.4p1' })
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+
+    expect(connection.sshVersion()).toBe('OpenSSH_8.4p1')
   })
 
   it('connect 把认证配置与 hostVerifier 交给 ssh2', async () => {
@@ -259,5 +282,83 @@ describe('Ssh2SftpConnection', () => {
     controller.abort()
 
     expect(stream.destroyed).toBe(true)
+  })
+
+  it('statvfs 映射 OpenSSH 扩展字段', async () => {
+    const sftp = makeSftp()
+    const client = makeClient({ sftp })
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+
+    await expect(connection.statvfs('/')).resolves.toEqual({
+      blockSize: 4096,
+      fragmentSize: 4096,
+      blocks: 1000,
+      freeBlocks: 400,
+      availableBlocks: 300,
+    })
+  })
+
+  it('statvfs 在服务端未声明扩展时返回 null', async () => {
+    const sftp = makeSftp()
+    sftp.ext_openssh_statvfs.mockImplementation(() => {
+      throw new Error('Server does not support this extended request')
+    })
+    const client = makeClient({ sftp })
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+
+    await expect(connection.statvfs('/')).resolves.toBeNull()
+  })
+
+  it('exec 收集 stdout 并在通道关闭时返回', async () => {
+    const client = makeClient()
+    const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
+    const channel = {
+      on: (event: string, listener: (...args: unknown[]) => void): void => {
+        listeners.set(event, [...(listeners.get(event) ?? []), listener])
+      },
+      close: vi.fn(() => {
+        for (const listener of listeners.get('close') ?? []) listener()
+      }),
+    }
+    const emit = (event: string, ...args: unknown[]): void => {
+      for (const listener of listeners.get(event) ?? []) listener(...args)
+    }
+    client.exec.mockImplementation(
+      (_command: string, callback: (error?: Error | null, channel?: unknown) => void) => {
+        callback(undefined, channel)
+      },
+    )
+
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+
+    const pending = connection.exec('uname -a')
+    emit('data', Buffer.from('Linux'))
+    emit('data', Buffer.from(' host'))
+    emit('close')
+
+    await expect(pending).resolves.toBe('Linux host')
+  })
+
+  it('exec 中止时关闭通道并返回 REQUEST_ABORTED', async () => {
+    const client = makeClient()
+    const channel = { on: vi.fn(), close: vi.fn() }
+    client.exec.mockImplementation(
+      (_command: string, callback: (error?: Error | null, channel?: unknown) => void) => {
+        callback(undefined, channel)
+      },
+    )
+
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+
+    const controller = new AbortController()
+    const pending = connection.exec('uname -a', controller.signal)
+    controller.abort()
+
+    await expect(pending).rejects.toMatchObject({ code: ERROR_CODE.REQUEST_ABORTED })
+    expect(channel.close).toHaveBeenCalled()
   })
 })

@@ -329,6 +329,26 @@ export default interface Resources {
     "sortButton": {
       "sortConnections": "Sort Connections"
     },
+    "systemInfo": {
+      "commandUnavailable": "This server does not allow commands; only disk usage is available.",
+      "cpu": "CPU",
+      "cpuCores": "{{count}} core" | "{{count}} cores",
+      "cpuUsage": "CPU usage",
+      "disk": "Disk",
+      "ipAddresses": "IP addresses",
+      "load": "Load (1/5/15 min)",
+      "loadFailed": "Could not read system info",
+      "memory": "Memory",
+      "refresh": "Refresh",
+      "retry": "Retry",
+      "swap": "Swap",
+      "title": "System info",
+      "unavailable": "System info is unavailable.",
+      "uptime": "Uptime",
+      "uptimeDaysHours": "{{days}}d {{hours}}h",
+      "uptimeHoursMinutes": "{{hours}}h {{minutes}}m",
+      "uptimeMinutes": "{{minutes}}m"
+    },
     "targetFolderDialog": {
       "title": "Select Target Folder"
     },

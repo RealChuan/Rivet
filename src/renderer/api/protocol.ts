@@ -3,6 +3,7 @@ import type {
   FileInfo,
   ListBucketsRequest,
   OperationResult,
+  SystemInfo,
 } from '@shared/types/index.js'
 import { forwardAbort } from './abort.js'
 import { unwrap } from './result.js'
@@ -69,6 +70,10 @@ export const protocolApi = {
       dispose()
     }
   },
+
+  /** SFTP 专用：打开系统信息面板时按需探测。 */
+  systemInfo: async (sessionId: string): Promise<SystemInfo> =>
+    unwrap(await window.electronAPI.protocol.systemInfo(sessionId)),
 
   mkdir: async (sessionId: string, path: string): Promise<void> => {
     unwrap(await window.electronAPI.protocol.mkdir(sessionId, path))

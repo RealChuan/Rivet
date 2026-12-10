@@ -10,6 +10,7 @@ import type {
   SftpConnectOptions,
   SftpConnection,
   SftpOpenFlag,
+  SftpStatVfs,
 } from './connection-types.js'
 import { ProviderError } from '../errors.js'
 import { buildSshAuthConfig, mapSshAuthError } from './auth.js'
@@ -32,6 +33,15 @@ export interface Ssh2DirEntry {
   attrs: Ssh2Stats
 }
 
+/** `statvfs@openssh.com` 响应，字段与 OpenSSH 的 statvfs(2) 一致。 */
+export interface Ssh2StatVfs {
+  f_bsize: number
+  f_frsize: number
+  f_blocks: number
+  f_bfree: number
+  f_bavail: number
+}
+
 export interface Ssh2SftpPort {
   readdir(path: string, callback: (error: Error | undefined, entries: Ssh2DirEntry[]) => void): void
   stat(path: string, callback: (error: Error | undefined, attrs: Ssh2Stats) => void): void
@@ -40,6 +50,10 @@ export interface Ssh2SftpPort {
   unlink(path: string, callback: (error?: Error | null) => void): void
   rename(from: string, to: string, callback: (error?: Error | null) => void): void
   chmod(path: string, mode: number, callback: (error?: Error | null) => void): void
+  ext_openssh_statvfs(
+    path: string,
+    callback: (error: Error | undefined, fsInfo: Ssh2StatVfs | undefined) => void,
+  ): void
   open(
     path: string,
     flags: SftpOpenFlag,
@@ -65,6 +79,13 @@ export interface Ssh2SftpPort {
   close(handle: Buffer, callback: (error?: Error | null) => void): void
 }
 
+export interface Ssh2ExecStreamPort {
+  on(event: 'data', listener: (chunk: Buffer) => void): void
+  on(event: 'close', listener: () => void): void
+  on(event: 'error', listener: (error: Error) => void): void
+  close(): void
+}
+
 export interface Ssh2ClientPort {
   on(event: 'ready', listener: () => void): void
   on(event: 'error', listener: (error: Error) => void): void
@@ -73,6 +94,12 @@ export interface Ssh2ClientPort {
   connect(options: Record<string, unknown>): void
   end(): void
   sftp(callback: (error: Error | undefined, sftp: Ssh2SftpPort) => void): void
+  exec(
+    command: string,
+    callback: (error: Error | undefined, channel: Ssh2ExecStreamPort) => void,
+  ): void
+  /** ssh2 的私有字段：握手完成后是服务端标识，例如 OpenSSH_8.4p1。 */
+  readonly _remoteVer?: string | undefined
 }
 
 /** ssh2 把 SFTP 状态码放在 `error.code`（数值），这里只映射语义稳定且可区分的几个。 */
@@ -81,6 +108,9 @@ const SFTP_STATUS = {
   PERMISSION_DENIED: 3,
   OP_UNSUPPORTED: 8,
 } as const
+
+/** ssh2 在服务端未声明 `statvfs@openssh.com` 时同步抛出这句固定文案。 */
+const UNSUPPORTED_EXTENSION_MESSAGE = 'Server does not support this extended request'
 
 function mapSftpStatus(error: Error, fallback: ErrorCode): ErrorCode {
   const status = 'code' in error && typeof error.code === 'number' ? error.code : undefined
@@ -92,6 +122,9 @@ function mapSftpStatus(error: Error, fallback: ErrorCode): ErrorCode {
 
 /** 上传文件的默认权限位（rw-r--r--），服务端 umask 可能再收窄。 */
 const UPLOAD_FILE_MODE = 0o644
+
+/** 系统信息只读取几个小文件；超过这个长度的输出按截断处理，避免占用内存。 */
+const MAX_EXEC_OUTPUT_CHARS = 64 * 1024
 
 const MODE_BITS = ['---', '--x', '-w-', '-wx', 'r--', 'r-x', 'rw-', 'rwx'] as const
 
@@ -130,6 +163,7 @@ export class Ssh2SftpConnection implements SftpConnection {
   private readonly deps: { createClient?: () => Ssh2ClientPort }
   private client: Ssh2ClientPort | undefined
   private sftp: Ssh2SftpPort | undefined
+  private remoteVersion: string | undefined
 
   constructor(config: ConnectionConfig, deps: { createClient?: () => Ssh2ClientPort } = {}) {
     this.config = config
@@ -162,7 +196,7 @@ export class Ssh2SftpConnection implements SftpConnection {
 
   async connect(credentials: Credentials, opts?: SftpConnectOptions): Promise<void> {
     const auth = await buildSshAuthConfig(credentials)
-    const client = this.deps.createClient?.() ?? new ssh2.Client()
+    const client: Ssh2ClientPort = this.deps.createClient?.() ?? new ssh2.Client()
     this.client = client
 
     const connectOptions: Record<string, unknown> = {
@@ -181,6 +215,7 @@ export class Ssh2SftpConnection implements SftpConnection {
     try {
       await new Promise<void>((resolve, reject) => {
         const onReady = (): void => {
+          this.remoteVersion = client._remoteVer
           cleanup()
           resolve()
         }
@@ -218,6 +253,7 @@ export class Ssh2SftpConnection implements SftpConnection {
     } catch (error) {
       this.client = undefined
       this.sftp = undefined
+      this.remoteVersion = undefined
       client.end()
       throw error
     }
@@ -227,13 +263,128 @@ export class Ssh2SftpConnection implements SftpConnection {
     this.client?.end()
     this.client = undefined
     this.sftp = undefined
+    this.remoteVersion = undefined
     return Promise.resolve()
+  }
+
+  sshVersion(): string | undefined {
+    return this.remoteVersion
   }
 
   ping(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
     return this.call<void>(ERROR_CODE.PING_ERROR, (callback) => {
       this.requireSftp().stat('/', (error) => callback(error))
+    })
+  }
+
+  statvfs(path: string, signal?: AbortSignal): Promise<SftpStatVfs | null> {
+    signal?.throwIfAborted()
+    return new Promise<SftpStatVfs | null>((resolve, reject) => {
+      const fail = (error: Error): void => {
+        if (error.message === UNSUPPORTED_EXTENSION_MESSAGE) {
+          resolve(null)
+          return
+        }
+        reject(
+          new ProviderError(mapSftpStatus(error, ERROR_CODE.PING_ERROR), error.message, {
+            serverMessage: error.message,
+          }),
+        )
+      }
+
+      try {
+        this.requireSftp().ext_openssh_statvfs(path, (error, fsInfo) => {
+          if (error) {
+            fail(error)
+            return
+          }
+          if (!fsInfo) {
+            resolve(null)
+            return
+          }
+          resolve({
+            blockSize: fsInfo.f_bsize,
+            fragmentSize: fsInfo.f_frsize,
+            blocks: fsInfo.f_blocks,
+            freeBlocks: fsInfo.f_bfree,
+            availableBlocks: fsInfo.f_bavail,
+          })
+        })
+      } catch (error) {
+        fail(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+
+  /**
+   * 系统信息探测专用：固定只读命令，一次 exec 收齐 stdout。
+   * 通道被服务端拒绝、命令不存在或输出为空都交给上层判定为「不可用」，这里只处理传输层错误。
+   */
+  exec(command: string, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted()
+    const client = this.client
+    if (!client) {
+      return Promise.reject(
+        new ProviderError(ERROR_CODE.CONN_FAILED, 'SSH connection is not ready'),
+      )
+    }
+
+    return new Promise<string>((resolve, reject) => {
+      let settled = false
+      let output = ''
+      let channel: Ssh2ExecStreamPort | undefined
+
+      const cleanup = (): void => {
+        signal?.removeEventListener('abort', onAbort)
+      }
+      const finish = (error?: Error): void => {
+        if (settled) return
+        settled = true
+        cleanup()
+        if (error) reject(error)
+        else resolve(output)
+      }
+      const onAbort = (): void => {
+        channel?.close()
+        finish(new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'system info probe aborted'))
+      }
+
+      signal?.addEventListener('abort', onAbort, { once: true })
+
+      try {
+        client.exec(command, (error, stream) => {
+          if (error) {
+            finish(new ProviderError(ERROR_CODE.PING_ERROR, error.message))
+            return
+          }
+          channel = stream
+          if (signal?.aborted) {
+            onAbort()
+            return
+          }
+
+          stream.on('data', (chunk) => {
+            if (output.length >= MAX_EXEC_OUTPUT_CHARS) return
+            output += chunk.toString('utf8')
+            if (output.length >= MAX_EXEC_OUTPUT_CHARS) {
+              output = output.slice(0, MAX_EXEC_OUTPUT_CHARS)
+              stream.close()
+            }
+          })
+          stream.on('close', () => finish())
+          stream.on('error', (streamError) => {
+            finish(new ProviderError(ERROR_CODE.PING_ERROR, streamError.message))
+          })
+        })
+      } catch (error) {
+        finish(
+          new ProviderError(
+            ERROR_CODE.PING_ERROR,
+            error instanceof Error ? error.message : String(error),
+          ),
+        )
+      }
     })
   }
 

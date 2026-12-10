@@ -1,5 +1,6 @@
 import type { Credentials } from '@shared/domain/credentials.js'
 import type { Capabilities, Entry, ProviderKind } from '@shared/domain/entry.js'
+import type { SystemInfo } from '@shared/types/system-info.js'
 
 export interface ReadHandle {
   readonly stream: ReadableStream<Uint8Array>
@@ -24,6 +25,9 @@ export interface FileProvider {
 
   list(path: string, opts: { signal: AbortSignal }): AsyncIterable<Entry>
   stat(path: string, signal?: AbortSignal): Promise<Entry>
+
+  /** 系统信息；只有 SFTP 实现，命令被拒时返回 `commandAccess: false`。 */
+  systemInfo?(signal?: AbortSignal): Promise<SystemInfo>
 
   mkdir(path: string, opts: { recursive: boolean; signal?: AbortSignal }): Promise<void>
   remove(path: string, signal?: AbortSignal): Promise<void>

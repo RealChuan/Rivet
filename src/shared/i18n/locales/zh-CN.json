@@ -328,6 +328,26 @@
     "sortButton": {
       "sortConnections": "排序连接"
     },
+    "systemInfo": {
+      "commandUnavailable": "该服务器不允许执行命令，只能显示磁盘容量。",
+      "cpu": "处理器",
+      "cpuCores": "{{count}} 核",
+      "cpuUsage": "CPU 使用率",
+      "disk": "磁盘",
+      "ipAddresses": "IP 地址",
+      "load": "负载 (1/5/15 分)",
+      "loadFailed": "读取系统信息失败",
+      "memory": "内存",
+      "refresh": "刷新",
+      "retry": "重试",
+      "swap": "交换",
+      "title": "系统信息",
+      "unavailable": "无法读取系统信息。",
+      "uptime": "运行时间",
+      "uptimeDaysHours": "{{days}} 天 {{hours}} 小时",
+      "uptimeHoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
+      "uptimeMinutes": "{{minutes}} 分钟"
+    },
     "targetFolderDialog": {
       "title": "选择目标文件夹"
     },

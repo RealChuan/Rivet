@@ -17,6 +17,18 @@ export interface SftpConnectOptions {
   hostVerifier?: (publicKey: Buffer) => boolean
 }
 
+/**
+ * `statvfs@openssh.com` 的原始字段，单位是块。
+ * 块大小优先用 `fragmentSize`（POSIX 的 f_frsize），服务端给 0 时退回 `blockSize`。
+ */
+export interface SftpStatVfs {
+  blockSize: number
+  fragmentSize: number
+  blocks: number
+  freeBlocks: number
+  availableBlocks: number
+}
+
 /** SFTP 打开模式：`r` 只读，`w` 覆盖创建，`wx` 只在目标不存在时创建。 */
 export const SFTP_OPEN_FLAG = {
   READ: 'r',
@@ -41,6 +53,15 @@ export interface SftpConnection {
   unlink(path: string, signal?: AbortSignal): Promise<void>
   rename(from: string, to: string, signal?: AbortSignal): Promise<void>
   chmod(path: string, mode: number, signal?: AbortSignal): Promise<void>
+
+  /** 卷级容量；服务端没有 OpenSSH 扩展时返回 null。 */
+  statvfs(path: string, signal?: AbortSignal): Promise<SftpStatVfs | null>
+
+  /** 执行固定只读命令并返回 stdout；只供系统信息探测使用。 */
+  exec(command: string, signal?: AbortSignal): Promise<string>
+
+  /** 握手阶段拿到的 SSH 服务端标识，例如 OpenSSH_8.4p1。 */
+  sshVersion(): string | undefined
 
   openRead(path: string, start: number, signal: AbortSignal): Promise<Readable>
   openWrite(path: string, flags: SftpOpenFlag, signal: AbortSignal): Promise<Writable>

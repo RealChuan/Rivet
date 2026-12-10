@@ -45,6 +45,7 @@ export interface WebdavHttpPort {
 
 export type DispatcherFactory = (options: {
   connect: { rejectUnauthorized: boolean }
+  allowH2?: boolean
 }) => Dispatcher
 
 interface WebdavHttpDeps {
@@ -57,7 +58,10 @@ export function createDispatcher(
   rejectUnauthorized: boolean,
   factory: DispatcherFactory = (options) => new Agent(options),
 ): Dispatcher {
-  return factory({ connect: { rejectUnauthorized } })
+  // undici@8 默认允许 ALPN 协商 h2；HTTP/2 在上传请求被 abort 时可能留下孤儿流，
+  // 会话空转 DATA 帧导致原生内存耗尽（https://github.com/nodejs/undici/issues/6187）。
+  // WebDAV 强制 HTTP/1.1 避开这条路径。
+  return factory({ connect: { rejectUnauthorized }, allowH2: false })
 }
 
 /** 路径逐段编码；`%` 也会被编码，避免把文件名里的半截转义当成已编码序列。 */

@@ -48,16 +48,16 @@ export function useSessionConnect() {
     try {
       let result = await handleConnectWithHostKey(request, signal)
 
-      while (result.retry) {
+      while (result.status === 'retry') {
         result = await handleConnectWithHostKey(request, signal)
       }
 
-      // success 为 false 只可能是用户在指纹对话框上取消：`protocol.connect` 的失败一律是抛异常。
-      if (!result.success || !result.sessionId) {
+      // 指纹对话框上取消与主动取消同义：`protocol.connect` 的失败一律是抛异常。
+      if (result.status !== 'connected') {
         return { status: 'cancelled' }
       }
 
-      const sessionId = result.sessionId
+      const { sessionId } = result
       const currentPath = await resolveInitialPath(sessionId, connectionId, signal)
 
       if (signal.aborted) {

@@ -36,6 +36,7 @@ export const electronAPI = {
     list: (sessionId, path, requestId, limit) =>
       invoke('protocol.list', sessionId, path, requestId, limit),
     stat: (sessionId, path, requestId) => invoke('protocol.stat', sessionId, path, requestId),
+    systemInfo: (sessionId) => invoke('protocol.systemInfo', sessionId),
     mkdir: (sessionId, path, requestId) => invoke('protocol.mkdir', sessionId, path, requestId),
     rename: (sessionId, file, newName, requestId) =>
       invoke('protocol.rename', sessionId, file, newName, requestId),

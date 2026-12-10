@@ -272,6 +272,20 @@ describe('createWebdavProvider', () => {
     expect(deleteRequest?.path).toMatch(/^\/dav\/\.a\.txt\.[0-9a-f-]+\.rivet-tmp$/)
   })
 
+  it('abort 时挂起的写入会失败，不会永久挂住', async () => {
+    const { provider } = makeHarness(() => textResponse(201))
+    await provider.connect(credentials)
+
+    const handle = await provider.openWrite('/a.txt', { overwrite: true, signal })
+    const writer = handle.stream.getWriter()
+    // 1MiB 超过 PassThrough 缓冲，写入 callback 会挂起；abort 必须让它失败。
+    const pending = writer.write(new Uint8Array(1024 * 1024))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await handle.abort()
+
+    await expect(pending).rejects.toMatchObject({ code: ERROR_CODE.UPLOAD_ERROR })
+  })
+
   it('PUT 失败后拒绝继续写入，commit 抛出原始错误码', async () => {
     const { provider } = makeHarness((request) => {
       if (request.method === 'PUT') {

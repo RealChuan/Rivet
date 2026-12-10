@@ -4,6 +4,7 @@ import { EVENT_CHANNEL } from '@shared/contract/events.contract.js'
 import { formatErrorMessage } from '@shared/utils/index.js'
 import { sessionManager, sessionRegistry, transferService } from '../services/index.js'
 import { flushStores, getUiSettings } from '../stores/index.js'
+import { writeCrashReport, writeErrorCrashReport } from '../utils/crash-reports.js'
 import { logger } from '../utils/index.js'
 import {
   forceQuit,
@@ -14,11 +15,17 @@ import {
   resetCloseGuard,
 } from './close-guard.js'
 import { getMainWindow, sendToMainWindow, setMainWindow } from './main-window.js'
+import { flushSentry } from './sentry.js'
 import { destroyTray } from './tray.js'
 import { createAppWindow } from './window-factory.js'
 import { applyWindowTheme, attachSystemThemeListener } from './window-theme.js'
 
 let isCleaningUp = false
+
+/** 崩溃记录写入失败不影响退出流程；成功时把文件路径带进日志。 */
+function noteCrashReport(file: string | null): void {
+  if (file) logger.info('Crash report written', { file })
+}
 
 export async function disconnectAllSessions(): Promise<void> {
   if (isCleaningUp || sessionRegistry.count === 0) return
@@ -71,6 +78,7 @@ export async function cleanupAndExit(
     }
   } finally {
     destroyTray()
+    await flushSentry()
     if (exitCode === 0) {
       app.quit()
     } else {
@@ -81,6 +89,35 @@ export async function cleanupAndExit(
 
 export function setupAppLifecycle(): void {
   attachSystemThemeListener()
+
+  app.on('render-process-gone', (_event, _contents, details) => {
+    logger.error('Renderer process gone', {
+      reason: details.reason,
+      exitCode: details.exitCode,
+    })
+    const file = writeCrashReport({
+      kind: 'render-process-gone',
+      details: { reason: details.reason, exitCode: details.exitCode },
+    })
+    noteCrashReport(file)
+  })
+
+  app.on('child-process-gone', (_event, details) => {
+    logger.error('Child process gone', {
+      type: details.type,
+      reason: details.reason,
+      exitCode: details.exitCode,
+    })
+    const file = writeCrashReport({
+      kind: 'child-process-gone',
+      details: {
+        type: details.type,
+        reason: details.reason,
+        exitCode: details.exitCode,
+      },
+    })
+    noteCrashReport(file)
+  })
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
@@ -128,11 +165,13 @@ export function setupAppLifecycle(): void {
   process.on('uncaughtException', (error: Error) => {
     // 不保存配置：崩溃时避免写入可能损坏的数据
     logger.catch(error, { action: 'uncaught-exception' })
+    noteCrashReport(writeErrorCrashReport('uncaught-exception', error))
     void cleanupAndExit('uncaughtException', false, 1)
   })
 
   process.on('unhandledRejection', (reason: unknown) => {
     // 带上堆栈，避免后台传输/连接失败只留下一条没有上下文的 message。
+    // 未处理的 rejection 不是进程崩溃，只记日志，不生成崩溃记录文件。
     logger.catch(reason, { action: 'unhandled-rejection' })
   })
 

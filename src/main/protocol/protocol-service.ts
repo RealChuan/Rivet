@@ -17,6 +17,7 @@ import {
   ok,
   type OperationResult,
   type Result,
+  type SystemInfo,
 } from '@shared/types/index.js'
 import { getParentPath, joinPaths, sanitizePath } from '@shared/utils/index.js'
 import type { FileProvider } from '../providers/types.js'
@@ -599,6 +600,24 @@ export class ProtocolService {
       true,
       async (provider, signal) => {
         await provider.rename(sanitize(file.absolutePath), sanitize(targetPath), signal)
+      },
+    )
+  }
+
+  /** SFTP 专用：系统信息需要 SSH 命令通道，其余协议没有可展示的数据。 */
+  async systemInfo(sessionId: string): Promise<Result<SystemInfo>> {
+    return this.runSessionRequest(
+      sessionId,
+      undefined,
+      TIMEOUTS.SYSTEM_INFO,
+      ERROR_CODE.PING_ERROR,
+      'system-info',
+      false,
+      async (provider, signal) => {
+        if (!provider.systemInfo) {
+          throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support system info')
+        }
+        return provider.systemInfo(signal)
       },
     )
   }

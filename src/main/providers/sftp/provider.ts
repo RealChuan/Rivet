@@ -8,6 +8,12 @@ import type { RawSftpEntry, SftpConnection } from './connection-types.js'
 import { remoteTempPath } from '../../utils/temp-path.js'
 import { ProviderError } from '../errors.js'
 import { SFTP_OPEN_FLAG } from './connection-types.js'
+import {
+  parseSystemInfo,
+  SYSTEM_INFO_SCRIPT,
+  toDiskUsage,
+  type SystemInfoDetails,
+} from './system-info.js'
 
 const CAPABILITIES: Capabilities = {
   chmod: true,
@@ -117,6 +123,25 @@ export function createSftpProvider(
 
     disconnect: () => connection.disconnect(),
     ping: (signal) => connection.ping(signal),
+
+    systemInfo: async (signal) => {
+      const [probe, vfs] = await Promise.allSettled([
+        connection.exec(SYSTEM_INFO_SCRIPT, signal),
+        connection.statvfs('/', signal),
+      ])
+      signal?.throwIfAborted()
+
+      const disk = vfs.status === 'fulfilled' ? toDiskUsage(vfs.value) : undefined
+      const details: SystemInfoDetails =
+        probe.status === 'fulfilled' ? parseSystemInfo(probe.value) : {}
+      const sshVersion = connection.sshVersion()
+      return {
+        commandAccess: Object.keys(details).length > 0,
+        ...details,
+        ...(sshVersion !== undefined ? { sshVersion } : {}),
+        ...(disk !== undefined ? { disk } : {}),
+      }
+    },
 
     list: async function* (path, opts) {
       const entries = await connection.list(path, opts.signal)

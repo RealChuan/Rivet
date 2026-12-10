@@ -12,6 +12,7 @@ export function setupProtocolIpcHandlers(): void {
       protocolService.list(sessionId, path, requestId, limit),
     'protocol.stat': (sessionId, path, requestId) =>
       protocolService.stat(sessionId, path, requestId),
+    'protocol.systemInfo': (sessionId) => protocolService.systemInfo(sessionId),
     'protocol.mkdir': (sessionId, path, requestId) =>
       protocolService.mkdir(sessionId, path, requestId),
     'protocol.rename': (sessionId, file, newName, requestId) =>

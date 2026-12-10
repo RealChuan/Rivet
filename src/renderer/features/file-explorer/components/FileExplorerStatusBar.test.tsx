@@ -111,4 +111,46 @@ describe('FileExplorerStatusBar', () => {
 
     expect(onNavigate).toHaveBeenCalledTimes(1)
   })
+
+  it('只有 SFTP 会话渲染系统信息入口', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <FileExplorerStatusBar
+          currentPath="/"
+          onNavigate={vi.fn()}
+          selectedCount={0}
+          selectedSize={0}
+          selectedFolderCount={0}
+          visibleCount={2}
+          listedCount={2}
+          isFiltering={false}
+          sessionId="sess-1"
+          protocol="sftp"
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.getByRole('button', { name: 'System info' })).toBeTruthy()
+  })
+
+  it('SMB 会话不渲染系统信息入口', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <FileExplorerStatusBar
+          currentPath="/"
+          onNavigate={vi.fn()}
+          selectedCount={0}
+          selectedSize={0}
+          selectedFolderCount={0}
+          visibleCount={2}
+          listedCount={2}
+          isFiltering={false}
+          sessionId="sess-1"
+          protocol="smb"
+        />
+      </I18nextProvider>,
+    )
+
+    expect(screen.queryByRole('button', { name: 'System info' })).toBeNull()
+  })
 })

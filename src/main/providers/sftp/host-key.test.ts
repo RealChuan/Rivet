@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { utils } from 'ssh2'
 import { describe, expect, it } from 'vitest'
 import { parseHostPublicKey } from './host-key.js'
 
-const { public: publicKey } = utils.generateKeyPairSync('ed25519')
+// ssh2 的 ed25519 生成器偶发产出 50 字节的截断 blob，parseKey 会随机失败；固定公钥保证测试稳定。
+const publicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILH+vIAsLHT6rR/MGR3mfOIDeKoYBqQtaUvgyanu2d1E'
 const encoded = publicKey.split(' ')[1] ?? ''
 const blob = Buffer.from(encoded, 'base64')
 const expectedFingerprint = `SHA256:${createHash('sha256')
