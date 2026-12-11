@@ -12,6 +12,7 @@ import {
   Scissors,
   Star,
   Trash,
+  Zap,
   Info,
   Lock,
   Link2,
@@ -33,6 +34,8 @@ interface FileExplorerContextMenuProps {
   onCopyTo: (files: FileInfo[]) => void
   onMoveTo: (files: FileInfo[]) => void
   onDelete: (files: FileInfo[]) => void
+  /** 仅 SFTP 单目录：服务端 `rm -rf` 快路径 */
+  onFastDelete: (file: FileInfo) => void
   onRename: (file: FileInfo) => void
   onCreateFolder: () => void
   onUploadFiles: () => void
@@ -60,6 +63,7 @@ export const FileExplorerContextMenu = ({
   onCopyTo,
   onMoveTo,
   onDelete,
+  onFastDelete,
   onRename,
   onCreateFolder,
   onUploadFiles,
@@ -187,6 +191,16 @@ export const FileExplorerContextMenu = ({
               <Trash className="w-3.5 h-3.5 stroke-current stroke-2" />
               {t(($) => $.common.action.delete)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
+            {isSftp && singleDirectory && (
+              <ContextMenuPrimitive.Item
+                data-testid="context-fast-delete"
+                className={cn(itemClass, 'text-danger data-highlighted:bg-danger-light')}
+                onSelect={() => onFastDelete(singleDirectory)}
+              >
+                <Zap className="w-3.5 h-3.5 stroke-current stroke-2" />
+                {t(($) => $.file.action.fastDelete)}
+              </ContextMenuPrimitive.Item>
+            )}
             {singleItem && (
               <>
                 <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />

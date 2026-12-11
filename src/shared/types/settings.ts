@@ -42,6 +42,9 @@ export interface UiSettings {
 export interface TransferSettings {
   maxUploadConcurrency: number
   maxDownloadConcurrency: number
+  /** 文件夹任务内部的在途文件数，与任务级并发独立。 */
+  maxUploadFolderConcurrency: number
+  maxDownloadFolderConcurrency: number
   /** 上传限速（字节/秒），`0` 表示不限速。 */
   maxUploadBytesPerSecond: number
   /** 下载限速（字节/秒），`0` 表示不限速。 */

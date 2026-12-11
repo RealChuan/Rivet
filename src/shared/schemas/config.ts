@@ -63,6 +63,16 @@ export const transferSettingsSchema = z.object({
     .int()
     .min(TRANSFER_CONFIG.MIN_CONCURRENCY)
     .max(TRANSFER_CONFIG.MAX_CONCURRENCY),
+  maxUploadFolderConcurrency: z
+    .number()
+    .int()
+    .min(TRANSFER_CONFIG.MIN_CONCURRENCY)
+    .max(TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY),
+  maxDownloadFolderConcurrency: z
+    .number()
+    .int()
+    .min(TRANSFER_CONFIG.MIN_CONCURRENCY)
+    .max(TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY),
   maxUploadBytesPerSecond: z
     .number()
     .int()

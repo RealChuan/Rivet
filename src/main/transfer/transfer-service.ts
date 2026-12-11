@@ -74,8 +74,16 @@ export class TransferService {
     [TRANSFER_DIRECTION.DOWNLOAD]: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
   }
 
+  /** 文件夹子文件的在途数；与任务级并发各自独立，海量小文件可以单独抬高。 */
+  private readonly folderConcurrency: Record<TransferDirection, number> = {
+    [TRANSFER_DIRECTION.UPLOAD]: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+    [TRANSFER_DIRECTION.DOWNLOAD]: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+  }
+
   private readonly uploads = new TaskSemaphore(TRANSFER_CONFIG.DEFAULT_CONCURRENCY)
   private readonly downloads = new TaskSemaphore(TRANSFER_CONFIG.DEFAULT_CONCURRENCY)
+  private readonly folderUploads = new TaskSemaphore(TRANSFER_CONFIG.DEFAULT_CONCURRENCY)
+  private readonly folderDownloads = new TaskSemaphore(TRANSFER_CONFIG.DEFAULT_CONCURRENCY)
   private disposed = false
 
   constructor(options: TransferServiceOptions) {
@@ -257,6 +265,19 @@ export class TransferService {
     this.schedule()
   }
 
+  getFolderConcurrency(direction: TransferDirection): number {
+    return this.folderConcurrency[direction]
+  }
+
+  setFolderConcurrency(max: number, direction: TransferDirection): void {
+    const clamped = Math.min(
+      TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY,
+      Math.max(TRANSFER_CONFIG.MIN_CONCURRENCY, max),
+    )
+    this.folderConcurrency[direction] = clamped
+    this.folderSemaphoreFor(direction).setCapacity(clamped)
+  }
+
   async checkLocalFiles(localDir: string): Promise<LocalFileInfo[]> {
     try {
       return await this.options.localFs.readdir(localDir)
@@ -319,6 +340,10 @@ export class TransferService {
 
   private semaphoreFor(direction: TransferDirection): TaskSemaphore {
     return direction === TRANSFER_DIRECTION.UPLOAD ? this.uploads : this.downloads
+  }
+
+  private folderSemaphoreFor(direction: TransferDirection): TaskSemaphore {
+    return direction === TRANSFER_DIRECTION.UPLOAD ? this.folderUploads : this.folderDownloads
   }
 
   private schedule(): void {
@@ -470,7 +495,11 @@ export class TransferService {
   }
 
   private createHooks(task: TransferTask): ExecutorHooks {
-    const semaphore = this.semaphoreFor(task.direction)
+    // 文件夹子文件用独立配额，避免一个宽目录把普通文件任务的方向槽全占满。
+    const isFolder = task.itemType === FILE_TYPE.DIRECTORY
+    const semaphore = isFolder
+      ? this.folderSemaphoreFor(task.direction)
+      : this.semaphoreFor(task.direction)
 
     return {
       acquire: (key, signal) => semaphore.acquire(key, signal),
@@ -487,7 +516,8 @@ export class TransferService {
         this.progress(task)
       },
       isCancelled: (taskId) => this.tasks.get(taskId)?.status === OPERATION_STATUS.CANCELLED,
-      getConcurrency: () => this.concurrency[task.direction],
+      getConcurrency: () =>
+        isFolder ? this.folderConcurrency[task.direction] : this.concurrency[task.direction],
     }
   }
 

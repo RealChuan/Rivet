@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Entry } from '@shared/domain/entry.js'
 import type { TransferProgressData, TransferTask } from '@shared/types/index.js'
-import { FILE_TYPE, OPERATION_STATUS, TRANSFER_DIRECTION } from '@shared/constants/index.js'
+import {
+  FILE_TYPE,
+  OPERATION_STATUS,
+  TRANSFER_CONFIG,
+  TRANSFER_DIRECTION,
+} from '@shared/constants/index.js'
 import { EVENT_CHANNEL } from '@shared/contract/events.contract.js'
 import type { FileProvider } from '../providers/types.js'
 import type {
@@ -285,6 +290,54 @@ describe('TransferService 取消', () => {
 })
 
 describe('TransferService 并发与本地辅助', () => {
+  it('文件夹并发独立夹取，并驱动文件夹任务的窗口与在途配额', async () => {
+    let observed: number | undefined
+    const harness = makeHarness({
+      executor: {
+        execute: (_task, _signal, hooks) => {
+          observed = hooks.getConcurrency()
+          return Promise.resolve({ kind: 'completed' })
+        },
+      },
+    })
+
+    harness.service.setConcurrency(2, TRANSFER_DIRECTION.UPLOAD)
+    harness.service.setFolderConcurrency(99, TRANSFER_DIRECTION.UPLOAD)
+    expect(harness.service.getFolderConcurrency(TRANSFER_DIRECTION.UPLOAD)).toBe(
+      TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY,
+    )
+
+    harness.service.setFolderConcurrency(0, TRANSFER_DIRECTION.UPLOAD)
+    expect(harness.service.getFolderConcurrency(TRANSFER_DIRECTION.UPLOAD)).toBe(
+      TRANSFER_CONFIG.MIN_CONCURRENCY,
+    )
+
+    harness.service.setFolderConcurrency(12, TRANSFER_DIRECTION.UPLOAD)
+    await harness.service.addTasks([createTask({ itemType: FILE_TYPE.DIRECTORY })])
+    await vi.waitFor(() => expect(harness.service.getTasks()).toHaveLength(0))
+    expect(observed).toBe(12)
+  })
+
+  it('文件夹子文件用独立配额，不被任务级并发卡住', async () => {
+    const harness = makeHarness({
+      executor: {
+        execute: async (_task, signal, hooks) => {
+          await hooks.acquire('op-a', signal)
+          await hooks.acquire('op-b', signal)
+          hooks.release('op-a')
+          hooks.release('op-b')
+          return { kind: 'completed' }
+        },
+      },
+    })
+
+    harness.service.setConcurrency(1, TRANSFER_DIRECTION.UPLOAD)
+    harness.service.setFolderConcurrency(2, TRANSFER_DIRECTION.UPLOAD)
+
+    await harness.service.addTasks([createTask({ itemType: FILE_TYPE.DIRECTORY })])
+    await vi.waitFor(() => expect(harness.service.getTasks()).toHaveLength(0))
+  })
+
   it('setConcurrency 立即增大信号量容量', async () => {
     const execute = vi.fn(() => new Promise<TaskOutcome>(() => {}))
     const harness = makeHarness({ executor: { execute } })

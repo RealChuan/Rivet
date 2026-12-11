@@ -28,6 +28,8 @@ export default interface Resources {
       "confirmDeleteMultipleMessage": "Are you sure you want to delete {{count}} item?" | "Are you sure you want to delete {{count}} items?",
       "confirmDeleteMultipleTitle": "Delete Items",
       "confirmDeleteTitle": "Delete Item",
+      "confirmFastDeleteMessage": "This runs rm -rf on the server to delete \"{{name}}\" and everything inside it. It cannot be undone and requires command execution on the server.",
+      "confirmFastDeleteTitle": "Fast delete folder?",
       "deleteConnectionMessage": "Are you sure you want to delete this connection?",
       "deleteConnectionTitle": "Delete Connection"
     },
@@ -184,6 +186,7 @@ export default interface Resources {
         "copyTo": "Copy to...",
         "cut": "Cut",
         "download": "Download",
+        "fastDelete": "Fast delete (rm -rf)",
         "moveTo": "Move to...",
         "newFolder": "New Folder",
         "paste": "Paste",
@@ -322,6 +325,7 @@ export default interface Resources {
       "transfer": "Transfers",
       "transferGroup": {
         "concurrency": "Concurrency",
+        "folderConcurrency": "Folder concurrency",
         "speed": "Speed limit"
       },
       "transferNote": "Concurrency and speed limits apply to all connections. Transfers in one direction share the speed limit; 0 means unlimited"
@@ -400,6 +404,8 @@ export default interface Resources {
       "disconnectSuccess": "{{protocol}} connection \"{{name}}\" disconnected",
       "downloadDuplicates": "{{count}} download task already exists" | "{{count}} download tasks already exist",
       "downloadFailed": "Download failed",
+      "fastDeleteFailed": "Fast delete failed",
+      "fastDeleteSuccess": "Fast delete completed",
       "moveFailed": "Move failed",
       "moveSuccess": "Moved successfully",
       "permissionsSuccess": "Permissions updated",

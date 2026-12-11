@@ -50,6 +50,7 @@ vi.mock('../../../stores/index.js', () => ({
 }))
 
 const mockDelete = vi.fn()
+const mockDeleteFast = vi.fn()
 
 const mockFile1: FileInfo = {
   name: 'file1.txt',
@@ -73,20 +74,23 @@ describe('useFileDeletion', () => {
   beforeEach(() => {
     vi.stubGlobal('window', {
       electronAPI: {
-        protocol: { delete: mockDelete },
+        protocol: { delete: mockDelete, deleteFast: mockDeleteFast },
       },
     })
     mockDelete.mockReset()
+    mockDeleteFast.mockReset()
     mockInvalidateSession.mockReset().mockResolvedValue(undefined)
     mockAddToast.mockReset()
   })
 
   it('should return early when files array is empty', async () => {
     const { result } = renderHook(() => useFileDeletion('session-1'))
+    let deleted: unknown
     await act(async () => {
-      await result.current.handleDelete([])
+      deleted = await result.current.handleDelete([])
     })
 
+    expect(deleted).toBe(false)
     expect(mockDelete).not.toHaveBeenCalled()
     expect(mockAddToast).not.toHaveBeenCalled()
     expect(mockInvalidateSession).not.toHaveBeenCalled()
@@ -101,10 +105,12 @@ describe('useFileDeletion', () => {
     })
 
     const { result } = renderHook(() => useFileDeletion('session-1'))
+    let deleted: unknown
     await act(async () => {
-      await result.current.handleDelete([mockFile1, mockFile2])
+      deleted = await result.current.handleDelete([mockFile1, mockFile2])
     })
 
+    expect(deleted).toBe(true)
     expect(mockDelete).toHaveBeenCalledWith('session-1', mockFile1)
     expect(mockDelete).toHaveBeenCalledWith('session-1', mockFile2)
     expect(mockDelete).toHaveBeenCalledTimes(2)
@@ -124,10 +130,12 @@ describe('useFileDeletion', () => {
       })
 
     const { result } = renderHook(() => useFileDeletion('session-1'))
+    let deleted: unknown
     await act(async () => {
-      await result.current.handleDelete([mockFile1, mockFile2])
+      deleted = await result.current.handleDelete([mockFile1, mockFile2])
     })
 
+    expect(deleted).toBe(false)
     expect(mockDelete).toHaveBeenCalledTimes(2)
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
@@ -145,14 +153,61 @@ describe('useFileDeletion', () => {
     })
 
     const { result } = renderHook(() => useFileDeletion('session-1'))
+    let deleted: unknown
     await act(async () => {
-      await result.current.handleDelete([mockFile1])
+      deleted = await result.current.handleDelete([mockFile1])
     })
 
+    expect(deleted).toBe(false)
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
       message: 'toast.deleteFailed: errors.UNKNOWN',
     })
+  })
+
+  it('should call deleteFast and show success toast', async () => {
+    mockDeleteFast.mockResolvedValue({
+      requestId: '1',
+      success: true,
+      value: undefined,
+      error: undefined,
+    })
+
+    const { result } = renderHook(() => useFileDeletion('session-1'))
+    let deleted: unknown
+    await act(async () => {
+      deleted = await result.current.handleFastDelete(mockFile1)
+    })
+
+    expect(deleted).toBe(true)
+    expect(mockDeleteFast).toHaveBeenCalledWith('session-1', mockFile1)
+    expect(mockAddToast).toHaveBeenCalledWith({
+      type: 'success',
+      message: 'toast.fastDeleteSuccess',
+    })
+    expect(mockInvalidateSession).toHaveBeenCalledWith('session-1')
+  })
+
+  it('should show error toast when deleteFast fails', async () => {
+    mockDeleteFast.mockResolvedValue({
+      requestId: '1',
+      success: false,
+      value: undefined,
+      error: { code: 'NOT_SUPPORTED', message: 'no exec' },
+    })
+
+    const { result } = renderHook(() => useFileDeletion('session-1'))
+    let deleted: unknown
+    await act(async () => {
+      deleted = await result.current.handleFastDelete(mockFile1)
+    })
+
+    expect(deleted).toBe(false)
+    expect(mockAddToast).toHaveBeenCalledWith({
+      type: 'error',
+      message: 'toast.fastDeleteFailed: errors.NOT_SUPPORTED',
+    })
+    expect(mockInvalidateSession).not.toHaveBeenCalled()
   })
 
   it('should handle single file deletion successfully', async () => {
@@ -164,10 +219,12 @@ describe('useFileDeletion', () => {
     })
 
     const { result } = renderHook(() => useFileDeletion('session-1'))
+    let deleted: unknown
     await act(async () => {
-      await result.current.handleDelete([mockFile1])
+      deleted = await result.current.handleDelete([mockFile1])
     })
 
+    expect(deleted).toBe(true)
     expect(mockDelete).toHaveBeenCalledWith('session-1', mockFile1)
     expect(mockAddToast).toHaveBeenCalledWith({ type: 'success', message: 'toast.deleteSuccess' })
     expect(mockInvalidateSession).toHaveBeenCalledWith('session-1')

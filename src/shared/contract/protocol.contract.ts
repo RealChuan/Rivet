@@ -67,6 +67,11 @@ export const protocolContract = defineContract({
     args: [z.string(), fileInfoSchema, z.string().optional()],
     result: voidResultSchema,
   },
+  /** 仅 SFTP 目录：显式走服务端 `rm -rf`，命令不可用时返回 `NOT_SUPPORTED`。 */
+  'protocol.deleteFast': {
+    args: [z.string(), fileInfoSchema, z.string().optional()],
+    result: voidResultSchema,
+  },
   /** 分享直链，有效期上限七天（S3 限制）。 */
   'protocol.shareLink': {
     args: [z.string(), fileInfoSchema, z.number().int().positive().max(SHARE_LINK_MAX_TTL_SECONDS)],

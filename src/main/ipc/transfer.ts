@@ -48,6 +48,18 @@ export function setupTransferIpcHandlers(): void {
           : { ...current, maxDownloadConcurrency: value },
       )
     },
+    'transfer.getFolderConcurrency': (direction) =>
+      ok(transferService.getFolderConcurrency(direction)),
+    'transfer.setFolderConcurrency': (max, direction) => {
+      transferService.setFolderConcurrency(max, direction)
+      const current = getTransferSettings()
+      const value = transferService.getFolderConcurrency(direction)
+      return setTransferSettings(
+        direction === TRANSFER_DIRECTION.UPLOAD
+          ? { ...current, maxUploadFolderConcurrency: value }
+          : { ...current, maxDownloadFolderConcurrency: value },
+      )
+    },
     'transfer.getSpeedLimit': (direction) => ok(getTransferSpeedLimit(direction)),
     'transfer.setSpeedLimit': (bytesPerSecond, direction) => {
       const current = getTransferSettings()

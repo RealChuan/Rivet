@@ -558,6 +558,24 @@ export class ProtocolService {
     )
   }
 
+  /** 仅 SFTP 目录：显式走服务端 `rm -rf`；命令不可用时返回 `NOT_SUPPORTED`。 */
+  async deleteFast(sessionId: string, file: FileInfo, requestId?: string): Promise<Result<void>> {
+    return this.runSessionRequest(
+      sessionId,
+      requestId,
+      TIMEOUTS.DELETE,
+      ERROR_CODE.DELETE_ERROR,
+      'delete-fast',
+      true,
+      async (provider, signal) => {
+        if (!provider.removeFast) {
+          throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support fast delete')
+        }
+        await provider.removeFast(sanitize(file.absolutePath), signal)
+      },
+    )
+  }
+
   async copy(
     sessionId: string,
     file: FileInfo,

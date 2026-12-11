@@ -12,6 +12,8 @@ const mockOnTaskRemoved = vi.fn()
 const mockGetTasks = vi.fn().mockResolvedValue({ success: true, value: [], error: null })
 const mockGetConcurrency = vi.fn().mockResolvedValue({ success: true, value: 5, error: null })
 const mockSetConcurrency = vi.fn()
+const mockGetFolderConcurrency = vi.fn().mockResolvedValue({ success: true, value: 5, error: null })
+const mockSetFolderConcurrency = vi.fn()
 
 vi.stubGlobal('window', {
   electronAPI: {
@@ -25,6 +27,8 @@ vi.stubGlobal('window', {
       getTasks: mockGetTasks,
       getConcurrency: mockGetConcurrency,
       setConcurrency: mockSetConcurrency,
+      getFolderConcurrency: mockGetFolderConcurrency,
+      setFolderConcurrency: mockSetFolderConcurrency,
     },
   },
 })
@@ -61,6 +65,8 @@ describe('useTransferStore', () => {
       scope: TRANSFER_SCOPE.CURRENT,
       maxUploadConcurrency: 5,
       maxDownloadConcurrency: 5,
+      maxUploadFolderConcurrency: 5,
+      maxDownloadFolderConcurrency: 5,
     })
   })
 
@@ -435,16 +441,39 @@ describe('useTransferStore', () => {
     })
   })
 
+  describe('setMaxUploadFolderConcurrency', () => {
+    it('should update maxUploadFolderConcurrency and call IPC', () => {
+      useTransferStore.getState().setMaxUploadFolderConcurrency(12)
+
+      expect(useTransferStore.getState().maxUploadFolderConcurrency).toBe(12)
+      expect(mockSetFolderConcurrency).toHaveBeenCalledWith(12, 'upload')
+    })
+  })
+
+  describe('setMaxDownloadFolderConcurrency', () => {
+    it('should update maxDownloadFolderConcurrency and call IPC', () => {
+      useTransferStore.getState().setMaxDownloadFolderConcurrency(9)
+
+      expect(useTransferStore.getState().maxDownloadFolderConcurrency).toBe(9)
+      expect(mockSetFolderConcurrency).toHaveBeenCalledWith(9, 'download')
+    })
+  })
+
   describe('loadConcurrency', () => {
     it('should load concurrency from main process', async () => {
       mockGetConcurrency
         .mockResolvedValueOnce({ success: true, value: 7, error: null })
         .mockResolvedValueOnce({ success: true, value: 3, error: null })
+      mockGetFolderConcurrency
+        .mockResolvedValueOnce({ success: true, value: 12, error: null })
+        .mockResolvedValueOnce({ success: true, value: 9, error: null })
 
       await useTransferStore.getState().loadConcurrency()
 
       expect(useTransferStore.getState().maxUploadConcurrency).toBe(7)
       expect(useTransferStore.getState().maxDownloadConcurrency).toBe(3)
+      expect(useTransferStore.getState().maxUploadFolderConcurrency).toBe(12)
+      expect(useTransferStore.getState().maxDownloadFolderConcurrency).toBe(9)
     })
   })
 
