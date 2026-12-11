@@ -12,6 +12,7 @@ vi.mock('../protocol/protocol-service.js', () => ({
     mkdir: vi.fn().mockResolvedValue({ success: true, value: undefined, error: undefined }),
     rename: vi.fn().mockResolvedValue({ success: true, value: undefined, error: undefined }),
     delete: vi.fn().mockResolvedValue({ success: true, value: undefined, error: undefined }),
+    deleteFast: vi.fn().mockResolvedValue({ success: true, value: undefined, error: undefined }),
     copy: vi.fn().mockResolvedValue({ success: true, value: undefined, error: undefined }),
     move: vi.fn().mockResolvedValue({ success: true, value: undefined, error: undefined }),
     cancel: vi.fn(),

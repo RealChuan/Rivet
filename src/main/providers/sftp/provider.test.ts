@@ -8,7 +8,7 @@ import { createSftpProvider } from './provider.js'
 
 const credentials: Credentials = { kind: 'password', username: 'u', password: 'p' }
 
-function raw(name: string, kind: 'file' | 'directory', path: string, size = 0) {
+function raw(name: string, kind: 'file' | 'directory' | 'symlink', path: string, size = 0) {
   return { name, kind, size, mtime: 0, path }
 }
 
@@ -24,6 +24,7 @@ function makeConnection() {
     ping: vi.fn(() => Promise.resolve()),
     list: vi.fn((path: string) => Promise.resolve(entries.get(path) ?? [])),
     stat: vi.fn((path: string) => Promise.resolve(stats.get(path) ?? raw('', 'file', path))),
+    lstat: vi.fn((path: string) => Promise.resolve(stats.get(path) ?? raw('', 'file', path))),
     mkdir: vi.fn((_path: string) => Promise.resolve()),
     rmdir: vi.fn((_path: string) => Promise.resolve()),
     unlink: vi.fn((_path: string) => Promise.resolve()),
@@ -214,6 +215,239 @@ describe('createSftpProvider', () => {
 
     expect(connection.unlink).toHaveBeenCalledWith('/dir/a.txt', undefined)
     expect(connection.rmdir.mock.calls.map(([path]) => path).sort()).toEqual(['/dir', '/dir/sub'])
+  })
+
+  it('remove 只 lstat 根节点，子项复用 readdir 的 kind', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    connection.entries.set('/dir', [
+      raw('a.txt', 'file', '/dir/a.txt'),
+      raw('sub', 'directory', '/dir/sub'),
+    ])
+    connection.entries.set('/dir/sub', [raw('b.txt', 'file', '/dir/sub/b.txt')])
+    const provider = createSftpProvider(connection)
+
+    await provider.remove('/dir')
+
+    expect(connection.lstat).toHaveBeenCalledTimes(1)
+    expect(connection.lstat).toHaveBeenCalledWith('/dir', undefined)
+    expect(connection.stat).not.toHaveBeenCalled()
+    expect(connection.unlink.mock.calls.map(([path]) => path).sort()).toEqual([
+      '/dir/a.txt',
+      '/dir/sub/b.txt',
+    ])
+    expect(connection.rmdir.mock.calls.map(([path]) => path).sort()).toEqual(['/dir', '/dir/sub'])
+  })
+
+  it('remove 对指向目录的软链接只 unlink，不递归目标', async () => {
+    const connection = makeConnection()
+    connection.entries.set('/dir', [raw('link', 'symlink', '/dir/link')])
+    connection.lstat.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/dir/link' ? raw('link', 'symlink', path) : raw('dir', 'directory', path),
+      ),
+    )
+    connection.stat.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === '/dir/link' ? raw('link', 'directory', path) : raw('dir', 'directory', path),
+      ),
+    )
+    const provider = createSftpProvider(connection)
+
+    await provider.remove('/dir')
+
+    expect(connection.unlink.mock.calls.map(([path]) => path)).toEqual(['/dir/link'])
+    expect(connection.list).not.toHaveBeenCalledWith('/dir/link', undefined)
+    expect(connection.rmdir.mock.calls.map(([path]) => path)).toEqual(['/dir'])
+  })
+
+  it('remove 对同一层的文件使用有界并发', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    connection.entries.set(
+      '/dir',
+      Array.from({ length: 40 }, (_, index) => raw(`f${index}`, 'file', `/dir/f${index}`)),
+    )
+    let inFlight = 0
+    let maxInFlight = 0
+    connection.unlink.mockImplementation(async () => {
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 1))
+      inFlight -= 1
+    })
+    const provider = createSftpProvider(connection)
+
+    await provider.remove('/dir')
+
+    expect(maxInFlight).toBeGreaterThan(1)
+    expect(maxInFlight).toBeLessThanOrEqual(16)
+  })
+
+  it('remove 不再自动走 exec，即使 exec 可用', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    connection.entries.set('/dir', [raw('a.txt', 'file', '/dir/a.txt')])
+    connection.exec.mockImplementation((command: string) =>
+      Promise.resolve(command.includes('rm -rf') ? 'rivet-exec-delete-ok' : 'rivet-exec-ok'),
+    )
+    const provider = createSftpProvider(connection)
+
+    await provider.remove('/dir')
+
+    expect(connection.exec).not.toHaveBeenCalled()
+    expect(connection.unlink).toHaveBeenCalledWith('/dir/a.txt', undefined)
+    expect(connection.rmdir).toHaveBeenCalledWith('/dir', undefined)
+  })
+
+  it('remove 拒绝根路径和尾斜杠', async () => {
+    const connection = makeConnection()
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.remove('/')).rejects.toMatchObject({ code: ERROR_CODE.PATH_TRAVERSAL })
+    await expect(provider.remove('/dir/')).rejects.toMatchObject({
+      code: ERROR_CODE.PATH_TRAVERSAL,
+    })
+    expect(connection.lstat).not.toHaveBeenCalled()
+  })
+
+  it('remove 被取消时不开始删除', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    const provider = createSftpProvider(connection)
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(provider.remove('/dir', controller.signal)).rejects.toThrow()
+    expect(connection.list).not.toHaveBeenCalled()
+  })
+
+  it('removeFast 在 exec 可用时只发探测与 rm -rf', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    connection.exec.mockImplementation((command: string) =>
+      Promise.resolve(command.includes('rm -rf') ? 'rivet-exec-delete-ok' : 'rivet-exec-ok'),
+    )
+    const provider = createSftpProvider(connection)
+
+    await provider.removeFast?.('/dir')
+
+    const commands = connection.exec.mock.calls.map(([command]) => command)
+    expect(commands[0]).toContain('command -v rm')
+    expect(commands[1]).toBe("command rm -rf -- '/dir' 2>&1 && printf rivet-exec-delete-ok")
+    expect(connection.list).not.toHaveBeenCalled()
+    expect(connection.unlink).not.toHaveBeenCalled()
+    expect(connection.rmdir).not.toHaveBeenCalled()
+  })
+
+  it('removeFast 在 exec 不可用时返回 NOT_SUPPORTED', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    connection.exec.mockResolvedValue('')
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.removeFast?.('/dir')).rejects.toMatchObject({
+      code: ERROR_CODE.NOT_SUPPORTED,
+    })
+    expect(connection.unlink).not.toHaveBeenCalled()
+    expect(connection.rmdir).not.toHaveBeenCalled()
+  })
+
+  it('removeFast 探测抛错时返回 DELETE_ERROR，且不缓存失败', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    connection.exec.mockRejectedValueOnce(new ProviderError(ERROR_CODE.PING_ERROR, 'network down'))
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.removeFast?.('/dir')).rejects.toMatchObject({
+      code: ERROR_CODE.DELETE_ERROR,
+      detail: { serverMessage: 'network down' },
+    })
+
+    connection.exec.mockImplementation((command: string) =>
+      Promise.resolve(command.includes('rm -rf') ? 'rivet-exec-delete-ok' : 'rivet-exec-ok'),
+    )
+    await provider.removeFast?.('/dir')
+
+    expect(connection.exec).toHaveBeenCalledTimes(3)
+  })
+
+  it('removeFast 对文件返回 DELETE_ERROR，不发 exec', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/file.txt', raw('file.txt', 'file', '/file.txt'))
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.removeFast?.('/file.txt')).rejects.toMatchObject({
+      code: ERROR_CODE.DELETE_ERROR,
+    })
+    expect(connection.exec).not.toHaveBeenCalled()
+    expect(connection.unlink).not.toHaveBeenCalled()
+  })
+
+  it('removeFast 对软链接返回 DELETE_ERROR，不递归目标', async () => {
+    const connection = makeConnection()
+    connection.lstat.mockResolvedValue(raw('link', 'symlink', '/link'))
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.removeFast?.('/link')).rejects.toMatchObject({
+      code: ERROR_CODE.DELETE_ERROR,
+    })
+    expect(connection.exec).not.toHaveBeenCalled()
+    expect(connection.list).not.toHaveBeenCalled()
+  })
+
+  it('removeFast 在 rm 失败时返回 DELETE_ERROR 并带上 stderr', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    connection.exec.mockImplementation((command: string) =>
+      Promise.resolve(command.includes('rm -rf') ? 'rm: cannot remove' : 'rivet-exec-ok'),
+    )
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.removeFast?.('/dir')).rejects.toMatchObject({
+      code: ERROR_CODE.DELETE_ERROR,
+      detail: { serverMessage: 'rm: cannot remove' },
+    })
+  })
+
+  it('removeFast 对含单引号的路径做 shell 转义', async () => {
+    const connection = makeConnection()
+    connection.lstat.mockResolvedValue(raw("it's", 'directory', "/dir/it's"))
+    connection.exec.mockImplementation((command: string) =>
+      Promise.resolve(command.includes('rm -rf') ? 'rivet-exec-delete-ok' : 'rivet-exec-ok'),
+    )
+    const provider = createSftpProvider(connection)
+
+    await provider.removeFast?.("/dir/it's")
+
+    const rm = connection.exec.mock.calls
+      .map(([command]) => command)
+      .find((command) => command.includes('rm -rf'))
+    expect(rm).toBe("command rm -rf -- '/dir/it'\\''s' 2>&1 && printf rivet-exec-delete-ok")
+  })
+
+  it('removeFast 拒绝根路径和尾斜杠', async () => {
+    const connection = makeConnection()
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.removeFast?.('/')).rejects.toMatchObject({
+      code: ERROR_CODE.PATH_TRAVERSAL,
+    })
+    await expect(provider.removeFast?.('/dir/')).rejects.toMatchObject({
+      code: ERROR_CODE.PATH_TRAVERSAL,
+    })
+    expect(connection.exec).not.toHaveBeenCalled()
+  })
+
+  it('removeFast 被取消时不发 exec', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir', raw('dir', 'directory', '/dir'))
+    const provider = createSftpProvider(connection)
+    const controller = new AbortController()
+    controller.abort()
+
+    await expect(provider.removeFast?.('/dir', controller.signal)).rejects.toThrow()
+    expect(connection.exec).not.toHaveBeenCalled()
   })
 
   it('openWrite 写临时文件并在 commit 时 rename', async () => {

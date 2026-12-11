@@ -15,6 +15,14 @@ updates:
           - 'minor'
           - 'patch'
 
+  - package-ecosystem: 'gomod'
+    directory: '/tools/probe'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 10
+    allow:
+      - dependency-type: 'all'
+
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:

@@ -37,6 +37,10 @@ describe('settings-repository', () => {
     expect(ui.appearance).toBe('system')
     expect(ui.locale).toBe('zh-CN')
     expect(ui.closeBehavior).toBe('tray')
+    expect(getTransferSettings()).toMatchObject({
+      maxUploadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+      maxDownloadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+    })
 
     await flushSettings()
 
@@ -57,6 +61,8 @@ describe('settings-repository', () => {
     setTransferSettings({
       maxUploadConcurrency: 8,
       maxDownloadConcurrency: 7,
+      maxUploadFolderConcurrency: 9,
+      maxDownloadFolderConcurrency: 11,
       maxUploadBytesPerSecond: 1024 * 1024,
       maxDownloadBytesPerSecond: 0,
     })
@@ -73,6 +79,8 @@ describe('settings-repository', () => {
     expect(getTransferSettings()).toEqual({
       maxUploadConcurrency: 8,
       maxDownloadConcurrency: 7,
+      maxUploadFolderConcurrency: 9,
+      maxDownloadFolderConcurrency: 11,
       maxUploadBytesPerSecond: 1024 * 1024,
       maxDownloadBytesPerSecond: 0,
     })
@@ -93,6 +101,8 @@ describe('settings-repository', () => {
     const result = setTransferSettings({
       maxUploadConcurrency: 99,
       maxDownloadConcurrency: 0,
+      maxUploadFolderConcurrency: 99,
+      maxDownloadFolderConcurrency: 0,
       maxUploadBytesPerSecond: 0,
       maxDownloadBytesPerSecond: 0,
     })
@@ -101,6 +111,8 @@ describe('settings-repository', () => {
     expect(getTransferSettings()).toEqual({
       maxUploadConcurrency: 10,
       maxDownloadConcurrency: 1,
+      maxUploadFolderConcurrency: TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY,
+      maxDownloadFolderConcurrency: 1,
       maxUploadBytesPerSecond: 0,
       maxDownloadBytesPerSecond: 0,
     })
@@ -110,6 +122,8 @@ describe('settings-repository', () => {
     setTransferSettings({
       maxUploadConcurrency: 5,
       maxDownloadConcurrency: 5,
+      maxUploadFolderConcurrency: 5,
+      maxDownloadFolderConcurrency: 5,
       maxUploadBytesPerSecond: -1,
       maxDownloadBytesPerSecond: TRANSFER_CONFIG.MAX_SPEED_LIMIT * 2,
     })

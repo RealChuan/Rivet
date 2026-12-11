@@ -7,8 +7,10 @@ import { TransferSection } from './TransferSection.js'
 
 const transferApiMock = vi.hoisted(() => ({
   setConcurrency: vi.fn(() => Promise.resolve()),
+  setFolderConcurrency: vi.fn(() => Promise.resolve()),
   setSpeedLimit: vi.fn(() => Promise.resolve()),
   getConcurrency: vi.fn(() => Promise.resolve(5)),
+  getFolderConcurrency: vi.fn(() => Promise.resolve(5)),
   getSpeedLimit: vi.fn(() => Promise.resolve(0)),
 }))
 
@@ -29,10 +31,13 @@ vi.mock('../../../components/ui/Select.js', () => ({
 describe('TransferSection', () => {
   beforeEach(() => {
     transferApiMock.setConcurrency.mockClear()
+    transferApiMock.setFolderConcurrency.mockClear()
     transferApiMock.setSpeedLimit.mockClear()
     useTransferStore.setState({
       maxUploadConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
       maxDownloadConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+      maxUploadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+      maxDownloadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
       maxUploadBytesPerSecond: 0,
       maxDownloadBytesPerSecond: 2 * 1024 * 1024,
     })
@@ -43,6 +48,8 @@ describe('TransferSection', () => {
 
     expect(screen.getByTestId('upload-concurrency').getAttribute('data-value')).toBe('5')
     expect(screen.getByTestId('download-concurrency').getAttribute('data-value')).toBe('5')
+    expect(screen.getByTestId('upload-folder-concurrency').getAttribute('data-value')).toBe('5')
+    expect(screen.getByTestId('download-folder-concurrency').getAttribute('data-value')).toBe('5')
     expect(screen.getByTestId('upload-speed-limit')).toHaveProperty('value', '0')
     expect(screen.getByTestId('download-speed-limit')).toHaveProperty('value', '2048')
   })
@@ -63,6 +70,21 @@ describe('TransferSection', () => {
 
     expect(useTransferStore.getState().maxDownloadConcurrency).toBe(8)
     expect(transferApiMock.setConcurrency).toHaveBeenCalledWith(8, TRANSFER_DIRECTION.DOWNLOAD)
+  })
+
+  it('文件夹并发独立写回，并调用主进程', async () => {
+    render(<TransferSection />)
+
+    await userEvent.click(screen.getByTestId('upload-folder-concurrency'))
+    await userEvent.click(screen.getByTestId('download-folder-concurrency'))
+
+    expect(useTransferStore.getState().maxUploadFolderConcurrency).toBe(8)
+    expect(useTransferStore.getState().maxDownloadFolderConcurrency).toBe(8)
+    expect(transferApiMock.setFolderConcurrency).toHaveBeenCalledWith(8, TRANSFER_DIRECTION.UPLOAD)
+    expect(transferApiMock.setFolderConcurrency).toHaveBeenCalledWith(
+      8,
+      TRANSFER_DIRECTION.DOWNLOAD,
+    )
   })
 
   it('限速失焦才提交，避免逐字符把传输压到极低速率', async () => {

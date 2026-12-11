@@ -38,6 +38,12 @@ export const transferContract = defineContract({
     args: [z.number(), directionSchema],
     result: voidResultSchema,
   },
+  /** 文件夹子文件的在途数，与任务级并发独立。 */
+  'transfer.getFolderConcurrency': { args: [directionSchema], result: resultSchemaOf(z.number()) },
+  'transfer.setFolderConcurrency': {
+    args: [z.number(), directionSchema],
+    result: voidResultSchema,
+  },
   /** 方向限速，单位字节/秒；`0` 表示不限速。 */
   'transfer.getSpeedLimit': { args: [directionSchema], result: resultSchemaOf(z.number()) },
   'transfer.setSpeedLimit': {

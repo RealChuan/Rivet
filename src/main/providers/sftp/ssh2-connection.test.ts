@@ -46,6 +46,9 @@ function makeSftp() {
     stat: vi.fn((_path: string, cb: (error?: Error | null, result?: unknown) => void) =>
       cb(null, stats({})),
     ),
+    lstat: vi.fn((_path: string, cb: (error?: Error | null, result?: unknown) => void) =>
+      cb(null, stats({})),
+    ),
     mkdir: vi.fn((_path: string, cb: (error?: Error | null) => void) => cb(null)),
     rmdir: vi.fn((_path: string, cb: (error?: Error | null) => void) => cb(null)),
     unlink: vi.fn((_path: string, cb: (error?: Error | null) => void) => cb(null)),
@@ -122,7 +125,10 @@ function makeClient(
   }
 
   function emit(event: 'ready' | 'error', ...args: unknown[]): void {
-    for (const listener of listeners.get(event) ?? []) listener(...args)
+    const current = listeners.get(event) ?? []
+    // Node 的 EventEmitter 无 error 监听器时直接抛出，复刻语义才能复现崩溃。
+    if (event === 'error' && current.length === 0) throw args[0]
+    for (const listener of current) listener(...args)
   }
 
   return client
@@ -248,6 +254,22 @@ describe('Ssh2SftpConnection', () => {
     })
   })
 
+  it('lstat 不跟随符号链接', async () => {
+    const sftp = makeSftp()
+    sftp.lstat.mockImplementation(
+      (_path: string, cb: (error?: Error | null, result?: unknown) => void) => {
+        cb(null, stats({ symlink: true, size: 0, mtime: 1, mode: 0o120777 }))
+      },
+    )
+    const client = makeClient({ sftp })
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+
+    expect(await connection.lstat('/link')).toMatchObject({ name: 'link', kind: 'symlink' })
+    expect(sftp.lstat).toHaveBeenCalled()
+    expect(sftp.stat).not.toHaveBeenCalled()
+  })
+
   it('保留 ssh2 SFTP 状态码的语义', async () => {
     const sftp = makeSftp()
     sftp.stat.mockImplementation((_path: string, cb: (error?: Error | null) => void) =>
@@ -360,5 +382,16 @@ describe('Ssh2SftpConnection', () => {
 
     await expect(pending).rejects.toMatchObject({ code: ERROR_CODE.REQUEST_ABORTED })
     expect(channel.close).toHaveBeenCalled()
+  })
+
+  it('连接建立后的传输层错误由常驻监听器接住，不会成为未捕获异常', async () => {
+    const client = makeClient()
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+
+    // 掉线时 ssh2 原样 emit ECONNRESET，无人监听会抛出并结束主进程。
+    expect(() => client.emit('error', new Error('read ECONNRESET'))).not.toThrow()
+
+    await expect(connection.list('/')).rejects.toMatchObject({ code: ERROR_CODE.CONN_FAILED })
   })
 })

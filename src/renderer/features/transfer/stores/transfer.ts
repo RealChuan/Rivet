@@ -42,6 +42,9 @@ export interface TransferState {
   scope: TransferScope
   maxUploadConcurrency: number
   maxDownloadConcurrency: number
+  /** 文件夹任务内部的在途文件数，与任务级并发独立。 */
+  maxUploadFolderConcurrency: number
+  maxDownloadFolderConcurrency: number
   /** 方向限速，单位字节/秒；`0` 表示不限速。 */
   maxUploadBytesPerSecond: number
   maxDownloadBytesPerSecond: number
@@ -50,6 +53,8 @@ export interface TransferState {
   setScope: (scope: TransferScope) => void
   setMaxUploadConcurrency: (value: number) => void
   setMaxDownloadConcurrency: (value: number) => void
+  setMaxUploadFolderConcurrency: (value: number) => void
+  setMaxDownloadFolderConcurrency: (value: number) => void
   setMaxUploadBytesPerSecond: (value: number) => void
   setMaxDownloadBytesPerSecond: (value: number) => void
 
@@ -88,6 +93,8 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   scope: TRANSFER_SCOPE.CURRENT,
   maxUploadConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
   maxDownloadConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+  maxUploadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+  maxDownloadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
   maxUploadBytesPerSecond: TRANSFER_CONFIG.DEFAULT_SPEED_LIMIT,
   maxDownloadBytesPerSecond: TRANSFER_CONFIG.DEFAULT_SPEED_LIMIT,
 
@@ -110,6 +117,26 @@ export const useTransferStore = create<TransferState>((set, get) => ({
     set({ maxDownloadConcurrency: value })
     void transferApi.setConcurrency(value, TRANSFER_DIRECTION.DOWNLOAD).catch((error) => {
       logger.catch(error, { action: 'set-concurrency', direction: TRANSFER_DIRECTION.DOWNLOAD })
+    })
+  },
+
+  setMaxUploadFolderConcurrency: (value) => {
+    set({ maxUploadFolderConcurrency: value })
+    void transferApi.setFolderConcurrency(value, TRANSFER_DIRECTION.UPLOAD).catch((error) => {
+      logger.catch(error, {
+        action: 'set-folder-concurrency',
+        direction: TRANSFER_DIRECTION.UPLOAD,
+      })
+    })
+  },
+
+  setMaxDownloadFolderConcurrency: (value) => {
+    set({ maxDownloadFolderConcurrency: value })
+    void transferApi.setFolderConcurrency(value, TRANSFER_DIRECTION.DOWNLOAD).catch((error) => {
+      logger.catch(error, {
+        action: 'set-folder-concurrency',
+        direction: TRANSFER_DIRECTION.DOWNLOAD,
+      })
     })
   },
 
@@ -221,11 +248,18 @@ export const useTransferStore = create<TransferState>((set, get) => ({
 
   loadConcurrency: async () => {
     try {
-      const [upload, download] = await Promise.all([
+      const [upload, download, uploadFolder, downloadFolder] = await Promise.all([
         transferApi.getConcurrency(TRANSFER_DIRECTION.UPLOAD),
         transferApi.getConcurrency(TRANSFER_DIRECTION.DOWNLOAD),
+        transferApi.getFolderConcurrency(TRANSFER_DIRECTION.UPLOAD),
+        transferApi.getFolderConcurrency(TRANSFER_DIRECTION.DOWNLOAD),
       ])
-      set({ maxUploadConcurrency: upload, maxDownloadConcurrency: download })
+      set({
+        maxUploadConcurrency: upload,
+        maxDownloadConcurrency: download,
+        maxUploadFolderConcurrency: uploadFolder,
+        maxDownloadFolderConcurrency: downloadFolder,
+      })
     } catch (error) {
       logger.catch(error, { action: 'load-concurrency' })
     }

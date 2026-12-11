@@ -8,7 +8,13 @@ import { useDirectoryInvalidation } from './use-directory-invalidation.js'
 import { useFileOperation } from './use-file-operation.js'
 
 interface UseFileDeletionReturn {
-  handleDelete: (files: FileInfo[]) => Promise<void>
+  handleDelete: (files: FileInfo[]) => Promise<boolean>
+  handleFastDelete: (file: FileInfo) => Promise<boolean>
+}
+
+interface DeleteMessages {
+  failed: string
+  success: string
 }
 
 export const useFileDeletion = (sessionId: string): UseFileDeletionReturn => {
@@ -17,28 +23,49 @@ export const useFileDeletion = (sessionId: string): UseFileDeletionReturn => {
   const addToast = useUiStore((state) => state.addToast)
   const { execute } = useFileOperation(sessionId)
 
-  const handleDelete = async (files: FileInfo[]) => {
-    if (files.length === 0) return
+  const runDelete = async (
+    files: FileInfo[],
+    remove: (file: FileInfo) => Promise<void>,
+    messages: DeleteMessages,
+  ): Promise<boolean> => {
+    let deleted = false
 
     await execute(async () => {
       for (const file of files) {
         try {
-          await protocolApi.delete(sessionId, file)
+          await remove(file)
         } catch (error) {
           addToast({
             type: TOAST_TYPE.ERROR,
-            message: `${t(($) => $.toast.deleteFailed)}: ${resolveErrorMessage(t, error)}`,
+            message: `${messages.failed}: ${resolveErrorMessage(t, error)}`,
           })
           return
         }
       }
 
-      addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.deleteSuccess) })
+      addToast({ type: TOAST_TYPE.SUCCESS, message: messages.success })
+      deleted = true
       await invalidateSession(sessionId)
+    })
+
+    return deleted
+  }
+
+  const handleDelete = (files: FileInfo[]): Promise<boolean> => {
+    if (files.length === 0) return Promise.resolve(false)
+    return runDelete(files, (file) => protocolApi.delete(sessionId, file), {
+      failed: t(($) => $.toast.deleteFailed),
+      success: t(($) => $.toast.deleteSuccess),
     })
   }
 
-  return { handleDelete }
+  const handleFastDelete = (file: FileInfo): Promise<boolean> =>
+    runDelete([file], (item) => protocolApi.deleteFast(sessionId, item), {
+      failed: t(($) => $.toast.fastDeleteFailed),
+      success: t(($) => $.toast.fastDeleteSuccess),
+    })
+
+  return { handleDelete, handleFastDelete }
 }
 
 export default useFileDeletion

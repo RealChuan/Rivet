@@ -66,6 +66,8 @@ export const TRANSFER_CONFIG = {
   DEFAULT_CONCURRENCY: 5,
   MIN_CONCURRENCY: 1,
   MAX_CONCURRENCY: 10,
+  /** 文件夹任务内部的在途文件数上限；海量小文件靠它并行每文件的固定往返。 */
+  MAX_FOLDER_CONCURRENCY: 20,
   MAX_INLINE_OPERATIONS: 3,
   /** 目录扫描期允许并行的远端 mkdir/list 数量；扫描不应阻塞已发现文件的传输。 */
   FOLDER_SCAN_CONCURRENCY: 4,
