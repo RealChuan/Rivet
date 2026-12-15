@@ -19,7 +19,7 @@ import { useSessionStore } from '../../session/stores/session.js'
 import { useFileExplorerTransferActions } from '../contexts/transfer-actions.js'
 import {
   useColumnResizing,
-  useConnectionFavorites,
+  useConnectionBookmarks,
   useCopyPath,
   useDirectoryInvalidation,
   useDirectoryList,
@@ -121,7 +121,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
   const clearSelection = selection.clear
   const copyMove = useFileCopyMove(sessionId)
   const { copyPaths } = useCopyPath()
-  const { favoritePaths } = useConnectionFavorites(sessionId)
+  const { bookmarkedPaths } = useConnectionBookmarks(sessionId)
 
   const { actualColumnWidths, handleResizeStart, containerRef, resetColumnWidths } =
     useColumnResizing({ isSftp })
@@ -462,7 +462,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
                       selection={selection}
                       dragSelection={dragSelection}
                       cutSelection={copyMove.cutPaths}
-                      favoritePaths={favoritePaths}
+                      bookmarkedPaths={bookmarkedPaths}
                       dragMove={dragMove}
                       scrollRef={scrollRef}
                       containerWidth={containerWidth}
@@ -481,7 +481,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
                       selection={selection}
                       dragSelection={dragSelection}
                       cutSelection={copyMove.cutPaths}
-                      favoritePaths={favoritePaths}
+                      bookmarkedPaths={bookmarkedPaths}
                       dragMove={dragMove}
                       scrollRef={scrollRef}
                       onActivate={handleActivate}

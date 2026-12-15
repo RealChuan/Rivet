@@ -35,6 +35,7 @@ function createApiStub() {
       mkdir: vi.fn(),
       rename: vi.fn(),
       delete: vi.fn(),
+      deleteFast: vi.fn(),
       copy: vi.fn(),
       move: vi.fn(),
       cancel: vi.fn().mockResolvedValue(undefined),
@@ -116,6 +117,18 @@ describe('protocolApi', () => {
     controller.abort()
 
     expect(api.protocol.cancel).toHaveBeenCalledWith(requestId)
+  })
+
+  it('deleteFast 透传参数并解包', async () => {
+    api.protocol.deleteFast.mockResolvedValue({
+      success: true,
+      value: undefined,
+      error: undefined,
+    })
+
+    await protocolApi.deleteFast('s1', FILE)
+
+    expect(api.protocol.deleteFast).toHaveBeenCalledWith('s1', FILE)
   })
 
   it('connect 带上 requestId 并在 abort 时取消它', () => {

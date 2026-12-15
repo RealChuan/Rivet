@@ -42,6 +42,13 @@ export const transferApi = {
     unwrap(await window.electronAPI.transfer.setConcurrency(value, direction))
   },
 
+  getFolderConcurrency: async (direction: TransferDirection): Promise<number> =>
+    unwrap(await window.electronAPI.transfer.getFolderConcurrency(direction)),
+
+  setFolderConcurrency: async (value: number, direction: TransferDirection): Promise<void> => {
+    unwrap(await window.electronAPI.transfer.setFolderConcurrency(value, direction))
+  },
+
   /** 方向限速，单位字节/秒；`0` 表示不限速。 */
   getSpeedLimit: async (direction: TransferDirection): Promise<number> =>
     unwrap(await window.electronAPI.transfer.getSpeedLimit(direction)),

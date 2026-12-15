@@ -41,7 +41,7 @@ export const STORE_KEY = {
   TRANSFER: 'transfer',
   CONNECTIONS: 'connections',
   CONNECTION_SORT_ORDER: 'connectionSortOrder',
-  FAVORITES: 'favorites',
+  BOOKMARKS: 'bookmarks',
   LAST_PATHS: 'lastPaths',
 } as const
 

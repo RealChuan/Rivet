@@ -28,12 +28,12 @@ beforeEach(() => {
   mockSystemInfo.mockReset()
 })
 
-const renderPanel = () => {
+const renderPanel = (currentPath = '/') => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <I18nextProvider i18n={i18n}>
-        <SystemInfoPanel sessionId="sess-1" />
+        <SystemInfoPanel sessionId="sess-1" currentPath={currentPath} />
       </I18nextProvider>
     </QueryClientProvider>,
   )
@@ -81,6 +81,177 @@ describe('SystemInfoPanel', () => {
     expect(screen.getByText('Disk')).toBeTruthy()
     expect(screen.getAllByText('System info')).toHaveLength(1)
     expect(mockSystemInfo).toHaveBeenCalledWith('sess-1')
+  })
+
+  it('展示挂载点列表，标记当前目录所在磁盘并显示能拿到的硬件信息', async () => {
+    mockSystemInfo.mockResolvedValue({
+      commandAccess: true,
+      os: 'Debian 12',
+      storages: [
+        {
+          id: 'dev:/dev/nvme0n1p2',
+          name: '/dev/nvme0n1p2',
+          fsType: 'ext4',
+          totalBytes: 100 * 1024 ** 3,
+          usedBytes: 40 * 1024 ** 3,
+          freeBytes: 60 * 1024 ** 3,
+          kind: 'ssd',
+          interface: 'nvme',
+          model: 'Samsung SSD 990 PRO 2TB',
+          serial: 'S6Z1NJ0T123456',
+          physicalDisks: ['nvme0n1'],
+          mounts: [
+            {
+              mountPoint: '/',
+              device: '/dev/nvme0n1p2',
+              usedBytes: 40 * 1024 ** 3,
+            },
+          ],
+        },
+        {
+          id: 'dev:/dev/sdb1',
+          name: '/dev/sdb1',
+          fsType: 'xfs',
+          totalBytes: 2000 * 1024 ** 3,
+          usedBytes: 1900 * 1024 ** 3,
+          freeBytes: 100 * 1024 ** 3,
+          kind: 'hdd',
+          interface: 'sata',
+          physicalDisks: ['sdb'],
+          mounts: [
+            {
+              mountPoint: '/data',
+              device: '/dev/sdb1',
+              usedBytes: 1900 * 1024 ** 3,
+              readOnly: true,
+            },
+          ],
+        },
+      ],
+    })
+    renderPanel('/data/projects')
+
+    await userEvent.click(screen.getByRole('button', { name: 'System info' }))
+
+    expect(await screen.findByText('Storage and mounts')).toBeTruthy()
+    expect(screen.getByText('/data')).toBeTruthy()
+    expect(screen.getByText('/dev/nvme0n1p2')).toBeTruthy()
+    expect(screen.getByText('ext4')).toBeTruthy()
+    expect(screen.getByText('SSD')).toBeTruthy()
+    expect(screen.getByText('NVMe')).toBeTruthy()
+    expect(screen.getByText('Samsung SSD 990 PRO 2TB')).toBeTruthy()
+    expect(screen.getByText('Serial S6Z1NJ0T123456')).toBeTruthy()
+    expect(screen.getByText('Physical disk nvme0n1')).toBeTruthy()
+    expect(screen.getByText('Physical disk sdb')).toBeTruthy()
+    expect(screen.getByText('Read-only')).toBeTruthy()
+    expect(screen.getByText('Current folder')).toBeTruthy()
+    expect(screen.queryByText('Disk')).toBeNull()
+  })
+
+  it('同一 ZFS 池的多个数据集合并为一项，容量不重复计算', async () => {
+    const gib = 1024 ** 3
+    const poolFree = 57.05 * gib
+    const rootUsed = 3.71 * gib
+    const homeUsed = 256 * 1024
+    mockSystemInfo.mockResolvedValue({
+      commandAccess: true,
+      os: 'Debian 12',
+      storages: [
+        {
+          id: 'zfs:zroot720c8',
+          name: 'zroot720c8',
+          fsType: 'zfs',
+          totalBytes: rootUsed + homeUsed + poolFree,
+          usedBytes: rootUsed + homeUsed,
+          freeBytes: poolFree,
+          physicalDisks: ['sda'],
+          mounts: [
+            {
+              mountPoint: '/',
+              device: 'zroot720c8/ROOT/oss',
+              usedBytes: rootUsed,
+            },
+            {
+              mountPoint: '/home',
+              device: 'zroot720c8/home',
+              usedBytes: homeUsed,
+            },
+          ],
+        },
+        {
+          id: 'dev:/dev/sda2',
+          name: '/dev/sda2',
+          fsType: 'vfat',
+          totalBytes: 510.98 * 1024 ** 2,
+          usedBytes: 133.53 * 1024 ** 2,
+          freeBytes: 377.45 * 1024 ** 2,
+          kind: 'ssd',
+          model: 'Virtual disk',
+          physicalDisks: ['sda'],
+          mounts: [
+            {
+              mountPoint: '/boot/efi',
+              device: '/dev/sda2',
+              usedBytes: 133.53 * 1024 ** 2,
+            },
+          ],
+        },
+      ],
+    })
+    renderPanel('/home/alice')
+
+    await userEvent.click(screen.getByRole('button', { name: 'System info' }))
+
+    expect(await screen.findByText('Storage and mounts')).toBeTruthy()
+    expect(screen.getByText('2 storage units · 3 mounts')).toBeTruthy()
+    expect(screen.getAllByText('Physical disk sda')).toHaveLength(2)
+    expect(screen.getAllByTestId('disk-mount')).toHaveLength(2)
+    expect(screen.getAllByTestId('disk-mount-point')).toHaveLength(2)
+    expect(screen.getByText('zroot720c8')).toBeTruthy()
+    expect(screen.getByText('zfs')).toBeTruthy()
+    expect(screen.getByText('ROOT/oss')).toBeTruthy()
+    expect(screen.getByText('home')).toBeTruthy()
+    expect(screen.getByTitle('zroot720c8/ROOT/oss')).toBeTruthy()
+    expect(screen.getByTitle('zroot720c8/home')).toBeTruthy()
+    expect(screen.getByText('/ 60.76 GB')).toBeTruthy()
+    expect(screen.queryByText('/ 57.05 GB')).toBeNull()
+    expect(screen.getByText('Used 3.71 GB')).toBeTruthy()
+    expect(screen.getByText('Used 256 KB')).toBeTruthy()
+    expect(screen.getByText('/boot/efi')).toBeTruthy()
+
+    const homeRow = screen.getByText('/home').closest('[data-testid="disk-mount-point"]')
+    expect(homeRow?.textContent).toContain('Current folder')
+    const rootRow = screen.getByText('/').closest('[data-testid="disk-mount-point"]')
+    expect(rootRow?.textContent).not.toContain('Current folder')
+  })
+
+  it('挂载点过多时先折叠，可展开查看全部', async () => {
+    mockSystemInfo.mockResolvedValue({
+      commandAccess: true,
+      os: 'Debian 12',
+      storages: Array.from({ length: 7 }, (_value, index) => {
+        const device = `/dev/sd${String.fromCharCode(98 + index)}1`
+        return {
+          id: `dev:${device}`,
+          name: device,
+          totalBytes: (index + 1) * 1024 ** 3,
+          usedBytes: 0,
+          freeBytes: (index + 1) * 1024 ** 3,
+          mounts: [{ mountPoint: `/vol${index}`, device, usedBytes: 0 }],
+        }
+      }),
+    })
+    renderPanel()
+
+    await userEvent.click(screen.getByRole('button', { name: 'System info' }))
+
+    expect(await screen.findByText('1 more mount')).toBeTruthy()
+    expect(screen.queryByText('/vol6')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: '1 more mount' }))
+
+    expect(screen.getByText('/vol6')).toBeTruthy()
+    expect(screen.getByText('Collapse')).toBeTruthy()
   })
 
   it('命令被拒绝时展示说明与磁盘容量', async () => {

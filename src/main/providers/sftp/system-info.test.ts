@@ -123,6 +123,286 @@ describe('parseSystemInfo', () => {
     expect(info.virtualization).toBeUndefined()
     expect(info.swap).toBeUndefined()
   })
+
+  it('解析挂载点容量、文件系统并与 lsblk 硬件信息关联', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem     1024-blocks    Used Available Capacity Mounted on',
+      '/dev/nvme0n1p2     1024000  400000    600000      40% /',
+      '/dev/sdb1          2000000 1900000    100000      95% /data',
+      'tmpfs               100000       0    100000       0% /run',
+      '/dev/sdc1            50000   10000     40000      20% /mnt/with\\040space',
+      '@@mountinfo',
+      '/\text4\trw,relatime',
+      '/data\txfs\tro,relatime',
+      '/run\ttmpfs\trw,nosuid',
+      '/mnt/with\\040space\text4\trw',
+      '@@disks',
+      'NAME="nvme0n1" ROTA="0" TRAN="nvme" MODEL="Samsung SSD 990 PRO 2TB" SERIAL="S6Z1NJ0T"',
+      'NAME="sdb" ROTA="1" TRAN="sata" MODEL="WDC WD20EARX" SERIAL="WD-WCAZA123"',
+      'NAME="loop0" ROTA="0" TRAN="" MODEL="" SERIAL=""',
+    ].join('\n')
+
+    const storages = parseSystemInfo(stdout).storages
+    expect(storages?.map((storage) => storage.mounts[0]?.mountPoint)).toEqual([
+      '/',
+      '/data',
+      '/mnt/with space',
+    ])
+    expect(storages?.[0]).toMatchObject({
+      id: 'dev:/dev/nvme0n1p2',
+      name: '/dev/nvme0n1p2',
+      fsType: 'ext4',
+      totalBytes: 1024000 * 1024,
+      usedBytes: 400000 * 1024,
+      freeBytes: 600000 * 1024,
+      kind: 'ssd',
+      interface: 'nvme',
+      model: 'Samsung SSD 990 PRO 2TB',
+      serial: 'S6Z1NJ0T',
+      physicalDisks: ['nvme0n1'],
+    })
+    expect(storages?.[0]?.mounts).toEqual([
+      { mountPoint: '/', device: '/dev/nvme0n1p2', usedBytes: 400000 * 1024 },
+    ])
+    expect(storages?.[1]).toMatchObject({
+      id: 'dev:/dev/sdb1',
+      fsType: 'xfs',
+      kind: 'hdd',
+      interface: 'sata',
+      physicalDisks: ['sdb'],
+    })
+    expect(storages?.[1]?.mounts[0]).toMatchObject({
+      mountPoint: '/data',
+      device: '/dev/sdb1',
+      readOnly: true,
+    })
+    expect(storages?.[2]?.physicalDisks).toBeUndefined()
+  })
+
+  it('lsblk 缺失时用 sysfs 的制表符格式', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem 1024-blocks Used Available Capacity Mounted on',
+      '/dev/sda1 102400 51200 51200 50% /srv',
+      '@@disks',
+      'sda\t0\tINTEL SSDSC2KB\tPHYF123',
+    ].join('\n')
+
+    expect(parseSystemInfo(stdout).storages).toEqual([
+      {
+        id: 'dev:/dev/sda1',
+        name: '/dev/sda1',
+        totalBytes: 102400 * 1024,
+        usedBytes: 51200 * 1024,
+        freeBytes: 51200 * 1024,
+        kind: 'ssd',
+        model: 'INTEL SSDSC2KB',
+        serial: 'PHYF123',
+        physicalDisks: ['sda'],
+        mounts: [{ mountPoint: '/srv', device: '/dev/sda1', usedBytes: 51200 * 1024 }],
+      },
+    ])
+  })
+
+  it('虚拟总线上的 rotational=1 不标记为 HDD', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem 1024-blocks Used Available Capacity Mounted on',
+      '/dev/vda1 1024 512 512 50% /',
+      '@@disks',
+      'NAME="vda" ROTA="1" TRAN="virtio" MODEL="" SERIAL=""',
+    ].join('\n')
+
+    const storage = parseSystemInfo(stdout).storages?.[0]
+    expect(storage).toMatchObject({
+      id: 'dev:/dev/vda1',
+      name: '/dev/vda1',
+      interface: 'virtio',
+      physicalDisks: ['vda'],
+    })
+    expect(storage?.kind).toBeUndefined()
+    expect(storage?.mounts[0]?.mountPoint).toBe('/')
+  })
+
+  it('没有 /proc/mounts 时按设备名过滤掉映射与 devfs', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem 1024-blocks Used Available Capacity Mounted on',
+      'map auto_home 0 0 0 100% /System/Volumes/Data/home',
+      'devfs 200 200 0 100% /dev',
+      '/dev/disk3s1s1 971350180 12000000 900000000 2% /',
+    ].join('\n')
+
+    expect(
+      parseSystemInfo(stdout).storages?.flatMap((storage) =>
+        storage.mounts.map((mount) => mount.mountPoint),
+      ),
+    ).toEqual(['/'])
+  })
+
+  it('同一 ZFS 池的多个数据集合并为一个存储单元，容量只统计一次', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem 1024-blocks Used Available Capacity Mounted on',
+      'zroot720c8/home 50100 100 50000 1% /home',
+      '/dev/sda2 100000 30000 70000 30% /boot/efi',
+      'zroot720c8/ROOT/oss 53000 3000 50000 6% /',
+      '@@mountinfo',
+      '/home\tzfs\trw',
+      '/boot/efi\tvfat\trw',
+      '/\tzfs\trw',
+      '@@disks',
+      'NAME="sda" ROTA="0" TRAN="sata" MODEL="Virtual disk" SERIAL=""',
+      '@@zpools',
+      '  pool: zroot720c8',
+      ' state: ONLINE',
+      'config:',
+      '',
+      '        NAME        STATE     READ WRITE CKSUM',
+      '        zroot720c8  ONLINE       0     0     0',
+      '          /dev/sda3  ONLINE       0     0     0',
+      '',
+      'errors: No known data errors',
+    ].join('\n')
+
+    expect(parseSystemInfo(stdout).storages).toEqual([
+      {
+        id: 'zfs:zroot720c8',
+        name: 'zroot720c8',
+        fsType: 'zfs',
+        totalBytes: 53100 * 1024,
+        usedBytes: 3100 * 1024,
+        freeBytes: 50000 * 1024,
+        physicalDisks: ['sda'],
+        mounts: [
+          {
+            mountPoint: '/',
+            device: 'zroot720c8/ROOT/oss',
+            usedBytes: 3000 * 1024,
+          },
+          {
+            mountPoint: '/home',
+            device: 'zroot720c8/home',
+            usedBytes: 100 * 1024,
+          },
+        ],
+      },
+      {
+        id: 'dev:/dev/sda2',
+        name: '/dev/sda2',
+        fsType: 'vfat',
+        totalBytes: 100000 * 1024,
+        usedBytes: 30000 * 1024,
+        freeBytes: 70000 * 1024,
+        kind: 'ssd',
+        interface: 'sata',
+        model: 'Virtual disk',
+        physicalDisks: ['sda'],
+        mounts: [
+          {
+            mountPoint: '/boot/efi',
+            device: '/dev/sda2',
+            usedBytes: 30000 * 1024,
+          },
+        ],
+      },
+    ])
+  })
+
+  it('ZFS 池跨多块物理盘时列出全部物理盘并去重', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem 1024-blocks Used Available Capacity Mounted on',
+      'zpool/data 100000 40000 60000 40% /data',
+      '@@mountinfo',
+      '/data\tzfs\trw',
+      '@@zpools',
+      '  pool: zpool',
+      ' state: ONLINE',
+      'config:',
+      '',
+      '        NAME        STATE     READ WRITE CKSUM',
+      '        zpool       ONLINE       0     0     0',
+      '          mirror-0  ONLINE       0     0     0',
+      '            /dev/sda3  ONLINE     0     0     0',
+      '            /dev/sdb1  ONLINE     0     0     0',
+      '          /dev/sda3  ONLINE       0     0     0',
+      '',
+      'errors: No known data errors',
+    ].join('\n')
+
+    expect(parseSystemInfo(stdout).storages?.[0]?.physicalDisks).toEqual(['sda', 'sdb'])
+  })
+
+  it('同一物理盘的分区保持相邻，系统盘分区在前，其余按盘名排序', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem 1024-blocks Used Available Capacity Mounted on',
+      '/dev/mapper/nas-data 4000000 120000 3880000 3% /mnt/nas/data',
+      '/dev/sdb1 10000000 250000 9750000 3% /mnt/disk2',
+      '/dev/sda2 56000 3600 52400 6% /mnt',
+      '/dev/sda1 3350000 650000 2700000 19% /',
+      '@@mountinfo',
+      '/mnt/nas/data\txfs\trw',
+      '/mnt/disk2\text4\trw',
+      '/mnt\txfs\trw',
+      '/\tbtrfs\trw',
+      '@@disks',
+      'NAME="sda" ROTA="0" TRAN="sata" MODEL="Virtual disk" SERIAL=""',
+      'NAME="sdb" ROTA="0" TRAN="sata" MODEL="Other disk" SERIAL=""',
+    ].join('\n')
+
+    const storages = parseSystemInfo(stdout).storages
+    expect(storages?.map((storage) => storage.mounts[0]?.mountPoint)).toEqual([
+      '/',
+      '/mnt',
+      '/mnt/disk2',
+      '/mnt/nas/data',
+    ])
+    expect(storages?.map((storage) => storage.physicalDisks)).toEqual([
+      ['sda'],
+      ['sda'],
+      ['sdb'],
+      undefined,
+    ])
+  })
+
+  it('同一块设备的多个挂载路径合并为一个存储单元，不重复累加已用量', () => {
+    const stdout = [
+      '@@mounts',
+      'Filesystem 1024-blocks Used Available Capacity Mounted on',
+      '/dev/sdb1 100000 40000 60000 40% /',
+      '/dev/sdb1 100000 40000 60000 40% /mnt/bind',
+      '@@mountinfo',
+      '/\text4\trw',
+      '/mnt/bind\text4\tro',
+    ].join('\n')
+
+    expect(parseSystemInfo(stdout).storages).toEqual([
+      {
+        id: 'dev:/dev/sdb1',
+        name: '/dev/sdb1',
+        fsType: 'ext4',
+        totalBytes: 100000 * 1024,
+        usedBytes: 40000 * 1024,
+        freeBytes: 60000 * 1024,
+        mounts: [
+          {
+            mountPoint: '/',
+            device: '/dev/sdb1',
+            usedBytes: 40000 * 1024,
+          },
+          {
+            mountPoint: '/mnt/bind',
+            device: '/dev/sdb1',
+            usedBytes: 40000 * 1024,
+            readOnly: true,
+          },
+        ],
+      },
+    ])
+  })
 })
 
 describe('toDiskUsage', () => {

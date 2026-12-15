@@ -12,6 +12,7 @@ import type {
   SftpOpenFlag,
   SftpStatVfs,
 } from './connection-types.js'
+import { logger } from '../../utils/index.js'
 import { ProviderError } from '../errors.js'
 import { buildSshAuthConfig, mapSshAuthError } from './auth.js'
 import { SFTP_OPEN_FLAG } from './connection-types.js'
@@ -45,6 +46,7 @@ export interface Ssh2StatVfs {
 export interface Ssh2SftpPort {
   readdir(path: string, callback: (error: Error | undefined, entries: Ssh2DirEntry[]) => void): void
   stat(path: string, callback: (error: Error | undefined, attrs: Ssh2Stats) => void): void
+  lstat(path: string, callback: (error: Error | undefined, attrs: Ssh2Stats) => void): void
   mkdir(path: string, callback: (error?: Error | null) => void): void
   rmdir(path: string, callback: (error?: Error | null) => void): void
   unlink(path: string, callback: (error?: Error | null) => void): void
@@ -214,15 +216,25 @@ export class Ssh2SftpConnection implements SftpConnection {
     const signal = opts?.signal
     try {
       await new Promise<void>((resolve, reject) => {
+        // ssh2 原样转发 socket 错误，'error' 漏接就是 uncaughtException；
+        // 只挂一个监听器按阶段分流，cleanup 不摘它。
+        let ready = false
+        const onError = (error: Error): void => {
+          if (!ready) {
+            cleanup()
+            const mapped = mapSshAuthError(error, credentials.kind)
+            reject(new ProviderError(mapped.code, mapped.message, mapped.detail))
+            return
+          }
+          if (!this.sftp) return
+          this.sftp = undefined
+          logger.warn('SFTP connection lost', { message: error.message })
+        }
         const onReady = (): void => {
+          ready = true
           this.remoteVersion = client._remoteVer
           cleanup()
           resolve()
-        }
-        const onError = (error: Error): void => {
-          cleanup()
-          const mapped = mapSshAuthError(error, credentials.kind)
-          reject(new ProviderError(mapped.code, mapped.message, mapped.detail))
         }
         const onAbort = (): void => {
           cleanup()
@@ -231,7 +243,6 @@ export class Ssh2SftpConnection implements SftpConnection {
         }
         const cleanup = (): void => {
           client.removeListener('ready', onReady)
-          client.removeListener('error', onError)
           signal?.removeEventListener('abort', onAbort)
         }
 
@@ -318,7 +329,7 @@ export class Ssh2SftpConnection implements SftpConnection {
   }
 
   /**
-   * 系统信息探测专用：固定只读命令，一次 exec 收齐 stdout。
+   * 固定命令通道：系统信息探测与受控删除快路径共用，调用方只传自己构造的命令。
    * 通道被服务端拒绝、命令不存在或输出为空都交给上层判定为「不可用」，这里只处理传输层错误。
    */
   exec(command: string, signal?: AbortSignal): Promise<string> {
@@ -400,6 +411,14 @@ export class Ssh2SftpConnection implements SftpConnection {
     signal?.throwIfAborted()
     const attrs = await this.call<Ssh2Stats>(ERROR_CODE.LIST_ERROR, (callback) => {
       this.requireSftp().stat(path, (error, result) => callback(error, result))
+    })
+    return toRaw(pathBasename(path), attrs)
+  }
+
+  async lstat(path: string, signal?: AbortSignal): Promise<RawSftpEntry> {
+    signal?.throwIfAborted()
+    const attrs = await this.call<Ssh2Stats>(ERROR_CODE.LIST_ERROR, (callback) => {
+      this.requireSftp().lstat(path, (error, result) => callback(error, result))
     })
     return toRaw(pathBasename(path), attrs)
   }

@@ -15,7 +15,7 @@ export type IconButtonVariant = 'default' | 'danger' | 'close'
 
 const VARIANT_CLASS: Record<IconButtonVariant, string> = {
   default: 'text-text-muted hover:bg-hover hover:text-text',
-  /** 破坏性动作：浅红底 + 红图标，如取消传输、移除收藏 */
+  /** 破坏性动作：浅红底 + 红图标，如取消传输、移除书签 */
   danger: 'text-text-muted hover:bg-danger-light hover:text-danger',
   /** 关闭类：hover 与主窗口关闭按钮一致，红底白图标 */
   close: 'text-text-muted hover:bg-danger hover:text-white',

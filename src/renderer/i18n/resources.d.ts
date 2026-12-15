@@ -6,6 +6,13 @@ export default interface Resources {
       "name": "Rivet",
       "subtitle": "SFTP / SMB / WebDAV / S3 File Browser"
     },
+    "bookmarks": {
+      "add": "Add bookmark",
+      "empty": "No bookmarks yet",
+      "hint": "Right-click a folder to bookmark it",
+      "remove": "Remove bookmark",
+      "title": "Bookmarks"
+    },
     "common": {
       "action": {
         "cancel": "Cancel",
@@ -28,6 +35,8 @@ export default interface Resources {
       "confirmDeleteMultipleMessage": "Are you sure you want to delete {{count}} item?" | "Are you sure you want to delete {{count}} items?",
       "confirmDeleteMultipleTitle": "Delete Items",
       "confirmDeleteTitle": "Delete Item",
+      "confirmFastDeleteMessage": "This runs rm -rf on the server to delete \"{{name}}\" and everything inside it. It cannot be undone and requires command execution on the server.",
+      "confirmFastDeleteTitle": "Fast delete folder?",
       "deleteConnectionMessage": "Are you sure you want to delete this connection?",
       "deleteConnectionTitle": "Delete Connection"
     },
@@ -170,13 +179,6 @@ export default interface Resources {
       "UNKNOWN": "Operation failed",
       "UPLOAD_ERROR": "Upload failed"
     },
-    "favorites": {
-      "add": "Add to favorites",
-      "empty": "No favorites yet",
-      "hint": "Right-click a folder to add it here",
-      "remove": "Remove from favorites",
-      "title": "Favorites"
-    },
     "file": {
       "action": {
         "copy": "Copy",
@@ -184,6 +186,9 @@ export default interface Resources {
         "copyTo": "Copy to...",
         "cut": "Cut",
         "download": "Download",
+        "fastCopy": "Fast copy (cp -a)",
+        "fastDelete": "Fast delete (rm -rf)",
+        "fastOps": "Fast operations (shell)",
         "moveTo": "Move to...",
         "newFolder": "New Folder",
         "paste": "Paste",
@@ -322,6 +327,7 @@ export default interface Resources {
       "transfer": "Transfers",
       "transferGroup": {
         "concurrency": "Concurrency",
+        "folderConcurrency": "Folder concurrency",
         "speed": "Speed limit"
       },
       "transferNote": "Concurrency and speed limits apply to all connections. Transfers in one direction share the speed limit; 0 means unlimited"
@@ -330,17 +336,27 @@ export default interface Resources {
       "sortConnections": "Sort Connections"
     },
     "systemInfo": {
+      "collapseMounts": "Collapse",
       "commandUnavailable": "This server does not allow commands; only disk usage is available.",
       "cpu": "CPU",
       "cpuCores": "{{count}} core" | "{{count}} cores",
       "cpuUsage": "CPU usage",
+      "currentMount": "Current folder",
       "disk": "Disk",
+      "diskSerial": "Serial",
       "ipAddresses": "IP addresses",
       "load": "Load (1/5/15 min)",
       "loadFailed": "Could not read system info",
       "memory": "Memory",
+      "moreMounts": "{{count}} more mount" | "{{count}} more mounts",
+      "mountCount": "{{count}} mount" | "{{count}} mounts",
+      "mountUsed": "Used",
+      "mounts": "Storage and mounts",
+      "physicalDisk": "Physical disk {{disks}}",
+      "readOnly": "Read-only",
       "refresh": "Refresh",
       "retry": "Retry",
+      "storageCount": "{{count}} storage unit" | "{{count}} storage units",
       "swap": "Swap",
       "title": "System info",
       "unavailable": "System info is unavailable.",
@@ -400,6 +416,10 @@ export default interface Resources {
       "disconnectSuccess": "{{protocol}} connection \"{{name}}\" disconnected",
       "downloadDuplicates": "{{count}} download task already exists" | "{{count}} download tasks already exist",
       "downloadFailed": "Download failed",
+      "fastCopyFailed": "Fast copy failed",
+      "fastCopySuccess": "Fast copy completed",
+      "fastDeleteFailed": "Fast delete failed",
+      "fastDeleteSuccess": "Fast delete completed",
       "moveFailed": "Move failed",
       "moveSuccess": "Moved successfully",
       "permissionsSuccess": "Permissions updated",

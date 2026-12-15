@@ -1,6 +1,6 @@
 import { Readable, Writable } from 'node:stream'
 import { finished } from 'node:stream/promises'
-import type { Capabilities, Entry } from '@shared/domain/entry.js'
+import type { Capabilities, Entry, EntryKind } from '@shared/domain/entry.js'
 import { ERROR_CODE } from '@shared/constants/index.js'
 import { getParentPath, joinPaths, normalizePath } from '@shared/utils/index.js'
 import type { FileProvider, ReadHandle, WriteHandle } from '../types.js'
@@ -8,6 +8,7 @@ import type { RawSftpEntry, SftpConnection } from './connection-types.js'
 import { remoteTempPath } from '../../utils/temp-path.js'
 import { ProviderError } from '../errors.js'
 import { SFTP_OPEN_FLAG } from './connection-types.js'
+import { createExecOps, shellQuote, type ExecOps } from './exec-ops.js'
 import {
   parseSystemInfo,
   SYSTEM_INFO_SCRIPT,
@@ -38,24 +39,247 @@ function toEntry(raw: RawSftpEntry, parentPath: string): Entry {
   }
 }
 
+/** 每个 SFTP 通道同时在途的删除请求上限；服务端单线程也能靠流水线把 RTT 藏掉。 */
+const DELETE_CONCURRENCY = 16
+
+const EXEC_DELETE_MARKER = 'rivet-exec-delete-ok'
+const EXEC_COPY_MARKER = 'rivet-exec-copy-ok'
+const EXEC_MKDIR_MARKER = 'rivet-exec-mkdir-ok'
+
+const DELETE_PROBE_FAILURE = {
+  errorCode: ERROR_CODE.DELETE_ERROR,
+  message: 'exec probe failed',
+} as const
+const DELETE_FAILURE = { errorCode: ERROR_CODE.DELETE_ERROR, message: 'rm -rf failed' } as const
+const COPY_PROBE_FAILURE = {
+  errorCode: ERROR_CODE.COPY_ERROR,
+  message: 'exec probe failed',
+} as const
+const COPY_FAILURE = { errorCode: ERROR_CODE.COPY_ERROR, message: 'cp -a failed' } as const
+const MKDIR_PROBE_FAILURE = {
+  errorCode: ERROR_CODE.MKDIR_ERROR,
+  message: 'exec probe failed',
+} as const
+const MKDIR_FAILURE = { errorCode: ERROR_CODE.MKDIR_ERROR, message: 'mkdir -p failed' } as const
+
+function assertSafeShellPath(path: string): void {
+  if (
+    path === '' ||
+    path === '/' ||
+    path.endsWith('/') ||
+    !path.startsWith('/') ||
+    path.includes('\0') ||
+    path.split('/').includes('..')
+  ) {
+    throw new ProviderError(ERROR_CODE.PATH_TRAVERSAL, `refusing to operate on path: ${path}`)
+  }
+}
+
+async function runBounded<T>(
+  items: readonly T[],
+  limit: number,
+  run: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0
+  let failed = false
+
+  const worker = async (): Promise<void> => {
+    while (!failed) {
+      const index = next
+      next += 1
+      const item = items[index]
+      if (item === undefined) return
+      try {
+        await run(item)
+      } catch (error) {
+        failed = true
+        throw error
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()))
+}
+
+/**
+ * 标准 SFTP 递归删除：readdir 已带 kind，按层并发 unlink/rmdir，避免逐项 stat 与串行往返。
+ * 目录按层从深到浅删除，保证 rmdir 时子树已清空。
+ */
+async function removeDirectory(
+  connection: SftpConnection,
+  root: string,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  const levels: string[][] = [[root]]
+
+  for (let depth = 0; depth < levels.length; depth += 1) {
+    const directories = levels[depth] ?? []
+    const files: string[] = []
+    const children: string[] = []
+
+    await runBounded(directories, DELETE_CONCURRENCY, async (directory) => {
+      signal?.throwIfAborted()
+      for (const child of await connection.list(directory, signal)) {
+        const childPath = joinPaths(directory, child.name)
+        if (child.kind === 'directory') children.push(childPath)
+        else files.push(childPath)
+      }
+    })
+
+    await runBounded(files, DELETE_CONCURRENCY, (file) => connection.unlink(file, signal))
+    if (children.length > 0) levels.push(children)
+  }
+
+  for (let depth = levels.length - 1; depth >= 0; depth -= 1) {
+    await runBounded(levels[depth] ?? [], DELETE_CONCURRENCY, (directory) =>
+      connection.rmdir(directory, signal),
+    )
+  }
+}
+
+interface FastDelete {
+  remove(path: string, signal: AbortSignal | undefined): Promise<void>
+}
+
+/**
+ * exec 快路径：探测服务端是否允许命令执行，成功则用一次 `rm -rf` 把整棵树交给服务端本地删除。
+ * 探测失败返回 `NOT_SUPPORTED`；命令失败返回 `DELETE_ERROR`；取消错误原样抛出。
+ */
+function createFastDelete(execOps: ExecOps): FastDelete {
+  const unsupported = (): ProviderError =>
+    new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'server does not allow command execution')
+
+  return {
+    remove: async (path, signal) => {
+      if (!(await execOps.probe('rm', DELETE_PROBE_FAILURE, signal))) throw unsupported()
+
+      const command = `command rm -rf -- ${shellQuote(path)} 2>&1 && printf ${EXEC_DELETE_MARKER}`
+      await execOps.run(command, EXEC_DELETE_MARKER, DELETE_FAILURE, signal)
+    },
+  }
+}
+
+async function statIfExists(
+  connection: SftpConnection,
+  path: string,
+  signal: AbortSignal | undefined,
+): Promise<Entry | undefined> {
+  try {
+    return toEntry(await connection.stat(path, signal), getParentPath(path))
+  } catch (error) {
+    if (error instanceof ProviderError && error.code === ERROR_CODE.NOT_FOUND) return undefined
+    throw error
+  }
+}
+
+/**
+ * exec 快路径：一条 `cp -a` 由服务端完成复制，省掉逐文件的 open/read/write 往返。
+ * 目录用 `src/.` 复制内容，与流式递归的合并语义一致。
+ */
+async function copyFast(
+  connection: SftpConnection,
+  execOps: ExecOps,
+  from: string,
+  to: string,
+  kind: EntryKind,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  assertSafeShellPath(from)
+  assertSafeShellPath(to)
+  signal?.throwIfAborted()
+
+  if (!(await execOps.probe('cp', COPY_PROBE_FAILURE, signal))) {
+    throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'server does not allow command execution')
+  }
+
+  if (kind === 'directory') {
+    const command = `mkdir -p -- ${shellQuote(to)} 2>&1 && cp -a -- ${shellQuote(from)}/. ${shellQuote(to)}/ 2>&1 && printf ${EXEC_COPY_MARKER}`
+    await execOps.run(command, EXEC_COPY_MARKER, COPY_FAILURE, signal)
+    return
+  }
+
+  // `cp -a src dst` 在 dst 是已存在目录时会复制「进」目录；显式拒绝，
+  // 与流式路径失败而不是悄悄产生嵌套目录的行为一致。
+  const existing = await statIfExists(connection, to, signal)
+  if (existing?.kind === 'directory') {
+    throw new ProviderError(ERROR_CODE.COPY_ERROR, `target is a directory: ${to}`)
+  }
+
+  const command = `cp -a -- ${shellQuote(from)} ${shellQuote(to)} 2>&1 && printf ${EXEC_COPY_MARKER}`
+  try {
+    await execOps.run(command, EXEC_COPY_MARKER, COPY_FAILURE, signal)
+  } catch (error) {
+    if (signal?.aborted) throw error
+    // 目标原本不存在时，失败留下的半截文件由这里清掉；已存在的目标不删，
+    // 避免把用户原文件一并抹掉。
+    if (existing === undefined) await connection.unlink(to, signal).catch(() => {})
+    throw error
+  }
+}
+
+/**
+ * 递归 mkdir 的快路径：一条 `mkdir -p` 完成。
+ * 不可用时返回 false 交给逐段 SFTP 路径，错误也由回退路径产出，保持既有错误码。
+ */
+async function mkdirFast(
+  execOps: ExecOps,
+  path: string,
+  signal: AbortSignal | undefined,
+): Promise<boolean> {
+  if (!path.startsWith('/') || path.includes('\0')) return false
+
+  let available: boolean
+  try {
+    available = await execOps.probe('mkdir', MKDIR_PROBE_FAILURE, signal)
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return false
+  }
+  if (!available) return false
+
+  const command = `mkdir -p -- ${shellQuote(path)} 2>&1 && printf ${EXEC_MKDIR_MARKER}`
+  try {
+    await execOps.run(command, EXEC_MKDIR_MARKER, MKDIR_FAILURE, signal)
+    return true
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return false
+  }
+}
+
 async function removePath(
   connection: SftpConnection,
   path: string,
   signal: AbortSignal | undefined,
 ): Promise<void> {
-  const info = await connection.stat(path, signal)
+  assertSafeShellPath(path)
+  signal?.throwIfAborted()
 
-  if (info.kind === 'directory') {
-    const children = await connection.list(path, signal)
-    for (const child of children) {
-      signal?.throwIfAborted()
-      await removePath(connection, joinPaths(path, child.name), signal)
-    }
-    await connection.rmdir(path, signal)
+  // 用 lstat：指向目录的软链接必须只删链接本身，不能递归到目标。
+  const info = await connection.lstat(path, signal)
+  if (info.kind !== 'directory') {
+    await connection.unlink(path, signal)
     return
   }
 
-  await connection.unlink(path, signal)
+  await removeDirectory(connection, path, signal)
+}
+
+async function removeFast(
+  connection: SftpConnection,
+  path: string,
+  signal: AbortSignal | undefined,
+  fastDelete: FastDelete,
+): Promise<void> {
+  assertSafeShellPath(path)
+  signal?.throwIfAborted()
+
+  const info = await connection.lstat(path, signal)
+  if (info.kind !== 'directory') {
+    throw new ProviderError(ERROR_CODE.DELETE_ERROR, 'fast delete only supports directories')
+  }
+
+  await fastDelete.remove(path, signal)
 }
 
 async function unlinkIfExists(
@@ -106,11 +330,15 @@ export function createSftpProvider(
   connection: SftpConnection,
   options: { hostVerifier?: (publicKey: Buffer) => boolean } = {},
 ): FileProvider {
+  const execOps = createExecOps(connection)
+  const fastDelete = createFastDelete(execOps)
+
   return {
     kind: 'sftp',
     capabilities: CAPABILITIES,
 
     connect: async (credentials, signal) => {
+      execOps.reset()
       const connectOptions = {
         ...(options.hostVerifier !== undefined ? { hostVerifier: options.hostVerifier } : {}),
         ...(signal !== undefined ? { signal } : {}),
@@ -160,6 +388,8 @@ export function createSftpProvider(
         return
       }
 
+      if (await mkdirFast(execOps, normalized, opts.signal)) return
+
       const segments = normalized.split('/').filter(Boolean)
       const absolute = normalized.startsWith('/')
       let current = ''
@@ -170,6 +400,8 @@ export function createSftpProvider(
     },
 
     remove: (path, signal) => removePath(connection, path, signal),
+    removeFast: (path, signal) => removeFast(connection, path, signal, fastDelete),
+    copyFast: (from, to, kind, signal) => copyFast(connection, execOps, from, to, kind, signal),
 
     rename: async (from, to, signal) => {
       try {

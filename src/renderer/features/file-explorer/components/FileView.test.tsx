@@ -6,7 +6,7 @@ import type * as SharedConstants from '@shared/constants/index.js'
 import type { ConnectionConfig, FileInfo, Session } from '@shared/types/index.js'
 import type * as FileExplorerHooks from '../hooks/index.js'
 import { TransferActionsContext } from '../contexts/transfer-actions.js'
-import { useFavoritesStore } from '../stores/favorites.js'
+import { useBookmarkStore } from '../stores/bookmarks.js'
 import { FileView } from './FileView.js'
 
 const transferActions = {
@@ -57,6 +57,7 @@ const mockCopyMove = {
   canPaste: false,
   cutPaths: new Set<string>(),
   handleCopyTo: vi.fn(),
+  handleFastCopyTo: vi.fn(),
   handleMoveTo: vi.fn(),
   handleSelectTargetFolder: vi.fn(),
   handleConflictResolution: vi.fn(),
@@ -213,7 +214,7 @@ beforeEach(() => {
   mockCopyMove.canPaste = false
   mockCopyMove.cutPaths = new Set()
   mockUpdateCurrentPath.mockClear()
-  useFavoritesStore.setState({ favorites: {} })
+  useBookmarkStore.setState({ bookmarks: {} })
 })
 
 describe('FileView', () => {
@@ -453,19 +454,19 @@ describe('FileView', () => {
     expect(cellByName('c')?.getAttribute('aria-selected')).toBe('false')
   })
 
-  it('收藏的目录在名称旁显示星标', () => {
-    useFavoritesStore.setState({ favorites: { c1: ['/docs'] } })
+  it('已加书签的目录在名称旁显示书签标记', () => {
+    useBookmarkStore.setState({ bookmarks: { c1: ['/docs'] } })
     renderFileView()
 
-    expect(screen.getByTestId('favorite-star')).not.toBeNull()
+    expect(screen.getByTestId('bookmark-star')).not.toBeNull()
   })
 
-  it('宫格视图下收藏星标跟随名称行', () => {
+  it('宫格视图下书签标记跟随名称行', () => {
     mockUi.fileViewModes = { s1: 'grid' }
-    useFavoritesStore.setState({ favorites: { c1: ['/docs'] } })
+    useBookmarkStore.setState({ bookmarks: { c1: ['/docs'] } })
     renderFileView()
 
-    expect(screen.getByTestId('favorite-star').parentElement?.textContent).toBe('docs')
+    expect(screen.getByTestId('bookmark-star').parentElement?.textContent).toBe('docs')
   })
 
   it('Escape 清空选择', async () => {

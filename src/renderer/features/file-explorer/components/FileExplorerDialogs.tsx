@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SHARE_LINK_TTL_SECONDS, TOAST_TYPE } from '@shared/constants/index.js'
@@ -8,7 +9,7 @@ import ConfirmationDialog from '../../../components/common/ConfirmationDialog.js
 import TextInputDialog from '../../../components/common/TextInputDialog.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
-import { useConnectionFavorites } from '../hooks/use-connection-favorites.js'
+import { useConnectionBookmarks } from '../hooks/use-connection-bookmarks.js'
 import { useCopyPath } from '../hooks/use-copy-path.js'
 import { type UseFileCopyMoveReturn } from '../hooks/use-file-copy-move.js'
 import { useFileDeletion } from '../hooks/use-file-deletion.js'
@@ -58,8 +59,9 @@ export const FileExplorerDialogs = ({
       }
     })()
   }
-  const { favoritePaths, toggleFavorite } = useConnectionFavorites(sessionId)
-  const { handleDelete } = useFileDeletion(sessionId)
+  const { bookmarkedPaths, toggleBookmark } = useConnectionBookmarks(sessionId)
+  const { handleDelete, handleFastDelete } = useFileDeletion(sessionId)
+  const [fastDeleteFile, setFastDeleteFile] = useState<FileInfo | null>(null)
   const { handleRename } = useFileRenaming(sessionId)
   const { handleChangePermissions } = useFilePermissions(sessionId)
   const { handleCreateFolder } = useFolderCreation(sessionId)
@@ -96,6 +98,7 @@ export const FileExplorerDialogs = ({
     handlePaste,
     canPaste,
     handleCopyTo,
+    handleFastCopyTo,
     handleMoveTo,
     handleSelectTargetFolder,
     handleConflictResolution,
@@ -144,11 +147,30 @@ export const FileExplorerDialogs = ({
         type="danger"
         onConfirm={() => {
           if (fileToDelete) {
-            void handleDelete(fileToDelete).then(() => {
-              onClearSelection()
+            void handleDelete(fileToDelete).then((deleted) => {
+              if (deleted) onClearSelection()
             })
           }
           closeDeleteDialog()
+        }}
+      />
+
+      <ConfirmationDialog
+        open={fastDeleteFile !== null}
+        onClose={() => setFastDeleteFile(null)}
+        title={t(($) => $.confirmationDialog.confirmFastDeleteTitle)}
+        message={t(($) => $.confirmationDialog.confirmFastDeleteMessage, {
+          name: fastDeleteFile?.name ?? '',
+        })}
+        confirmText={t(($) => $.file.action.fastDelete)}
+        type="danger"
+        onConfirm={() => {
+          if (fastDeleteFile) {
+            void handleFastDelete(fastDeleteFile).then((deleted) => {
+              if (deleted) onClearSelection()
+            })
+          }
+          setFastDeleteFile(null)
         }}
       />
 
@@ -227,6 +249,8 @@ export const FileExplorerDialogs = ({
         onCopyTo={handleCopyTo}
         onMoveTo={handleMoveTo}
         onDelete={openDeleteDialog}
+        onFastCopyTo={handleFastCopyTo}
+        onFastDelete={setFastDeleteFile}
         onRename={openRenameDialog}
         onCreateFolder={() => setNewFolderDialogOpen(true)}
         onUploadFiles={() => void openFilePicker()}
@@ -250,8 +274,8 @@ export const FileExplorerDialogs = ({
           const paths = files.length > 0 ? files.map((file) => file.absolutePath) : [currentPath]
           void copyPaths(paths)
         }}
-        isFavorite={(file) => favoritePaths.has(file.absolutePath)}
-        onToggleFavorite={(file) => toggleFavorite(file.absolutePath)}
+        isBookmarked={(file) => bookmarkedPaths.has(file.absolutePath)}
+        onToggleBookmark={(file) => toggleBookmark(file.absolutePath)}
       />
     </>
   )

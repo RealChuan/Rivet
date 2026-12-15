@@ -9,7 +9,7 @@ import {
 } from '@shared/constants/index.js'
 import { type UiSettings } from '@shared/types/index.js'
 import { configApi } from '../api/config.js'
-import { useFavoritesStore } from '../features/file-explorer/stores/favorites.js'
+import { useBookmarkStore } from '../features/file-explorer/stores/bookmarks.js'
 import { useConnectionStore } from '../features/session/stores/connection.js'
 import { useLastPathsStore } from '../features/session/stores/last-paths.js'
 import { useTransferStore } from '../features/transfer/stores/transfer.js'
@@ -31,7 +31,7 @@ export const useApplicationInitialization = () => {
   const initialized = useUiStore((state) => state.initialized)
   const loadSavedConnections = useConnectionStore((state) => state.loadSavedConnections)
   const loadSortOrderFromSettings = useConnectionStore((state) => state.loadSortOrderFromSettings)
-  const loadFavorites = useFavoritesStore((state) => state.load)
+  const loadBookmarks = useBookmarkStore((state) => state.load)
   const loadLastPaths = useLastPathsStore((state) => state.load)
   const startTransferListening = useTransferStore((state) => state.startListening)
   const restoreActiveTasks = useTransferStore((state) => state.restoreActiveTasks)
@@ -58,7 +58,7 @@ export const useApplicationInitialization = () => {
     if (!initialized) return
     void loadSavedConnections()
     void loadSortOrderFromSettings()
-    void loadFavorites()
+    void loadBookmarks()
     void loadLastPaths()
     const unsubscribe = startTransferListening()
     void restoreActiveTasks()
@@ -69,7 +69,7 @@ export const useApplicationInitialization = () => {
     initialized,
     loadSavedConnections,
     loadSortOrderFromSettings,
-    loadFavorites,
+    loadBookmarks,
     loadLastPaths,
     startTransferListening,
     restoreActiveTasks,

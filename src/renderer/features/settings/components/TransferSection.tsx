@@ -13,6 +13,14 @@ const CONCURRENCY_OPTIONS = Array.from(
   },
 )
 
+const FOLDER_CONCURRENCY_OPTIONS = Array.from(
+  { length: TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY - TRANSFER_CONFIG.MIN_CONCURRENCY + 1 },
+  (_, index) => {
+    const value = String(index + TRANSFER_CONFIG.MIN_CONCURRENCY)
+    return { label: value, value }
+  },
+)
+
 /** 界面用 KB/s，设置里存字节/秒。 */
 const BYTES_PER_KB = 1024
 
@@ -90,10 +98,20 @@ export const TransferSection = () => {
   const { t } = useTranslation()
   const maxUploadConcurrency = useTransferStore((state) => state.maxUploadConcurrency)
   const maxDownloadConcurrency = useTransferStore((state) => state.maxDownloadConcurrency)
+  const maxUploadFolderConcurrency = useTransferStore((state) => state.maxUploadFolderConcurrency)
+  const maxDownloadFolderConcurrency = useTransferStore(
+    (state) => state.maxDownloadFolderConcurrency,
+  )
   const maxUploadBytesPerSecond = useTransferStore((state) => state.maxUploadBytesPerSecond)
   const maxDownloadBytesPerSecond = useTransferStore((state) => state.maxDownloadBytesPerSecond)
   const setMaxUploadConcurrency = useTransferStore((state) => state.setMaxUploadConcurrency)
   const setMaxDownloadConcurrency = useTransferStore((state) => state.setMaxDownloadConcurrency)
+  const setMaxUploadFolderConcurrency = useTransferStore(
+    (state) => state.setMaxUploadFolderConcurrency,
+  )
+  const setMaxDownloadFolderConcurrency = useTransferStore(
+    (state) => state.setMaxDownloadFolderConcurrency,
+  )
   const setMaxUploadBytesPerSecond = useTransferStore((state) => state.setMaxUploadBytesPerSecond)
   const setMaxDownloadBytesPerSecond = useTransferStore(
     (state) => state.setMaxDownloadBytesPerSecond,
@@ -127,6 +145,34 @@ export const TransferSection = () => {
                 value={String(maxDownloadConcurrency)}
                 onChange={(value) => setMaxDownloadConcurrency(Number.parseInt(value, 10))}
                 options={CONCURRENCY_OPTIONS}
+                className="w-24"
+              />
+            </DirectionCell>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
+          <span className="text-xs text-text">
+            {t(($) => $.settings.transferGroup.folderConcurrency)}
+          </span>
+          <div className="flex items-center gap-3">
+            <DirectionCell caption={uploadLabel}>
+              <Select
+                testId="upload-folder-concurrency"
+                ariaLabel={uploadLabel}
+                value={String(maxUploadFolderConcurrency)}
+                onChange={(value) => setMaxUploadFolderConcurrency(Number.parseInt(value, 10))}
+                options={FOLDER_CONCURRENCY_OPTIONS}
+                className="w-24"
+              />
+            </DirectionCell>
+            <DirectionCell caption={downloadLabel}>
+              <Select
+                testId="download-folder-concurrency"
+                ariaLabel={downloadLabel}
+                value={String(maxDownloadFolderConcurrency)}
+                onChange={(value) => setMaxDownloadFolderConcurrency(Number.parseInt(value, 10))}
+                options={FOLDER_CONCURRENCY_OPTIONS}
                 className="w-24"
               />
             </DirectionCell>

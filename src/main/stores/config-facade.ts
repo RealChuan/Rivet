@@ -1,7 +1,7 @@
 import { ERROR_CODE, STORE_KEY } from '@shared/constants/index.js'
 import {
+  bookmarksSchema,
   connectionsFileSchema,
-  favoritesSchema,
   lastPathsSchema,
   transferSettingsSchema,
   uiSettingsSchema,
@@ -9,13 +9,13 @@ import {
 import { createErrorInfo, err, type ErrorInfo, ok, type Result } from '@shared/types/index.js'
 import { getConnections, replaceConnections } from './connections-repository.js'
 import {
+  getBookmarks,
   getConnectionSortOrder,
-  getFavorites,
   getLastPaths,
   getTransferSettings,
   getUiSettings,
+  setBookmarks,
   setConnectionSortOrder,
-  setFavorites,
   setLastPaths,
   setTransferSettings,
   setUiSettings,
@@ -31,8 +31,8 @@ export function getConfigurationValue(key: string): Result<unknown, ErrorInfo> {
       return ok(getConnections())
     case STORE_KEY.CONNECTION_SORT_ORDER:
       return ok(getConnectionSortOrder())
-    case STORE_KEY.FAVORITES:
-      return ok(getFavorites())
+    case STORE_KEY.BOOKMARKS:
+      return ok(getBookmarks())
     case STORE_KEY.LAST_PATHS:
       return ok(getLastPaths())
     default:
@@ -62,10 +62,10 @@ export function setConfigurationValue(key: string, value: unknown): Result<void,
         return invalid('Invalid sort order')
       }
       return setConnectionSortOrder(value)
-    case STORE_KEY.FAVORITES: {
-      const parsed = favoritesSchema.safeParse(value)
-      if (!parsed.success) return invalid('Invalid favorites value')
-      return setFavorites(parsed.data)
+    case STORE_KEY.BOOKMARKS: {
+      const parsed = bookmarksSchema.safeParse(value)
+      if (!parsed.success) return invalid('Invalid bookmarks value')
+      return setBookmarks(parsed.data)
     }
     case STORE_KEY.LAST_PATHS: {
       const parsed = lastPathsSchema.safeParse(value)

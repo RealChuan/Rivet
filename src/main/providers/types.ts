@@ -1,5 +1,5 @@
 import type { Credentials } from '@shared/domain/credentials.js'
-import type { Capabilities, Entry, ProviderKind } from '@shared/domain/entry.js'
+import type { Capabilities, Entry, EntryKind, ProviderKind } from '@shared/domain/entry.js'
 import type { SystemInfo } from '@shared/types/system-info.js'
 
 export interface ReadHandle {
@@ -31,6 +31,10 @@ export interface FileProvider {
 
   mkdir(path: string, opts: { recursive: boolean; signal?: AbortSignal }): Promise<void>
   remove(path: string, signal?: AbortSignal): Promise<void>
+  /** 仅 SFTP：用服务端 `rm -rf` 删除目录；命令不可用时返回 `NOT_SUPPORTED`。 */
+  removeFast?(path: string, signal?: AbortSignal): Promise<void>
+  /** 仅 SFTP：用服务端 `cp -a` 复制；命令不可用时返回 `NOT_SUPPORTED`。 */
+  copyFast?(from: string, to: string, kind: EntryKind, signal?: AbortSignal): Promise<void>
   rename(from: string, to: string, signal?: AbortSignal): Promise<void>
   copy?(from: string, to: string, signal?: AbortSignal): Promise<void>
   chmod?(path: string, mode: number, signal?: AbortSignal): Promise<void>

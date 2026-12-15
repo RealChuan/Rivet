@@ -10,8 +10,8 @@ import {
   type SupportedLanguageLiteral,
 } from '@shared/constants/index.js'
 import {
+  bookmarksSchema,
   defaultUiSettings,
-  favoritesSchema,
   lastPathsSchema,
   settingsFileSchema,
   type SettingsFile,
@@ -39,6 +39,8 @@ function defaultTransferSettings(): TransferSettings {
   return {
     maxUploadConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
     maxDownloadConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+    maxUploadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
+    maxDownloadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
     maxUploadBytesPerSecond: TRANSFER_CONFIG.DEFAULT_SPEED_LIMIT,
     maxDownloadBytesPerSecond: TRANSFER_CONFIG.DEFAULT_SPEED_LIMIT,
   }
@@ -63,7 +65,7 @@ export function initializeSettings(baseDir: string): void {
       },
       transfer: defaultTransferSettings(),
       connectionSortOrder: SORT_ORDER.NONE,
-      favorites: {},
+      bookmarks: {},
       lastPaths: {},
     }),
   })
@@ -100,22 +102,22 @@ export function setUiSettings(value: UiSettings): Result<void, ErrorInfo> {
   }
 }
 
-export function getFavorites(): Record<string, string[]> {
-  return requireStore().get().favorites
+export function getBookmarks(): Record<string, string[]> {
+  return requireStore().get().bookmarks
 }
 
-export function setFavorites(value: Record<string, string[]>): Result<void, ErrorInfo> {
-  const parsed = favoritesSchema.safeParse(value)
+export function setBookmarks(value: Record<string, string[]>): Result<void, ErrorInfo> {
+  const parsed = bookmarksSchema.safeParse(value)
   if (!parsed.success) {
-    return err(createErrorInfo(ERROR_CODE.INVALID_CONFIG, 'Invalid favorites value'))
+    return err(createErrorInfo(ERROR_CODE.INVALID_CONFIG, 'Invalid bookmarks value'))
   }
 
   try {
-    requireStore().update((current) => ({ ...current, favorites: parsed.data }))
+    requireStore().update((current) => ({ ...current, bookmarks: parsed.data }))
     return ok(undefined)
   } catch (error) {
-    logger.catch(error, { action: 'set-favorites' })
-    return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Failed to persist favorites'))
+    logger.catch(error, { action: 'set-bookmarks' })
+    return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Failed to persist bookmarks'))
   }
 }
 
@@ -145,6 +147,8 @@ export function getTransferSettings(): TransferSettings {
 export function setTransferSettings(value: TransferSettings): Result<void, ErrorInfo> {
   const clamp = (n: number): number =>
     Math.min(TRANSFER_CONFIG.MAX_CONCURRENCY, Math.max(TRANSFER_CONFIG.MIN_CONCURRENCY, n))
+  const clampFolder = (n: number): number =>
+    Math.min(TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY, Math.max(TRANSFER_CONFIG.MIN_CONCURRENCY, n))
   const clampSpeed = (n: number): number =>
     Math.round(
       Math.min(TRANSFER_CONFIG.MAX_SPEED_LIMIT, Math.max(TRANSFER_CONFIG.MIN_SPEED_LIMIT, n)),
@@ -155,6 +159,8 @@ export function setTransferSettings(value: TransferSettings): Result<void, Error
       transfer: {
         maxUploadConcurrency: clamp(value.maxUploadConcurrency),
         maxDownloadConcurrency: clamp(value.maxDownloadConcurrency),
+        maxUploadFolderConcurrency: clampFolder(value.maxUploadFolderConcurrency),
+        maxDownloadFolderConcurrency: clampFolder(value.maxDownloadFolderConcurrency),
         maxUploadBytesPerSecond: clampSpeed(value.maxUploadBytesPerSecond),
         maxDownloadBytesPerSecond: clampSpeed(value.maxDownloadBytesPerSecond),
       },

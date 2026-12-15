@@ -40,6 +40,8 @@ const EMPTY_PATHS: ReadonlySet<string> = new Set()
 export interface UseFileCopyMoveReturn {
   /** 打开“复制到...”目标目录对话框 */
   handleCopyTo: (files: FileInfo[]) => void
+  /** 打开“快速复制到...”目标目录对话框（仅 SFTP，服务端 `cp -a`） */
+  handleFastCopyTo: (files: FileInfo[]) => void
   /** 打开“移动到...”目标目录对话框 */
   handleMoveTo: (files: FileInfo[]) => void
   /** 复制到内建剪贴板 */
@@ -86,6 +88,8 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
   const [pendingFiles, setPendingFiles] = useState<FileInfo[]>([])
   const [pendingTargetDir, setPendingTargetDir] = useState<FileInfo | null>(null)
   const [pendingFromClipboard, setPendingFromClipboard] = useState(false)
+  /** 复制走服务端 `cp -a` 快路径；只由“快速复制到...”置位，其余入口一律重置。 */
+  const [pendingFast, setPendingFast] = useState(false)
   const [conflicts, setConflicts] = useState<ConflictItem[]>([])
   const [targetFilesCache, setTargetFilesCache] = useState<Map<string, FileType>>(new Map())
 
@@ -104,6 +108,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     operation: CopyMoveOperation,
     targetDir: FileInfo,
     fromClipboard = false,
+    fast = false,
   ): Promise<Result<void, ErrorInfo>> => {
     if (files.length === 0) {
       return err(
@@ -173,7 +178,15 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       return ok(undefined)
     }
 
-    void executeOperation(candidates, targetDir, new Map(), existingTypes, operation, fromClipboard)
+    void executeOperation(
+      candidates,
+      targetDir,
+      new Map(),
+      existingTypes,
+      operation,
+      fromClipboard,
+      fast,
+    )
 
     return ok(undefined)
   }
@@ -182,6 +195,15 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     setPendingFiles(files)
     setPendingOperation(FILE_OPERATION.COPY)
     setPendingFromClipboard(false)
+    setPendingFast(false)
+    setTargetFolderDialogOpen(true)
+  }
+
+  const handleFastCopyTo = (files: FileInfo[]) => {
+    setPendingFiles(files)
+    setPendingOperation(FILE_OPERATION.COPY)
+    setPendingFromClipboard(false)
+    setPendingFast(true)
     setTargetFolderDialogOpen(true)
   }
 
@@ -189,6 +211,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     setPendingFiles(files)
     setPendingOperation(FILE_OPERATION.MOVE)
     setPendingFromClipboard(false)
+    setPendingFast(false)
     setTargetFolderDialogOpen(true)
   }
 
@@ -243,6 +266,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     existingNames?: Map<string, FileType>,
     operation?: CopyMoveOperation,
     fromClipboard = false,
+    fast = false,
   ) => {
     const op = operation ?? pendingOperation
     const targetFilesMap = existingNames ?? new Map()
@@ -287,23 +311,28 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       for (const { file, targetPath } of itemsToProcess) {
         try {
           if (op === FILE_OPERATION.COPY) {
-            await protocolApi.copy(sessionId, file, targetPath)
+            if (fast) await protocolApi.copyFast(sessionId, file, targetPath)
+            else await protocolApi.copy(sessionId, file, targetPath)
           } else {
             await protocolApi.move(sessionId, file, targetPath)
           }
         } catch (error) {
+          const failed = fast
+            ? t(($) => $.toast.fastCopyFailed)
+            : op === FILE_OPERATION.COPY
+              ? t(($) => $.toast.copyFailed)
+              : t(($) => $.toast.moveFailed)
           addToast({
             type: TOAST_TYPE.ERROR,
-            message:
-              op === FILE_OPERATION.COPY
-                ? `${t(($) => $.toast.copyFailed)}: ${resolveErrorMessage(t, error)}`
-                : `${t(($) => $.toast.moveFailed)}: ${resolveErrorMessage(t, error)}`,
+            message: `${failed}: ${resolveErrorMessage(t, error)}`,
           })
           return
         }
       }
 
-      if (op === FILE_OPERATION.COPY) {
+      if (fast) {
+        addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.fastCopySuccess) })
+      } else if (op === FILE_OPERATION.COPY) {
         addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.copySuccess) })
       } else {
         addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.moveSuccess) })
@@ -333,7 +362,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     const fromClipboard = pendingFromClipboard
     setPendingFromClipboard(false)
 
-    return runOperation(pendingFiles, pendingOperation, targetDir, fromClipboard)
+    return runOperation(pendingFiles, pendingOperation, targetDir, fromClipboard, pendingFast)
   }
 
   const handleConflictResolution = async (
@@ -353,6 +382,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       setPendingFiles([])
       setPendingTargetDir(null)
       setPendingFromClipboard(false)
+      setPendingFast(false)
       setConflicts([])
       setTargetFilesCache(new Map())
       return
@@ -368,6 +398,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
         cache,
         op,
         pendingFromClipboard,
+        pendingFast,
       )
     } finally {
       setConflictDialogOpen(false)
@@ -375,6 +406,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       setPendingFiles([])
       setPendingTargetDir(null)
       setPendingFromClipboard(false)
+      setPendingFast(false)
       setConflicts([])
       setTargetFilesCache(new Map())
     }
@@ -382,6 +414,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
 
   return {
     handleCopyTo,
+    handleFastCopyTo,
     handleMoveTo,
     handleCopy,
     handleCut,

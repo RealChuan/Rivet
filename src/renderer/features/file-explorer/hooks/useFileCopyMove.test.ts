@@ -58,6 +58,7 @@ vi.mock('../../../utils/index.js', () => ({
 
 const mockProtocolList = vi.fn()
 const mockProtocolCopy = vi.fn()
+const mockProtocolCopyFast = vi.fn()
 const mockProtocolMove = vi.fn()
 
 const createMockFile = (
@@ -103,6 +104,7 @@ describe('useFileCopyMove', () => {
     mockAddToast.mockReset()
     mockProtocolList.mockReset()
     mockProtocolCopy.mockReset()
+    mockProtocolCopyFast.mockReset()
     mockProtocolMove.mockReset()
     useFileClipboardStore.setState({ sessionId: null, mode: null, files: [] })
     vi.stubGlobal('window', {
@@ -110,6 +112,7 @@ describe('useFileCopyMove', () => {
         protocol: {
           list: mockProtocolList,
           copy: mockProtocolCopy,
+          copyFast: mockProtocolCopyFast,
           move: mockProtocolMove,
         },
       },
@@ -322,7 +325,33 @@ describe('useFileCopyMove', () => {
     })
   })
 
-  // 9. handleSelectTargetFolder: move success shows success toast
+  // 9. handleSelectTargetFolder: 快速复制走 copyFast 而不是流式 copy
+  it('handleSelectTargetFolder: 快速复制走 copyFast 并提示快速复制成功', async () => {
+    const { result } = renderHook(() => useFileCopyMove('test-session'))
+    const sourceFile = createMockFile('a.txt', 'file', '/src/a.txt')
+    const files = [sourceFile]
+    const targetDir = createMockFile('target', 'directory', '/target')
+
+    act(() => {
+      result.current.handleFastCopyTo(files)
+    })
+
+    mockProtocolList.mockResolvedValue(successListResponse([]))
+    mockProtocolCopyFast.mockResolvedValue(successVoidResponse)
+
+    await act(async () => {
+      await result.current.handleSelectTargetFolder(targetDir)
+    })
+
+    expect(mockProtocolCopyFast).toHaveBeenCalledWith('test-session', sourceFile, '/target/a.txt')
+    expect(mockProtocolCopy).not.toHaveBeenCalled()
+    expect(mockAddToast).toHaveBeenCalledWith({
+      type: 'success',
+      message: 'toast.fastCopySuccess',
+    })
+  })
+
+  // 10. handleSelectTargetFolder: move success shows success toast
   it('handleSelectTargetFolder: move success shows success toast', async () => {
     const { result } = renderHook(() => useFileCopyMove('test-session'))
     const sourceFile = createMockFile('a.txt', 'file', '/src/a.txt')

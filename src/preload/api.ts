@@ -43,10 +43,14 @@ export const electronAPI = {
     chmod: (sessionId, file, mode, requestId) =>
       invoke('protocol.chmod', sessionId, file, mode, requestId),
     delete: (sessionId, file, requestId) => invoke('protocol.delete', sessionId, file, requestId),
+    deleteFast: (sessionId, file, requestId) =>
+      invoke('protocol.deleteFast', sessionId, file, requestId),
     shareLink: (sessionId, file, expiresInSeconds) =>
       invoke('protocol.shareLink', sessionId, file, expiresInSeconds),
     copy: (sessionId, file, targetPath, requestId) =>
       invoke('protocol.copy', sessionId, file, targetPath, requestId),
+    copyFast: (sessionId, file, targetPath, requestId) =>
+      invoke('protocol.copyFast', sessionId, file, targetPath, requestId),
     move: (sessionId, file, targetPath, requestId) =>
       invoke('protocol.move', sessionId, file, targetPath, requestId),
     cancel: (requestId) => invoke('protocol.cancel', requestId),
@@ -116,6 +120,9 @@ export const electronAPI = {
     getTasks: (sessionId) => invoke('transfer.getTasks', sessionId),
     getConcurrency: (direction) => invoke('transfer.getConcurrency', direction),
     setConcurrency: (max, direction) => invoke('transfer.setConcurrency', max, direction),
+    getFolderConcurrency: (direction) => invoke('transfer.getFolderConcurrency', direction),
+    setFolderConcurrency: (max, direction) =>
+      invoke('transfer.setFolderConcurrency', max, direction),
     getSpeedLimit: (direction) => invoke('transfer.getSpeedLimit', direction),
     setSpeedLimit: (bytesPerSecond, direction) =>
       invoke('transfer.setSpeedLimit', bytesPerSecond, direction),

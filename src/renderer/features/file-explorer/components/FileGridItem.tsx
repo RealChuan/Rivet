@@ -17,7 +17,7 @@ interface FileGridItemProps {
   isSelected: boolean
   isCut: boolean
   isFocused: boolean
-  isFavorite: boolean
+  isBookmarked: boolean
   width: number
   height: number
   dragMove: FileDragMove
@@ -35,7 +35,7 @@ export const FileGridItem = ({
   isSelected,
   isCut,
   isFocused,
-  isFavorite,
+  isBookmarked,
   width,
   height,
   dragMove,
@@ -92,10 +92,10 @@ export const FileGridItem = ({
       <span className="text-xs leading-tight min-w-0 truncate" draggable {...FILE_DRAG_SOURCE_ATTR}>
         {file.name}
       </span>
-      {isFavorite && (
+      {isBookmarked && (
         <Star
           aria-hidden="true"
-          data-testid="favorite-star"
+          data-testid="bookmark-star"
           className="w-3 h-3 shrink-0 fill-current text-accent stroke-current stroke-2"
         />
       )}

@@ -92,11 +92,21 @@ export const protocolApi = {
     unwrap(await window.electronAPI.protocol.delete(sessionId, file))
   },
 
+  /** 仅 SFTP 目录：显式走服务端 `rm -rf`。 */
+  deleteFast: async (sessionId: string, file: FileInfo): Promise<void> => {
+    unwrap(await window.electronAPI.protocol.deleteFast(sessionId, file))
+  },
+
   shareLink: async (sessionId: string, file: FileInfo, expiresInSeconds: number): Promise<string> =>
     unwrap(await window.electronAPI.protocol.shareLink(sessionId, file, expiresInSeconds)),
 
   copy: async (sessionId: string, file: FileInfo, targetPath: string): Promise<void> => {
     unwrap(await window.electronAPI.protocol.copy(sessionId, file, targetPath))
+  },
+
+  /** 仅 SFTP：显式走服务端 `cp -a`。 */
+  copyFast: async (sessionId: string, file: FileInfo, targetPath: string): Promise<void> => {
+    unwrap(await window.electronAPI.protocol.copyFast(sessionId, file, targetPath))
   },
 
   move: async (sessionId: string, file: FileInfo, targetPath: string): Promise<void> => {

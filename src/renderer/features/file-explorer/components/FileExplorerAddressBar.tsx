@@ -7,8 +7,8 @@ import { useUiStore } from '../../../stores/index.js'
 import { cn } from '../../../utils/index.js'
 import { useSessionStore } from '../../session/stores/session.js'
 import { useDirectoryInvalidation, useNavigateToDirectory } from '../hooks/index.js'
+import FileExplorerBookmarks from './FileExplorerBookmarks.js'
 import FileExplorerBreadcrumb from './FileExplorerBreadcrumb.js'
-import FileExplorerFavorites from './FileExplorerFavorites.js'
 
 interface FileExplorerAddressBarProps {
   sessionId: string
@@ -26,7 +26,7 @@ function validatePath(raw: string): string | null {
 }
 
 /**
- * 路径栏：面包屑/输入框与该行的操作（编辑路径、收藏）共用同一个容器，
+ * 路径栏：面包屑/输入框与该行的操作（编辑路径、书签）共用同一个容器，
  * 边框与底色跟着编辑态切换，避免路径和右侧按钮看起来像两套控件。
  */
 export const FileExplorerAddressBar = ({ sessionId, currentPath }: FileExplorerAddressBarProps) => {
@@ -134,7 +134,7 @@ export const FileExplorerAddressBar = ({ sessionId, currentPath }: FileExplorerA
           >
             <Pencil className="w-3.5 h-3.5 stroke-current stroke-2" />
           </button>
-          <FileExplorerFavorites sessionId={sessionId} />
+          <FileExplorerBookmarks sessionId={sessionId} />
         </>
       )}
     </div>

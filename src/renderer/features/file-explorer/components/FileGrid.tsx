@@ -17,8 +17,8 @@ interface FileGridProps {
   dragSelection: ReadonlySet<string>
   /** 剪切中的条目，置灰显示 */
   cutSelection: ReadonlySet<string>
-  /** 已收藏的条目，图标右上角显示星标 */
-  favoritePaths: ReadonlySet<string>
+  /** 已加书签的条目，图标右上角显示书签标记 */
+  bookmarkedPaths: ReadonlySet<string>
   /** 远程内拖拽移动 */
   dragMove: FileDragMove
   scrollRef: RefObject<HTMLDivElement | null>
@@ -37,7 +37,7 @@ export const FileGrid = ({
   selection,
   dragSelection,
   cutSelection,
-  favoritePaths,
+  bookmarkedPaths,
   dragMove,
   scrollRef,
   containerWidth,
@@ -83,7 +83,7 @@ export const FileGrid = ({
                   }
                   isCut={cutSelection.has(file.absolutePath)}
                   isFocused={selection.focusedPath === file.absolutePath}
-                  isFavorite={favoritePaths.has(file.absolutePath)}
+                  isBookmarked={bookmarkedPaths.has(file.absolutePath)}
                   width={cellWidth}
                   height={rowHeight}
                   dragMove={dragMove}

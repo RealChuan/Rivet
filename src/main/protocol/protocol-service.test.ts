@@ -65,6 +65,8 @@ function createTestProvider() {
   const list = vi.fn<FileProvider['list']>(() => emptyEntries())
   const mkdir = vi.fn(() => Promise.resolve())
   const remove = vi.fn(() => Promise.resolve())
+  const removeFast = vi.fn(() => Promise.resolve())
+  const copyFast = vi.fn(() => Promise.resolve())
   const rename = vi.fn(() => Promise.resolve())
   const chmod = vi.fn(() => Promise.resolve())
 
@@ -96,6 +98,8 @@ function createTestProvider() {
     stat: () => Promise.resolve(FAKE_ENTRY),
     mkdir,
     remove,
+    removeFast,
+    copyFast,
     rename,
     chmod,
     openRead,
@@ -110,6 +114,8 @@ function createTestProvider() {
     list,
     mkdir,
     remove,
+    removeFast,
+    copyFast,
     rename,
     chmod,
     openRead,
@@ -570,6 +576,64 @@ describe('ProtocolService 请求包装', () => {
       '/other/new.txt',
       expect.any(AbortSignal),
     )
+  })
+
+  it('deleteFast 转调 provider.removeFast，缺少能力时返回 NOT_SUPPORTED', async () => {
+    const harness = makeHarness()
+    harness.registerSession()
+    const file: FileInfo = {
+      name: 'cache',
+      type: FILE_TYPE.DIRECTORY,
+      size: 0,
+      modifyTime: 0,
+      absolutePath: '/dir/cache',
+      isHidden: false,
+    }
+
+    const response = await harness.service.deleteFast('s1', file, 'req-fast-delete')
+
+    expect(response.success).toBe(true)
+    expect(harness.removeFast).toHaveBeenCalledWith('/dir/cache', expect.any(AbortSignal))
+
+    delete harness.provider.removeFast
+    const unsupported = await harness.service.deleteFast('s1', file, 'req-fast-unsupported')
+    expect(unsupported.success).toBe(false)
+    if (unsupported.success) return
+    expect(unsupported.error.code).toBe(ERROR_CODE.NOT_SUPPORTED)
+  })
+
+  it('copyFast 转调 provider.copyFast，缺少能力时返回 NOT_SUPPORTED', async () => {
+    const harness = makeHarness()
+    harness.registerSession()
+    const file: FileInfo = {
+      name: 'cache',
+      type: FILE_TYPE.DIRECTORY,
+      size: 0,
+      modifyTime: 0,
+      absolutePath: '/dir/cache',
+      isHidden: false,
+    }
+
+    const response = await harness.service.copyFast('s1', file, '/other/cache', 'req-fast-copy')
+
+    expect(response.success).toBe(true)
+    expect(harness.copyFast).toHaveBeenCalledWith(
+      '/dir/cache',
+      '/other/cache',
+      'directory',
+      expect.any(AbortSignal),
+    )
+
+    delete harness.provider.copyFast
+    const unsupported = await harness.service.copyFast(
+      's1',
+      file,
+      '/other/cache',
+      'req-fast-unsupported',
+    )
+    expect(unsupported.success).toBe(false)
+    if (unsupported.success) return
+    expect(unsupported.error.code).toBe(ERROR_CODE.NOT_SUPPORTED)
   })
 
   it('chmod 转调 provider 并透传完整权限位', async () => {

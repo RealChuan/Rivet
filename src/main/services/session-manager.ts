@@ -129,7 +129,7 @@ class SessionManager {
         if (!handle || handle.isClosing) return
 
         let timeoutId: NodeJS.Timeout | undefined
-        let alive = false
+        let alive: boolean
         try {
           // ping 以 Result 返回失败（而非 reject），这里必须显式判定，
           // 否则连接被服务端关闭后会一直显示为已连接。

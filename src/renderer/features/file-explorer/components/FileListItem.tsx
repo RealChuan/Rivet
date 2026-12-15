@@ -30,7 +30,7 @@ interface FileListItemProps {
   isPending: boolean
   isHovered: boolean
   isFocused: boolean
-  isFavorite: boolean
+  isBookmarked: boolean
   rowHeight: number
   isSftp: boolean
   dragMove: FileDragMove
@@ -53,7 +53,7 @@ export const FileListItem = ({
   isPending,
   isHovered,
   isFocused,
-  isFavorite,
+  isBookmarked,
   rowHeight,
   isSftp,
   dragMove,
@@ -133,10 +133,10 @@ export const FileListItem = ({
           <FileIcon type={file.type} name={file.name} />
         </div>
         <span className="text-sm overflow-hidden text-ellipsis whitespace-nowrap">{file.name}</span>
-        {isFavorite && (
+        {isBookmarked && (
           <Star
             aria-hidden="true"
-            data-testid="favorite-star"
+            data-testid="bookmark-star"
             className="w-3 h-3 shrink-0 fill-current text-accent stroke-current stroke-2"
           />
         )}

@@ -49,6 +49,14 @@ export function applyPersistedConcurrency(): void {
   const settings = getTransferSettings()
   transferService.setConcurrency(settings.maxUploadConcurrency, TRANSFER_DIRECTION.UPLOAD)
   transferService.setConcurrency(settings.maxDownloadConcurrency, TRANSFER_DIRECTION.DOWNLOAD)
+  transferService.setFolderConcurrency(
+    settings.maxUploadFolderConcurrency,
+    TRANSFER_DIRECTION.UPLOAD,
+  )
+  transferService.setFolderConcurrency(
+    settings.maxDownloadFolderConcurrency,
+    TRANSFER_DIRECTION.DOWNLOAD,
+  )
 }
 
 export function getTransferSpeedLimit(direction: TransferDirection): number {

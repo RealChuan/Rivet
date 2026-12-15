@@ -48,6 +48,8 @@ export interface SftpConnection {
 
   list(path: string, signal?: AbortSignal): Promise<RawSftpEntry[]>
   stat(path: string, signal?: AbortSignal): Promise<RawSftpEntry>
+  /** 不跟随符号链接；递归删除用它判断根节点，避免删进链接目标。 */
+  lstat(path: string, signal?: AbortSignal): Promise<RawSftpEntry>
   mkdir(path: string, signal?: AbortSignal): Promise<void>
   rmdir(path: string, signal?: AbortSignal): Promise<void>
   unlink(path: string, signal?: AbortSignal): Promise<void>

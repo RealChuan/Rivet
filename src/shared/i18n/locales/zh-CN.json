@@ -5,6 +5,13 @@
       "name": "Rivet",
       "subtitle": "SFTP / SMB / WebDAV / S3 文件浏览器"
     },
+    "bookmarks": {
+      "add": "添加到书签",
+      "empty": "还没有书签",
+      "hint": "在文件夹上右键即可添加书签",
+      "remove": "从书签移除",
+      "title": "书签"
+    },
     "common": {
       "action": {
         "cancel": "取消",
@@ -27,6 +34,8 @@
       "confirmDeleteMultipleMessage": "确定要删除 {{count}} 个项目吗？",
       "confirmDeleteMultipleTitle": "删除项目",
       "confirmDeleteTitle": "删除项目",
+      "confirmFastDeleteMessage": "将在服务器上执行 rm -rf 删除 “{{name}}” 及其全部内容。此操作不可恢复，且需要服务器允许命令执行。",
+      "confirmFastDeleteTitle": "快速删除文件夹？",
       "deleteConnectionMessage": "确定要删除此连接吗？",
       "deleteConnectionTitle": "删除连接"
     },
@@ -169,13 +178,6 @@
       "UNKNOWN": "操作失败",
       "UPLOAD_ERROR": "上传失败"
     },
-    "favorites": {
-      "add": "添加到收藏夹",
-      "empty": "还没有收藏",
-      "hint": "在文件夹上右键即可收藏",
-      "remove": "从收藏夹移除",
-      "title": "收藏夹"
-    },
     "file": {
       "action": {
         "copy": "复制",
@@ -183,6 +185,9 @@
         "copyTo": "复制到...",
         "cut": "剪切",
         "download": "下载",
+        "fastCopy": "快速复制 (cp -a)",
+        "fastDelete": "快速删除 (rm -rf)",
+        "fastOps": "快速操作 (Shell)",
         "moveTo": "移动到...",
         "newFolder": "新建文件夹",
         "paste": "粘贴",
@@ -321,6 +326,7 @@
       "transfer": "传输",
       "transferGroup": {
         "concurrency": "并发",
+        "folderConcurrency": "文件夹并发",
         "speed": "限速"
       },
       "transferNote": "并发与限速全局生效，同一方向的并发任务共享限速，0 表示不限速"
@@ -329,17 +335,27 @@
       "sortConnections": "排序连接"
     },
     "systemInfo": {
+      "collapseMounts": "收起",
       "commandUnavailable": "该服务器不允许执行命令，只能显示磁盘容量。",
       "cpu": "处理器",
       "cpuCores": "{{count}} 核",
       "cpuUsage": "CPU 使用率",
+      "currentMount": "当前目录",
       "disk": "磁盘",
+      "diskSerial": "序列号",
       "ipAddresses": "IP 地址",
       "load": "负载 (1/5/15 分)",
       "loadFailed": "读取系统信息失败",
       "memory": "内存",
+      "moreMounts": "还有 {{count}} 个挂载点",
+      "mountCount": "{{count}} 个挂载点",
+      "mounts": "存储与挂载",
+      "mountUsed": "已用",
+      "physicalDisk": "物理盘 {{disks}}",
+      "readOnly": "只读",
       "refresh": "刷新",
       "retry": "重试",
+      "storageCount": "{{count}} 个存储单元",
       "swap": "交换",
       "title": "系统信息",
       "unavailable": "无法读取系统信息。",
@@ -399,6 +415,10 @@
       "disconnectSuccess": "已断开 {{protocol}} 连接 \"{{name}}\"",
       "downloadDuplicates": "{{count}} 个文件已存在于下载队列",
       "downloadFailed": "下载失败",
+      "fastCopyFailed": "快速复制失败",
+      "fastCopySuccess": "快速复制成功",
+      "fastDeleteFailed": "快速删除失败",
+      "fastDeleteSuccess": "快速删除成功",
       "moveFailed": "移动失败",
       "moveSuccess": "移动成功",
       "permissionsSuccess": "权限已更新",

@@ -46,8 +46,8 @@ export const defaultUiSettings: UiSettings = {
   terminalFontSize: TERMINAL_FONT_SIZE.DEFAULT,
 }
 
-/** 收藏夹：connectionId → 该连接下收藏的远端目录。 */
-export const favoritesSchema = z.record(z.string(), z.array(z.string()))
+/** 书签：connectionId → 该连接下已加书签的远端目录。 */
+export const bookmarksSchema = z.record(z.string(), z.array(z.string()))
 
 /** 最后停留目录：connectionId → 远端路径。 */
 export const lastPathsSchema = z.record(z.string(), z.string())
@@ -63,6 +63,16 @@ export const transferSettingsSchema = z.object({
     .int()
     .min(TRANSFER_CONFIG.MIN_CONCURRENCY)
     .max(TRANSFER_CONFIG.MAX_CONCURRENCY),
+  maxUploadFolderConcurrency: z
+    .number()
+    .int()
+    .min(TRANSFER_CONFIG.MIN_CONCURRENCY)
+    .max(TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY),
+  maxDownloadFolderConcurrency: z
+    .number()
+    .int()
+    .min(TRANSFER_CONFIG.MIN_CONCURRENCY)
+    .max(TRANSFER_CONFIG.MAX_FOLDER_CONCURRENCY),
   maxUploadBytesPerSecond: z
     .number()
     .int()
@@ -101,7 +111,7 @@ export const settingsFileSchema = z.object({
   ui: uiSettingsSchema,
   transfer: transferSettingsSchema,
   connectionSortOrder: sortOrderSchema,
-  favorites: favoritesSchema,
+  bookmarks: bookmarksSchema,
   lastPaths: lastPathsSchema,
 })
 

@@ -35,7 +35,7 @@ vi.mock('../hooks/index.js', () => ({
   useNavigateToDirectory: () => ({ navigate: mocks.navigate }),
 }))
 
-vi.mock('./FileExplorerFavorites.js', () => ({ default: () => null }))
+vi.mock('./FileExplorerBookmarks.js', () => ({ default: () => null }))
 
 const typeAddress = async (value: string) => {
   const input = screen.getByTestId('address-input')

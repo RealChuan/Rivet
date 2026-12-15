@@ -134,18 +134,30 @@ export class TerminalSession {
 
     try {
       await new Promise<void>((resolve, reject) => {
+        // ssh2 原样转发 socket 错误，'error' 漏接就是 uncaughtException；
+        // 只挂一个监听器按阶段分流：握手期 reject，建立后按终端退出处理。
+        let ready = false
+        const onError = (error: Error): void => {
+          if (!ready) {
+            cleanup()
+            const mapped = mapSshAuthError(error, this.credentials.kind)
+            reject(new ProviderError(mapped.code, mapped.message, mapped.detail))
+            return
+          }
+          // shell 未打开时的失败交给 open() 的 catch。
+          if (!this.stream) return
+          this.finish({
+            reason: 'error',
+            error: toAppError(error, ERROR_CODE.TERMINAL_OPEN_FAILED),
+          })
+        }
         const onReady = (): void => {
+          ready = true
           cleanup()
           resolve()
         }
-        const onError = (error: Error): void => {
-          cleanup()
-          const mapped = mapSshAuthError(error, this.credentials.kind)
-          reject(new ProviderError(mapped.code, mapped.message, mapped.detail))
-        }
         const cleanup = (): void => {
           client.removeListener('ready', onReady)
-          client.removeListener('error', onError)
         }
 
         client.on('ready', onReady)

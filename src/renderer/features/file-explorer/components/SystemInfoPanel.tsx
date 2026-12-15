@@ -1,8 +1,8 @@
 import { RefreshCw, Server } from 'lucide-react'
 import { Popover as PopoverPrimitive } from 'radix-ui'
-import { type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SystemInfo } from '@shared/types/index.js'
+import type { DiskInterface, DiskStorage, SystemInfo } from '@shared/types/index.js'
 import { formatFileSize } from '@shared/utils/index.js'
 import { cn } from '../../../utils/index.js'
 import { useSystemInfo } from '../hooks/use-system-info.js'
@@ -26,6 +26,44 @@ const InfoRow = ({ label, value }: { label: string; value: string }) => (
   </div>
 )
 
+interface UsageBarProps {
+  usedBytes: number
+  freeBytes: number
+}
+
+/**
+ * 容量条 + 固定宽度的百分比列。内存与各挂载点共用这一份几何，
+ * 保证不同行之间条的起止位置完全对齐。
+ */
+const UsageBar = ({ usedBytes, freeBytes }: UsageBarProps) => {
+  const ratio = usageRatio(usedBytes, freeBytes)
+  const fill = usageColor(ratio)
+
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <span
+        className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-border"
+        aria-hidden="true"
+      >
+        <span
+          className="block h-full rounded-full"
+          style={{ width: `${ratio * 100}%`, backgroundColor: fill }}
+        />
+        <span
+          className="absolute inset-y-0 left-[90%] w-px"
+          style={{ backgroundColor: 'var(--color-titlebar)' }}
+        />
+      </span>
+      <span
+        className="w-9 shrink-0 text-right text-2xs tabular-nums"
+        style={ratio >= 0.9 ? { color: fill } : undefined}
+      >
+        {Math.round(ratio * 100)}%
+      </span>
+    </div>
+  )
+}
+
 interface MeterProps {
   label: string
   usedBytes: number
@@ -36,10 +74,6 @@ interface MeterProps {
 
 /** 单条容量条：左侧标签、右侧已用/总量，条上标出 90% 阈值。 */
 const Meter = ({ label, usedBytes, freeBytes, usedText, totalText }: MeterProps) => {
-  const ratio = usageRatio(usedBytes, freeBytes)
-  const fill = usageColor(ratio)
-  const percent = Math.round(ratio * 100)
-
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
@@ -48,27 +82,229 @@ const Meter = ({ label, usedBytes, freeBytes, usedText, totalText }: MeterProps)
           {usedText} <span className="text-text-muted">/ {totalText}</span>
         </span>
       </div>
-      <div className="mt-1.5 flex items-center gap-2">
-        <span
-          className="relative h-1 flex-1 overflow-hidden rounded-full bg-border"
-          aria-hidden="true"
-        >
-          <span
-            className="block h-full rounded-full"
-            style={{ width: `${ratio * 100}%`, backgroundColor: fill }}
-          />
-          <span
-            className="absolute inset-y-0 left-[90%] w-px"
-            style={{ backgroundColor: 'var(--color-titlebar)' }}
-          />
+      <UsageBar usedBytes={usedBytes} freeBytes={freeBytes} />
+    </div>
+  )
+}
+
+const MOUNT_PREVIEW_LIMIT = 6
+
+const INTERFACE_LABELS: Record<DiskInterface, string> = {
+  nvme: 'NVMe',
+  sata: 'SATA',
+  sas: 'SAS',
+  usb: 'USB',
+  virtio: 'virtio',
+  mmc: 'MMC',
+  other: '',
+}
+
+/** 当前目录所在挂载点：取最长前缀匹配，避免 `/` 把所有路径都算作命中。 */
+function findCurrentMount(
+  storages: readonly DiskStorage[],
+  currentPath: string,
+): string | undefined {
+  let match: string | undefined
+  for (const storage of storages) {
+    for (const mount of storage.mounts) {
+      const prefix = mount.mountPoint.endsWith('/') ? mount.mountPoint : `${mount.mountPoint}/`
+      if (currentPath !== mount.mountPoint && !currentPath.startsWith(prefix)) continue
+      if (match === undefined || mount.mountPoint.length > match.length) match = mount.mountPoint
+    }
+  }
+  return match
+}
+
+const CurrentMountBadge = () => {
+  const { t } = useTranslation()
+  return (
+    <span className="shrink-0 rounded bg-accent-light px-1 py-0.5 text-2xs leading-none text-accent">
+      {t(($) => $.systemInfo.currentMount)}
+    </span>
+  )
+}
+
+const ReadOnlyBadge = () => {
+  const { t } = useTranslation()
+  return (
+    <span className="shrink-0 rounded bg-warning-light px-1 py-0.5 text-2xs leading-none text-warning">
+      {t(($) => $.systemInfo.readOnly)}
+    </span>
+  )
+}
+
+interface StorageRowProps {
+  storage: DiskStorage
+  currentMount: string | undefined
+}
+
+/** 一个存储单元：容量、文件系统与硬件信息；多个挂载点时用缩进树形逐项列出。 */
+const StorageRow = ({ storage, currentMount }: StorageRowProps) => {
+  const { t, i18n } = useTranslation()
+  const onlyMount = storage.mounts.length === 1 ? storage.mounts[0] : undefined
+  const title = onlyMount?.mountPoint ?? storage.name
+  const interfaceLabel = storage.interface === undefined ? '' : INTERFACE_LABELS[storage.interface]
+  const physicalDiskLabel =
+    storage.physicalDisks === undefined
+      ? undefined
+      : t(($) => $.systemInfo.physicalDisk, { disks: storage.physicalDisks.join(', ') })
+  const hasHardwareLine =
+    onlyMount !== undefined ||
+    storage.kind !== undefined ||
+    storage.interface !== undefined ||
+    storage.model !== undefined
+  const poolPrefix = `${storage.name}/`
+
+  return (
+    <div data-testid="disk-mount">
+      <div className="flex items-baseline gap-2">
+        <span className="min-w-0 shrink truncate text-sm font-medium text-text" title={title}>
+          {title}
         </span>
-        <span
-          className="w-8 shrink-0 text-right text-2xs tabular-nums"
-          style={ratio >= 0.9 ? { color: fill } : undefined}
-        >
-          {percent}%
+        {storage.fsType !== undefined && (
+          <span className="shrink-0 rounded bg-subtle-hover px-1.5 py-0.5 text-2xs leading-none text-text-muted">
+            {storage.fsType}
+          </span>
+        )}
+        {physicalDiskLabel !== undefined && (
+          <span className="min-w-0 truncate text-2xs text-text-muted" title={physicalDiskLabel}>
+            {physicalDiskLabel}
+          </span>
+        )}
+        {onlyMount !== undefined && onlyMount.mountPoint === currentMount && <CurrentMountBadge />}
+        {onlyMount?.readOnly === true && <ReadOnlyBadge />}
+        <span className="ml-auto shrink-0 whitespace-nowrap text-xs tabular-nums text-text">
+          {formatFileSize(storage.usedBytes, i18n.language)}{' '}
+          <span className="text-text-muted">
+            / {formatFileSize(storage.totalBytes, i18n.language)}
+          </span>
         </span>
       </div>
+
+      <UsageBar usedBytes={storage.usedBytes} freeBytes={storage.freeBytes} />
+
+      {hasHardwareLine && (
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-2xs leading-4 text-text-muted">
+          {onlyMount !== undefined && (
+            <span className="max-w-full truncate font-mono" title={onlyMount.device}>
+              {onlyMount.device}
+            </span>
+          )}
+          {storage.kind !== undefined && <span>{storage.kind.toUpperCase()}</span>}
+          {interfaceLabel.length > 0 && <span>{interfaceLabel}</span>}
+          {storage.model !== undefined && (
+            <span className="max-w-full truncate" title={storage.model}>
+              {storage.model}
+            </span>
+          )}
+        </div>
+      )}
+
+      {onlyMount === undefined && (
+        <div className="mt-2">
+          {storage.mounts.map((mount, index) => {
+            const deviceLabel =
+              mount.device === storage.name
+                ? undefined
+                : storage.id.startsWith('zfs:') && mount.device.startsWith(poolPrefix)
+                  ? mount.device.slice(poolPrefix.length)
+                  : mount.device
+            const isLast = index === storage.mounts.length - 1
+
+            return (
+              <div
+                key={mount.mountPoint}
+                className="relative py-1.5 pl-5"
+                data-testid="disk-mount-point"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 top-0 w-px bg-border ${isLast ? 'h-[15px]' : 'bottom-0'}`}
+                />
+                <span
+                  aria-hidden="true"
+                  className="absolute left-0 top-[15px] h-px w-3 bg-border"
+                />
+                <div className="flex items-baseline gap-2">
+                  <span
+                    className="min-w-0 shrink truncate text-xs text-text"
+                    title={mount.mountPoint}
+                  >
+                    {mount.mountPoint}
+                  </span>
+                  {mount.mountPoint === currentMount && <CurrentMountBadge />}
+                  {mount.readOnly && <ReadOnlyBadge />}
+                  <span className="ml-auto shrink-0 whitespace-nowrap text-2xs tabular-nums text-text-muted">
+                    {t(($) => $.systemInfo.mountUsed)}{' '}
+                    {formatFileSize(mount.usedBytes, i18n.language)}
+                  </span>
+                </div>
+                {deviceLabel !== undefined && (
+                  <div
+                    className="mt-0.5 truncate font-mono text-2xs leading-4 text-text-muted"
+                    title={mount.device}
+                  >
+                    {deviceLabel}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {storage.serial !== undefined && (
+        <div
+          className="mt-0.5 truncate font-mono text-2xs leading-4 text-text-muted"
+          title={storage.serial}
+        >
+          {t(($) => $.systemInfo.diskSerial)} {storage.serial}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface StorageListProps {
+  storages: readonly DiskStorage[]
+  currentPath: string
+}
+
+const StorageList = ({ storages, currentPath }: StorageListProps) => {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState(false)
+  const currentMount = findCurrentMount(storages, currentPath)
+  const totalMounts = storages.reduce((sum, storage) => sum + storage.mounts.length, 0)
+  const hiddenCount = storages.length - MOUNT_PREVIEW_LIMIT
+
+  return (
+    <div className="mt-3 border-t border-border pt-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-xs font-semibold text-text">{t(($) => $.systemInfo.mounts)}</span>
+        <span className="text-2xs tabular-nums text-text-muted">
+          {t(($) => $.systemInfo.storageCount, { count: storages.length })}
+          {' · '}
+          {t(($) => $.systemInfo.mountCount, { count: totalMounts })}
+        </span>
+      </div>
+
+      <div className="mt-3 space-y-3.5">
+        {(expanded ? storages : storages.slice(0, MOUNT_PREVIEW_LIMIT)).map((storage) => (
+          <StorageRow key={storage.id} storage={storage} currentMount={currentMount} />
+        ))}
+      </div>
+
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="mt-2.5 text-2xs text-accent hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
+        >
+          {expanded
+            ? t(($) => $.systemInfo.collapseMounts)
+            : t(($) => $.systemInfo.moreMounts, { count: hiddenCount })}
+        </button>
+      )}
     </div>
   )
 }
@@ -90,7 +326,7 @@ const PanelSkeleton = () => (
   </div>
 )
 
-const SystemInfoBody = ({ sessionId }: { sessionId: string }) => {
+const SystemInfoBody = ({ sessionId, currentPath }: { sessionId: string; currentPath: string }) => {
   const { t, i18n } = useTranslation()
   const { info, isRefreshing, failed, refresh } = useSystemInfo(sessionId)
 
@@ -135,6 +371,14 @@ const SystemInfoBody = ({ sessionId }: { sessionId: string }) => {
         />
       </div>
     ) : null
+
+  /** 有存储列表时按存储单元展示；否则退回根卷容量条（只有 statvfs 可用的情况）。 */
+  const diskSection = (systemInfo: SystemInfo): ReactNode =>
+    systemInfo.storages !== undefined && systemInfo.storages.length > 0 ? (
+      <StorageList storages={systemInfo.storages} currentPath={currentPath} />
+    ) : (
+      diskMeter(systemInfo)
+    )
 
   const connectionMeta = (systemInfo: SystemInfo): string =>
     [systemInfo.sshVersion, systemInfo.virtualization]
@@ -265,7 +509,7 @@ const SystemInfoBody = ({ sessionId }: { sessionId: string }) => {
           </dl>
         )}
 
-        {diskMeter(info)}
+        {diskSection(info)}
         {failed && errorLine}
       </>
     )
@@ -284,10 +528,12 @@ const SystemInfoBody = ({ sessionId }: { sessionId: string }) => {
 
 interface SystemInfoPanelProps {
   sessionId: string
+  /** 当前浏览目录，用来标记它所在的挂载点。 */
+  currentPath: string
 }
 
 /** SFTP 状态栏入口：打开后才执行一次系统信息探测，关闭即卸载。 */
-export const SystemInfoPanel = ({ sessionId }: SystemInfoPanelProps) => {
+export const SystemInfoPanel = ({ sessionId, currentPath }: SystemInfoPanelProps) => {
   const { t } = useTranslation()
 
   return (
@@ -310,9 +556,9 @@ export const SystemInfoPanel = ({ sessionId }: SystemInfoPanelProps) => {
           sideOffset={8}
           collisionPadding={8}
           aria-label={t(($) => $.systemInfo.title)}
-          className="z-50 w-84 rounded-md border border-glass-border bg-glass-bg p-3 text-xs shadow-dropdown animate-menu-in outline-none"
+          className="z-50 w-[26rem] max-h-[min(32rem,calc(100vh-4rem))] overflow-y-auto overscroll-contain rounded-md border border-glass-border bg-glass-bg p-3.5 text-xs shadow-dropdown animate-menu-in outline-none"
         >
-          <SystemInfoBody sessionId={sessionId} />
+          <SystemInfoBody sessionId={sessionId} currentPath={currentPath} />
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>

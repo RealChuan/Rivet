@@ -46,7 +46,7 @@ export const FileExplorerStatusBar = ({
       {sessionId !== undefined && protocol === PROTOCOL.SFTP && (
         <>
           <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-          <SystemInfoPanel sessionId={sessionId} />
+          <SystemInfoPanel sessionId={sessionId} currentPath={currentPath} />
         </>
       )}
       <span

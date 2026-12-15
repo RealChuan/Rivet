@@ -8,6 +8,8 @@ vi.mock('../stores/index.js', () => ({
   getTransferSettings: vi.fn(() => ({
     maxUploadConcurrency: 5,
     maxDownloadConcurrency: 5,
+    maxUploadFolderConcurrency: 5,
+    maxDownloadFolderConcurrency: 5,
     maxUploadBytesPerSecond: 0,
     maxDownloadBytesPerSecond: 0,
   })),
@@ -24,6 +26,8 @@ vi.mock('../services/transfer/index.js', () => ({
     getTasks: vi.fn().mockReturnValue([]),
     getConcurrency: vi.fn().mockReturnValue(3),
     setConcurrency: vi.fn(),
+    getFolderConcurrency: vi.fn().mockReturnValue(6),
+    setFolderConcurrency: vi.fn(),
     checkLocalFiles: vi.fn().mockReturnValue([]),
     getLastDir: vi.fn().mockReturnValue(null),
     setLastDir: vi.fn(),
@@ -113,9 +117,45 @@ describe('transfer IPC handlers', () => {
     expect(setTransferSettings).toHaveBeenCalledWith({
       maxUploadConcurrency: 3,
       maxDownloadConcurrency: 5,
+      maxUploadFolderConcurrency: 5,
+      maxDownloadFolderConcurrency: 5,
       maxUploadBytesPerSecond: 0,
       maxDownloadBytesPerSecond: 0,
     })
+  })
+
+  it('setFolderConcurrency 转发并持久化文件夹并发', async () => {
+    const { setupTransferIpcHandlers } = await import('./transfer.js')
+    const { transferService } = await import('../services/transfer/index.js')
+    vi.mocked(transferService.getFolderConcurrency).mockReturnValue(12)
+    setupTransferIpcHandlers()
+
+    await getHandler('transfer.setFolderConcurrency')({}, 12, TRANSFER_DIRECTION.UPLOAD)
+
+    expect(transferService.setFolderConcurrency).toHaveBeenCalledWith(12, TRANSFER_DIRECTION.UPLOAD)
+    const { setTransferSettings } = await import('../stores/index.js')
+    expect(setTransferSettings).toHaveBeenCalledWith({
+      maxUploadConcurrency: 5,
+      maxDownloadConcurrency: 5,
+      maxUploadFolderConcurrency: 12,
+      maxDownloadFolderConcurrency: 5,
+      maxUploadBytesPerSecond: 0,
+      maxDownloadBytesPerSecond: 0,
+    })
+  })
+
+  it('getFolderConcurrency 返回当前文件夹并发', async () => {
+    const { setupTransferIpcHandlers } = await import('./transfer.js')
+    const { transferService } = await import('../services/transfer/index.js')
+    vi.mocked(transferService.getFolderConcurrency).mockReturnValue(6)
+    setupTransferIpcHandlers()
+
+    const result = await getHandler('transfer.getFolderConcurrency')(
+      {},
+      TRANSFER_DIRECTION.DOWNLOAD,
+    )
+
+    expect(result).toMatchObject({ success: true, value: 6 })
   })
 
   it('setSpeedLimit 写入方向限速并持久化实际生效值', async () => {
@@ -131,6 +171,8 @@ describe('transfer IPC handlers', () => {
     expect(setTransferSettings).toHaveBeenCalledWith({
       maxUploadConcurrency: 5,
       maxDownloadConcurrency: 5,
+      maxUploadFolderConcurrency: 5,
+      maxDownloadFolderConcurrency: 5,
       maxUploadBytesPerSecond: 0,
       maxDownloadBytesPerSecond: 2048,
     })

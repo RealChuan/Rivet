@@ -19,8 +19,8 @@ interface FileListProps {
   dragSelection: ReadonlySet<string>
   /** 剪切中的条目，置灰显示 */
   cutSelection: ReadonlySet<string>
-  /** 已收藏的条目，名称后显示星标 */
-  favoritePaths: ReadonlySet<string>
+  /** 已加书签的条目，名称后显示书签标记 */
+  bookmarkedPaths: ReadonlySet<string>
   /** 远程内拖拽移动 */
   dragMove: FileDragMove
   scrollRef: RefObject<HTMLDivElement | null>
@@ -40,7 +40,7 @@ export const FileList = ({
   selection,
   dragSelection,
   cutSelection,
-  favoritePaths,
+  bookmarkedPaths,
   dragMove,
   scrollRef,
   onActivate,
@@ -86,7 +86,7 @@ export const FileList = ({
                 isPending={false}
                 isHovered={false}
                 isFocused={selection.focusedPath === file.absolutePath}
-                isFavorite={favoritePaths.has(file.absolutePath)}
+                isBookmarked={bookmarkedPaths.has(file.absolutePath)}
                 rowHeight={rowHeight}
                 isSftp={isSftp}
                 dragMove={dragMove}
