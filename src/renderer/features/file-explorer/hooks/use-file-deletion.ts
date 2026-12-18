@@ -28,27 +28,46 @@ export const useFileDeletion = (sessionId: string): UseFileDeletionReturn => {
     remove: (file: FileInfo) => Promise<void>,
     messages: DeleteMessages,
   ): Promise<boolean> => {
-    let deleted = false
+    let succeeded = 0
 
     await execute(async () => {
+      const failures: Array<{ file: FileInfo; error: unknown }> = []
       for (const file of files) {
         try {
           await remove(file)
+          succeeded += 1
         } catch (error) {
-          addToast({
-            type: TOAST_TYPE.ERROR,
-            message: `${messages.failed}: ${resolveErrorMessage(t, error)}`,
-          })
-          return
+          failures.push({ file, error })
         }
       }
 
-      addToast({ type: TOAST_TYPE.SUCCESS, message: messages.success })
-      deleted = true
-      await invalidateSession(sessionId)
+      const [firstFailure] = failures
+      if (firstFailure) {
+        const reason = resolveErrorMessage(t, firstFailure.error)
+        const message =
+          failures.length === 1
+            ? t(($) => $.toast.failureWithName, {
+                failed: messages.failed,
+                name: firstFailure.file.name,
+                message: reason,
+              })
+            : t(($) => $.toast.partialFailure, {
+                failed: messages.failed,
+                count: failures.length,
+                name: firstFailure.file.name,
+                message: reason,
+              })
+        addToast({ type: TOAST_TYPE.ERROR, message })
+      } else {
+        addToast({ type: TOAST_TYPE.SUCCESS, message: messages.success })
+      }
+
+      if (succeeded > 0) {
+        await invalidateSession(sessionId)
+      }
     })
 
-    return deleted
+    return succeeded === files.length
   }
 
   const handleDelete = (files: FileInfo[]): Promise<boolean> => {

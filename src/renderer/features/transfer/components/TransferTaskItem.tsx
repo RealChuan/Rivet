@@ -15,6 +15,7 @@ import {
 import { formatFileSize } from '@shared/utils/index.js'
 import { FileIcon } from '../../../components/common/index.js'
 import { IconButton } from '../../../components/ui/index.js'
+import { resolveErrorCodeMessage } from '../../../i18n/error-message.js'
 import { cn } from '../../../utils/index.js'
 import { useTransferStore } from '../stores/transfer.js'
 import { computeRemainingSeconds, formatRemainingTime, formatSpeed } from '../utils/format.js'
@@ -173,6 +174,11 @@ export const TransferTaskItem = ({
     total: totalFileCount ?? 0,
   })
 
+  // 失败提示优先按错误码翻译；没有错误码（历史任务/本地构造失败）才退回原始文本。
+  const errorSummary = task.errorCode
+    ? resolveErrorCodeMessage(t, task.errorCode)
+    : (task.errorMessage ?? '-')
+
   // 文件夹的字节总量扫描结束才是真值，之前算出来的剩余时间会偏小。
   const statusText = isFailed
     ? t(($) => $.transfer.status.failed)
@@ -228,9 +234,9 @@ export const TransferTaskItem = ({
               isFailed ? (
                 <span
                   className="col-span-2 text-xs tabular-nums text-right whitespace-nowrap truncate text-danger"
-                  title={task.errorMessage}
+                  title={errorSummary}
                 >
-                  {task.errorMessage ?? '-'}
+                  {errorSummary}
                 </span>
               ) : (
                 <>

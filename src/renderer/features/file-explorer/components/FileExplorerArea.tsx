@@ -2,7 +2,6 @@ import { Plug } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSessionStore } from '../../session/stores/session.js'
-import { TransferConflictDialog } from '../../transfer/components/TransferConflictDialog.js'
 import { useTransferActions } from '../../transfer/hooks/use-transfer-actions.js'
 import { TransferActionsContext } from '../contexts/transfer-actions.js'
 import { useNavigationHistory } from '../hooks/index.js'
@@ -85,7 +84,6 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
             filterQuery={filterQuery}
           />
         </div>
-        <TransferConflictDialog />
       </div>
     </TransferActionsContext>
   )

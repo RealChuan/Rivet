@@ -15,13 +15,13 @@ export interface FileInfo {
   modifyTime: number
 
   /** 权限字符串（SFTP 协议，格式如 rwxrwxrwx） */
-  permissions?: string
+  permissions?: string | undefined
 
   /** 权限位（含文件类型位与 setuid/setgid/sticky），供权限编辑器回填并保留特殊位。 */
-  mode?: number
+  mode?: number | undefined
 
   /** 文件所有者（SFTP 协议） */
-  owner?: string
+  owner?: string | undefined
 
   /** 文件的绝对路径（相对于服务器根目录） */
   absolutePath: string

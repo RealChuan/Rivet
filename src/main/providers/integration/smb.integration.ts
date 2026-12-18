@@ -7,17 +7,15 @@ import { createProvider } from '../registry.js'
 import { createV9uSmbClient } from '../smb/client.js'
 import { BENCH_ENABLED, BENCH_TIMEOUT_MS, protocolSelected, runProtocolBench } from './bench.js'
 import {
-  assertIntegrationEnabled,
   env,
   envNumber,
+  integrationEnabled,
   listNames,
   readRemoteFile,
   removeQuietly,
   workspacePath,
   writeRemoteFile,
 } from './support.js'
-
-assertIntegrationEnabled()
 
 const host = env('RIVET_SMB_HOST', '127.0.0.1')
 const port = envNumber('RIVET_SMB_PORT', 1445)
@@ -42,7 +40,7 @@ let provider: FileProvider
 /** 会话创建次数：这是「每次操作重新握手」有没有真的消掉的唯一证据。 */
 let createdSessions = 0
 
-describe('SMB provider 对真实服务', () => {
+describe.skipIf(!integrationEnabled)('SMB provider 对真实服务', () => {
   beforeAll(async () => {
     provider = createProvider('smb', {
       config,

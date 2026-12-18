@@ -12,6 +12,7 @@ import { useTransferConflictStore } from '../stores/transfer-conflict.js'
 export const TransferConflictDialog = () => {
   const { t } = useTranslation()
   const dialogOpen = useTransferConflictStore((state) => state.dialogOpen)
+  const dialogKey = useTransferConflictStore((state) => state.dialogKey)
   const conflicts = useTransferConflictStore((state) => state.conflicts)
 
   const canOverwriteFn = (index: number): boolean => {
@@ -71,8 +72,11 @@ export const TransferConflictDialog = () => {
     )
   }
 
+  if (!dialogOpen) return null
+
   return (
     <ConflictDialogBase
+      key={dialogKey}
       open={dialogOpen}
       onClose={handleCancel}
       onConfirm={handleConfirm}

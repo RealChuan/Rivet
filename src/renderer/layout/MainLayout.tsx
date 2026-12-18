@@ -4,6 +4,7 @@ import { SUPPORTED_LANGUAGE } from '@shared/constants/index.js'
 import { getWindowChrome } from '../api/env.js'
 import { ConfirmationDialog, TitleBar, Toast } from '../components/common/index.js'
 import { SettingsDialog } from '../features/settings/components/SettingsDialog.js'
+import { TransferConflictDialog } from '../features/transfer/components/TransferConflictDialog.js'
 import { useActiveTaskGuard, useApplicationTheme, useInternationalization } from '../hooks/index.js'
 import { titlebarPadding } from './titlebar-padding.js'
 import { Workspace } from './Workspace.js'
@@ -37,6 +38,8 @@ export const MainLayout = () => {
       <Toast />
 
       <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+
+      <TransferConflictDialog />
 
       <ConfirmationDialog
         open={confirmOpen}

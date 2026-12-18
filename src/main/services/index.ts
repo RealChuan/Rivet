@@ -10,16 +10,17 @@ import { SessionManager } from './session-manager.js'
 import { transferService } from './transfer/index.js'
 
 protocolService.setHasActiveTasksChecker((sessionId) => transferService.hasActiveTasks(sessionId))
-// 主动断开与心跳掉线都要收掉终端：终端与本会话同生共死。
-protocolService.setSessionClosedHandler((sessionId) => {
-  transferService.cleanupSessionTasks(sessionId)
-  terminalService.closeBySession(sessionId)
-})
 
 export const sessionManager = new SessionManager({
   disconnect: (sessionId) => protocolService.disconnect(sessionId),
-  ping: (sessionId) => protocolService.ping(sessionId),
+  forceDisconnect: (sessionId) => protocolService.forceDisconnect(sessionId),
+  ping: (sessionId, signal) => protocolService.ping(sessionId, signal),
   closeTerminals: (sessionId) => terminalService.closeBySession(sessionId),
+})
+
+// 主动断开、心跳掉线都统一走 SessionManager.unregister：清会话、任务、终端并停止空心跳。
+protocolService.setSessionClosedHandler((sessionId) => {
+  sessionManager.unregister(sessionId)
 })
 
 protocolService.setSessionOpenedHandler(() => sessionManager.startHeartbeat())

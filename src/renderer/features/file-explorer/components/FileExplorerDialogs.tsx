@@ -193,20 +193,22 @@ export const FileExplorerDialogs = ({
         onSubmit={handleCreateFolderWrapper}
       />
 
-      <TargetFolderDialog
-        open={targetFolderDialogOpen}
-        onClose={() => setTargetFolderDialogOpen(false)}
-        onConfirm={(targetDir) => {
-          void handleSelectTargetFolder(targetDir).then((result) => {
-            if (isOk(result)) {
-              setTargetFolderDialogOpen(false)
-            } else {
-              addToast({ type: TOAST_TYPE.ERROR, message: result.error.message })
-            }
-          })
-        }}
-        sessionId={sessionId}
-      />
+      {targetFolderDialogOpen && (
+        <TargetFolderDialog
+          open
+          onClose={() => setTargetFolderDialogOpen(false)}
+          onConfirm={(targetDir) => {
+            void handleSelectTargetFolder(targetDir).then((result) => {
+              if (isOk(result)) {
+                setTargetFolderDialogOpen(false)
+              } else {
+                addToast({ type: TOAST_TYPE.ERROR, message: resolveErrorMessage(t, result.error) })
+              }
+            })
+          }}
+          sessionId={sessionId}
+        />
+      )}
 
       <ConflictDialog
         open={conflictDialogOpen}

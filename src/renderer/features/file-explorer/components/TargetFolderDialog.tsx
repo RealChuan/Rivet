@@ -10,6 +10,7 @@ import TextInputDialog from '../../../components/common/TextInputDialog.js'
 import Button from '../../../components/ui/Button.js'
 import { DialogHeader } from '../../../components/ui/DialogFrame.js'
 import GlassDialog from '../../../components/ui/GlassDialog.js'
+import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import { cn } from '../../../utils/index.js'
 import { useDirectoryInvalidation } from '../hooks/use-directory-invalidation.js'
@@ -90,6 +91,7 @@ export const TargetFolderDialog = ({
 
   const handleBreadcrumbNavigate = (path: string) => {
     setCurrentPath(path)
+    setSelectedFolder(null)
   }
 
   const handleNewFolder = async (folderName: string) => {
@@ -101,7 +103,7 @@ export const TargetFolderDialog = ({
     } catch (error) {
       addToast({
         type: TOAST_TYPE.ERROR,
-        message: `${t(($) => $.toast.createFolderFailed)}: ${error instanceof Error ? error.message : t(($) => $.error.unknown)}`,
+        message: `${t(($) => $.toast.createFolderFailed)}: ${resolveErrorMessage(t, error)}`,
       })
       return
     }
@@ -141,7 +143,7 @@ export const TargetFolderDialog = ({
         </button>
       )
     }
-    const isSelected = selectedFolder?.name === item.name
+    const isSelected = selectedFolder?.absolutePath === item.absolutePath
     return (
       <button
         onClick={() => setSelectedFolder(item)}

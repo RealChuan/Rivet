@@ -138,7 +138,11 @@ export const TerminalPanel = ({ terminalId, sessionId, cwd, isActive }: Terminal
           }
           return
         }
-        setStatus(terminalId, 'ready')
+        const currentStatus = useTerminalStore.getState().statusByTab[terminalId]
+        // shell 可能在 open 返回前就退出/报错，不能再用 ready 覆盖已有终态。
+        if (currentStatus !== 'exited' && currentStatus !== 'error') {
+          setStatus(terminalId, 'ready')
+        }
       } catch (error) {
         if (disposed) return
         setStatus(terminalId, 'error', resolveErrorMessage(translateRef.current, error))

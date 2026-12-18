@@ -58,29 +58,61 @@ export const useConnectionActions = () => {
       id: editConfig?.id ?? crypto.randomUUID(),
     }
 
-    const outcome = await connectSession({
-      connection,
-      ...(input.secret ? { secret: input.secret } : {}),
-      saveSecret: input.saveSecret,
-    })
+    const proceed = async (): Promise<boolean> => {
+      if (editConfig) {
+        const existing = getSessionByConnectionId(editConfig.id)
+        if (existing) {
+          try {
+            await protocolApi.disconnect(existing.sessionId)
+            removeSession(existing.sessionId)
+          } catch (err) {
+            logger.catch(err, { action: 'edit-disconnect', connectionId: editConfig.id })
+          }
+        }
+      }
 
-    if (outcome.status === 'cancelled' || outcome.status === 'busy') return false
+      const outcome = await connectSession({
+        connection,
+        ...(input.secret ? { secret: input.secret } : {}),
+        saveSecret: input.saveSecret,
+      })
 
-    if (outcome.status === 'failed') {
-      // 失败必须给出入口反馈，并把原因抛给对话框展示。
-      showConnectionToast(TOAST_TYPE.ERROR, connection)
-      throw outcome.error
+      if (outcome.status === 'cancelled' || outcome.status === 'busy') return false
+
+      if (outcome.status === 'failed') {
+        // 失败必须给出入口反馈，并把原因抛给对话框展示。
+        showConnectionToast(TOAST_TYPE.ERROR, connection)
+        throw outcome.error
+      }
+
+      if (editConfig) updateConnection(connection)
+      else addConnection(connection)
+
+      await saveConnectionConfigs()
+      await loadSavedConnections()
+      showConnectionToast(TOAST_TYPE.SUCCESS, connection)
+      onSuccess?.()
+      setEditConfig(null)
+      return true
     }
 
-    if (editConfig) updateConnection(connection)
-    else addConnection(connection)
+    if (editConfig) {
+      const existingSession = getSessionByConnectionId(editConfig.id)
+      if (existingSession) {
+        // 只有保存编辑后的配置时才断开旧会话；有活跃任务先走守卫，取消则留在对话框。
+        return new Promise<boolean>((resolve, reject) => {
+          guard(
+            () => {
+              void proceed().then(resolve, reject)
+            },
+            existingSession.sessionId,
+            () => resolve(false),
+          )
+        })
+      }
+    }
 
-    await saveConnectionConfigs()
-    await loadSavedConnections()
-    showConnectionToast(TOAST_TYPE.SUCCESS, connection)
-    onSuccess?.()
-    setEditConfig(null)
-    return true
+    return proceed()
   }
 
   const handleDisconnect = (connectionId: string) => {
@@ -130,22 +162,46 @@ export const useConnectionActions = () => {
 
   const handleConfirmDelete = async () => {
     if (!connectionToDelete) return
-    try {
-      const session = getSessionByConnectionId(connectionToDelete)
-      if (session) {
-        await protocolApi.disconnect(session.sessionId)
-        removeSession(session.sessionId)
-      }
-      await deleteConnection(connectionToDelete)
-      useLastPathsStore.getState().forget(connectionToDelete)
-      addToast({ type: TOAST_TYPE.INFO, message: t(($) => $.toast.deleteConnectionSuccess) })
-    } catch (error) {
-      logger.catch(error, { connectionId: connectionToDelete, action: 'delete-connection' })
-      addToast({ type: TOAST_TYPE.ERROR, message: t(($) => $.toast.deleteFailed) })
-    } finally {
+    const connectionId = connectionToDelete
+    const session = getSessionByConnectionId(connectionId)
+    const finish = () => {
       setDeleteConfirmOpen(false)
       setConnectionToDelete(null)
     }
+    const proceed = async (): Promise<void> => {
+      try {
+        if (session) {
+          await protocolApi.disconnect(session.sessionId)
+          removeSession(session.sessionId)
+        }
+        await deleteConnection(connectionId)
+        useLastPathsStore.getState().forget(connectionId)
+        addToast({ type: TOAST_TYPE.INFO, message: t(($) => $.toast.deleteConnectionSuccess) })
+      } catch (error) {
+        logger.catch(error, { connectionId, action: 'delete-connection' })
+        addToast({ type: TOAST_TYPE.ERROR, message: t(($) => $.toast.deleteFailed) })
+      } finally {
+        finish()
+      }
+    }
+
+    if (!session) {
+      await proceed()
+      return
+    }
+
+    await new Promise<void>((resolve) => {
+      guard(
+        () => {
+          void proceed().then(resolve)
+        },
+        session.sessionId,
+        () => {
+          finish()
+          resolve()
+        },
+      )
+    })
   }
 
   const handleReconnect = async (connection: ConnectionConfig, onOpenDialog?: () => void) => {
@@ -194,16 +250,8 @@ export const useConnectionActions = () => {
     return true
   }
 
-  const handleEdit = async (connection: ConnectionConfig, onOpenDialog?: () => void) => {
-    const session = getSessionByConnectionId(connection.id)
-    if (session) {
-      try {
-        await protocolApi.disconnect(session.sessionId)
-        removeSession(session.sessionId)
-      } catch (err) {
-        logger.catch(err, { action: 'edit-disconnect', connectionId: connection.id })
-      }
-    }
+  const handleEdit = (connection: ConnectionConfig, onOpenDialog?: () => void) => {
+    // 先打开编辑对话框，不立即断开；保存时确认了修改并处理活跃任务守卫后再断开重连。
     setEditConfig(connection)
     onOpenDialog?.()
   }

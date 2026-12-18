@@ -18,6 +18,10 @@ import { ProtocolService } from './protocol-service.js'
 
 const mockSendToMainWindow = vi.fn()
 const mockGetKnownHost = vi.fn()
+const mockListS3Buckets = vi.fn(
+  (_config: unknown, _credentials: unknown, _signal?: AbortSignal): Promise<string[]> =>
+    Promise.resolve([]),
+)
 
 vi.mock('../app/main-window.js', () => ({
   sendToMainWindow: (...args: unknown[]) => mockSendToMainWindow(...args),
@@ -25,6 +29,11 @@ vi.mock('../app/main-window.js', () => ({
 
 vi.mock('../stores/known-hosts.js', () => ({
   getKnownHost: (...args: unknown[]) => mockGetKnownHost(...args),
+}))
+
+vi.mock('../providers/s3/client.js', () => ({
+  listBuckets: (config: unknown, credentials: unknown, signal?: AbortSignal) =>
+    mockListS3Buckets(config, credentials, signal),
 }))
 
 vi.mock('../providers/sftp/host-key.js', () => ({
@@ -131,6 +140,8 @@ function makeHarness(providerOverride?: FileProvider) {
   const createProvider = vi.fn(
     (_kind: ProviderKind, _options: ProviderFactoryOptions): FileProvider => provider,
   )
+  const storedConnections = new Map<string, ConnectionConfig>([['c1', config]])
+  const getConnection = vi.fn((connectionId: string) => storedConnections.get(connectionId))
   const getConnectionSecret = vi.fn((_connectionId: string) =>
     Promise.resolve(ok<string | undefined>('secret')),
   )
@@ -142,6 +153,7 @@ function makeHarness(providerOverride?: FileProvider) {
     sessions,
     requests,
     createProvider,
+    getConnection,
     getConnectionSecret,
     saveConnectionSecret,
     deleteConnectionSecret,
@@ -164,6 +176,8 @@ function makeHarness(providerOverride?: FileProvider) {
     ...testProvider,
     provider,
     createProvider,
+    storedConnections,
+    getConnection,
     getConnectionSecret,
     saveConnectionSecret,
     deleteConnectionSecret,
@@ -360,6 +374,7 @@ describe('ProtocolService.connect', () => {
         authKind: 'privateKey',
         privateKeyPath: '/home/user/.ssh/id_ed25519',
       },
+      secret: 'secret',
     })
 
     expect(response.success).toBe(true)
@@ -405,6 +420,50 @@ describe('ProtocolService.connect', () => {
     expect(harness.deleteConnectionSecret).toHaveBeenCalledWith('c1')
   })
 
+  it('已存秘密只用于同一条连接：目标 host 被替换且未提供密码时拒绝，不读取已存秘密', async () => {
+    const harness = makeHarness()
+
+    const response = await harness.service.connect({
+      connection: { ...config, host: 'evil.example' },
+    })
+
+    expect(response.success).toBe(false)
+    if (response.success) return
+    expect(response.error.code).toBe(ERROR_CODE.AUTH_ERROR)
+    expect(harness.getConnectionSecret).not.toHaveBeenCalled()
+    expect(harness.connect).not.toHaveBeenCalled()
+  })
+
+  it('连接 id 不存在且未提供密码时返回 AUTH_ERROR', async () => {
+    const harness = makeHarness()
+    harness.storedConnections.delete('c1')
+
+    const response = await harness.service.connect({ connection: config })
+
+    expect(response.success).toBe(false)
+    if (response.success) return
+    expect(response.error.code).toBe(ERROR_CODE.AUTH_ERROR)
+    expect(harness.getConnectionSecret).not.toHaveBeenCalled()
+  })
+
+  it('显式提供密码时允许连接新目标', async () => {
+    const harness = makeHarness()
+    let captured: Credentials | undefined
+    harness.connect.mockImplementation((credentials) => {
+      captured = credentials
+      return Promise.resolve()
+    })
+
+    const response = await harness.service.connect({
+      connection: { ...config, host: 'other.example' },
+      secret: 'typed-password',
+    })
+
+    expect(response.success).toBe(true)
+    expect(captured).toEqual({ kind: 'password', username: 'user', password: 'typed-password' })
+    expect(harness.getConnectionSecret).not.toHaveBeenCalled()
+  })
+
   it('provider 连接异常收敛为 CONN_FAILED 并清理', async () => {
     const harness = makeHarness()
     harness.connect.mockImplementation(() => Promise.reject(new Error('boom')))
@@ -429,6 +488,86 @@ describe('ProtocolService.connect', () => {
     expect(harness.ping).toHaveBeenCalled()
     expect(harness.sessions.count).toBe(0)
     expect(harness.disconnect).toHaveBeenCalled()
+  })
+})
+
+describe('ProtocolService.listBuckets', () => {
+  beforeEach(() => {
+    mockListS3Buckets.mockReset()
+  })
+
+  const s3Config: ConnectionConfig = {
+    id: 's3-1',
+    name: 'S3',
+    protocol: 's3',
+    host: 's3.example.com',
+    port: 443,
+    username: 'AKIA',
+    authKind: 'accessKey',
+    bucket: 'b',
+    region: 'us-east-1',
+    scheme: 'https',
+    pathStyle: true,
+  }
+  const draft = {
+    name: s3Config.name,
+    protocol: s3Config.protocol,
+    host: s3Config.host,
+    port: s3Config.port,
+    username: s3Config.username,
+    authKind: s3Config.authKind,
+    bucket: s3Config.bucket,
+    region: s3Config.region,
+    scheme: s3Config.scheme,
+    pathStyle: s3Config.pathStyle,
+  }
+
+  it('目标一致时使用已存秘密列桶', async () => {
+    const harness = makeHarness()
+    harness.storedConnections.set('s3-1', s3Config)
+    mockListS3Buckets.mockResolvedValue(['bucket-a'])
+
+    const response = await harness.service.listBuckets({ connection: draft, connectionId: 's3-1' })
+
+    expect(response).toEqual({ success: true, value: ['bucket-a'], error: null })
+    expect(harness.getConnectionSecret).toHaveBeenCalledWith('s3-1')
+    const [, credentials] = mockListS3Buckets.mock.calls[0] ?? []
+    expect(credentials).toEqual({
+      kind: 'accessKey',
+      accessKeyId: 'AKIA',
+      secretAccessKey: 'secret',
+    })
+  })
+
+  it('目标被替换时不使用已存秘密、也不发起请求', async () => {
+    const harness = makeHarness()
+    harness.storedConnections.set('s3-1', s3Config)
+
+    const response = await harness.service.listBuckets({
+      connection: { ...draft, host: 'evil.example' },
+      connectionId: 's3-1',
+    })
+
+    expect(response.success).toBe(false)
+    if (response.success) return
+    expect(response.error.code).toBe(ERROR_CODE.INVALID_CONFIG)
+    expect(harness.getConnectionSecret).not.toHaveBeenCalled()
+    expect(mockListS3Buckets).not.toHaveBeenCalled()
+  })
+
+  it('草稿连接显式提供 secret 时直接使用', async () => {
+    const harness = makeHarness()
+    mockListS3Buckets.mockResolvedValue(['bucket-b'])
+
+    const response = await harness.service.listBuckets({ connection: draft, secret: 'explicit' })
+
+    expect(response.success).toBe(true)
+    const [, credentials] = mockListS3Buckets.mock.calls[0] ?? []
+    expect(credentials).toEqual({
+      kind: 'accessKey',
+      accessKeyId: 'AKIA',
+      secretAccessKey: 'explicit',
+    })
   })
 })
 

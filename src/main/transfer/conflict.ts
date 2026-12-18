@@ -9,6 +9,7 @@ import {
 import type { FileProvider } from '../providers/types.js'
 import type { LocalFs } from './local-fs.js'
 import { ProviderError } from '../providers/errors.js'
+import { assertSafeLocalFileName } from './local-name.js'
 
 export interface ConflictOptions {
   signal?: AbortSignal
@@ -93,7 +94,8 @@ export async function resolveDownloadTarget(
   }
 
   const dir = normalizePath(task.localDir)
-  const target = joinPaths(dir, task.renamedName ?? task.itemName)
+  const itemName = assertSafeLocalFileName(task.renamedName ?? task.itemName)
+  const target = joinPaths(dir, itemName)
   if (!(await localExists(localFs, target))) {
     return { path: target, overwrite: false }
   }
@@ -103,10 +105,9 @@ export async function resolveDownloadTarget(
   if (action === CONFLICT_ACTION.OVERWRITE) return { path: target, overwrite: true }
 
   const name =
-    task.renamedName ??
-    (await keepBothName(task.itemName, (candidate) =>
-      localExists(localFs, joinPaths(dir, candidate)),
-    ))
+    task.renamedName !== undefined
+      ? assertSafeLocalFileName(task.renamedName)
+      : await keepBothName(itemName, (candidate) => localExists(localFs, joinPaths(dir, candidate)))
 
   return { path: joinPaths(dir, name), overwrite: false }
 }

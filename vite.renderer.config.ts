@@ -1,10 +1,19 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { applyProductionCsp } from './src/shared/constants/csp.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+
+const productionCspPlugin = (): Plugin => ({
+  name: 'rivet-production-csp',
+  apply: 'build',
+  transformIndexHtml(html) {
+    return applyProductionCsp(html)
+  },
+})
 
 export default defineConfig({
   root: 'src/renderer',
@@ -16,6 +25,7 @@ export default defineConfig({
       },
     }),
     tailwindcss(),
+    productionCspPlugin(),
   ],
   build: {
     outDir: path.resolve(__dirname, '.vite/renderer/main_window'),

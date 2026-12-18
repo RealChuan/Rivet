@@ -282,18 +282,6 @@ async function removeFast(
   await fastDelete.remove(path, signal)
 }
 
-async function unlinkIfExists(
-  connection: SftpConnection,
-  path: string,
-  signal: AbortSignal | undefined,
-): Promise<void> {
-  try {
-    await connection.unlink(path, signal)
-  } catch (error) {
-    if (!(error instanceof ProviderError && error.code === ERROR_CODE.NOT_FOUND)) throw error
-  }
-}
-
 async function isDirectory(
   connection: SftpConnection,
   path: string,
@@ -404,12 +392,14 @@ export function createSftpProvider(
     copyFast: (from, to, kind, signal) => copyFast(connection, execOps, from, to, kind, signal),
 
     rename: async (from, to, signal) => {
-      try {
-        await removePath(connection, to, signal)
-      } catch (error) {
-        if (!(error instanceof ProviderError && error.code === ERROR_CODE.NOT_FOUND)) throw error
+      const source = normalizePath(from)
+      const target = normalizePath(to)
+      if (source === target) return
+      const existing = await statIfExists(connection, target, signal)
+      if (existing !== undefined) {
+        throw new ProviderError(ERROR_CODE.ALREADY_EXISTS, `target exists: ${target}`)
       }
-      await connection.rename(from, to, signal)
+      await connection.rename(source, target, signal)
     },
 
     chmod: (path, mode, signal) => connection.chmod(path, mode, signal),
@@ -442,23 +432,52 @@ export function createSftpProvider(
 
       const tempPath = remoteTempPath(path)
       const nodeStream = await connection.openWrite(tempPath, SFTP_OPEN_FLAG.EXCLUSIVE, signal)
+      // 提交/清理阶段一旦开始就不再响应外层取消信号，避免留下半完成状态或远端临时文件。
+      const cleanupTemp = (): Promise<void> => connection.unlink(tempPath).catch(() => {})
+      const moveTempIntoPlace = async (): Promise<void> => {
+        try {
+          await connection.rename(tempPath, path)
+        } catch (error) {
+          await cleanupTemp()
+          throw error
+        }
+      }
 
       return {
         stream: Writable.toWeb(nodeStream) as WritableStream<Uint8Array>,
         commit: async () => {
           await finished(nodeStream)
+          if (!exists) {
+            await moveTempIntoPlace()
+            return
+          }
+
+          // SFTPv3 的 RENAME 不能覆盖已存在目标。先把旧目标挪到备份名，
+          // 成功后再删除备份；中途失败则恢复旧目标，绝不先删原文件。
+          const backupPath = remoteTempPath(path)
           try {
-            // SFTP v3 的 RENAME 不能覆盖已存在目标，覆盖写先删目标（与 provider.rename 一致）。
-            if (exists) await unlinkIfExists(connection, path, signal)
-            await connection.rename(tempPath, path, signal)
+            await connection.rename(path, backupPath)
           } catch (error) {
-            await connection.unlink(tempPath, signal).catch(() => {})
+            if (error instanceof ProviderError && error.code === ERROR_CODE.NOT_FOUND) {
+              await moveTempIntoPlace()
+              return
+            }
+            await cleanupTemp()
             throw error
           }
+
+          try {
+            await connection.rename(tempPath, path)
+          } catch (error) {
+            await connection.rename(backupPath, path).catch(() => {})
+            await cleanupTemp()
+            throw error
+          }
+          await connection.unlink(backupPath).catch(() => {})
         },
         abort: async () => {
           nodeStream.destroy()
-          await connection.unlink(tempPath, signal).catch(() => {})
+          await cleanupTemp()
         },
       }
     },

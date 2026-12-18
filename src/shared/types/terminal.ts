@@ -8,7 +8,7 @@ export interface OpenTerminalRequest {
   cols: number
   rows: number
   /** 打开后 `cd` 到该目录；缺省留在登录目录。 */
-  cwd?: string
+  cwd?: string | undefined
 }
 
 export type TerminalExitReason = 'exited' | 'closed' | 'error'

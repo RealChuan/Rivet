@@ -20,6 +20,7 @@ export function useActiveTaskGuard() {
   const runningTaskCount = useTransferStore(selectRunningTaskCount)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null)
+  const [pendingCancel, setPendingCancel] = useState<(() => void) | null>(null)
   const [pendingSessionId, setPendingSessionId] = useState<string | undefined>(undefined)
   const [pendingReason, setPendingReason] = useState<CloseReason | null>(null)
 
@@ -43,10 +44,11 @@ export function useActiveTaskGuard() {
    * 只用于断开连接；窗口关闭由主进程事件驱动。
    */
   const guard = useCallback(
-    (action: () => void, sessionId?: string) => {
+    (action: () => void, sessionId?: string, onCancel?: () => void) => {
       if (hasActiveTasks(sessionId)) {
         setPendingReason(null)
         setPendingAction(() => action)
+        setPendingCancel(() => onCancel ?? null)
         setPendingSessionId(sessionId)
         setConfirmOpen(true)
       } else {
@@ -60,6 +62,7 @@ export function useActiveTaskGuard() {
     const unsubscribe = appApi.onCloseRequested(({ reason }) => {
       setPendingReason(reason)
       setPendingAction(null)
+      setPendingCancel(null)
       setPendingSessionId(undefined)
       setConfirmOpen(true)
     })
@@ -79,14 +82,17 @@ export function useActiveTaskGuard() {
     } finally {
       setConfirmOpen(false)
       setPendingAction(null)
+      setPendingCancel(null)
       setPendingSessionId(undefined)
       setPendingReason(null)
     }
   }
 
   const handleCancel = () => {
+    pendingCancel?.()
     setConfirmOpen(false)
     setPendingAction(null)
+    setPendingCancel(null)
     setPendingSessionId(undefined)
     setPendingReason(null)
   }

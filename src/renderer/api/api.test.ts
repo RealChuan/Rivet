@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionConfig, ConnectRequest, FileInfo } from '@shared/types/index.js'
+import { appApi } from './app.js'
+import { clipboardApi } from './clipboard.js'
 import { configApi } from './config.js'
 import { dialogApi } from './dialog.js'
+import { hostKeyApi } from './hostKey.js'
 import { protocolApi } from './protocol.js'
 import { ApiError } from './result.js'
+import { systemApi } from './system.js'
+import { terminalApi } from './terminal.js'
 import { transferApi } from './transfer.js'
+import { windowApi } from './window.js'
 
 const CONNECTION: ConnectionConfig = {
   id: 'conn-1',
@@ -27,16 +33,29 @@ const FILE: FileInfo = {
 
 function createApiStub() {
   return {
-    app: { confirmClose: vi.fn(), setTheme: vi.fn(), onCloseRequested: vi.fn() },
+    app: {
+      confirmClose: vi.fn(),
+      setTheme: vi.fn(),
+      setLocale: vi.fn(),
+      onCloseRequested: vi.fn(),
+      onCleanupStarted: vi.fn(),
+    },
+    clipboard: { writeText: vi.fn(), readText: vi.fn() },
     protocol: {
       connect: vi.fn(),
       disconnect: vi.fn(),
+      listBuckets: vi.fn(),
       list: vi.fn(),
+      stat: vi.fn(),
+      systemInfo: vi.fn(),
       mkdir: vi.fn(),
       rename: vi.fn(),
+      chmod: vi.fn(),
       delete: vi.fn(),
       deleteFast: vi.fn(),
+      shareLink: vi.fn(),
       copy: vi.fn(),
+      copyFast: vi.fn(),
       move: vi.fn(),
       cancel: vi.fn().mockResolvedValue(undefined),
       calculateFolderStats: vi.fn(),
@@ -51,9 +70,15 @@ function createApiStub() {
       cancelAll: vi.fn(),
       retry: vi.fn(),
       retryAll: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
       getTasks: vi.fn(),
       getConcurrency: vi.fn(),
       setConcurrency: vi.fn(),
+      getFolderConcurrency: vi.fn(),
+      setFolderConcurrency: vi.fn(),
+      getSpeedLimit: vi.fn(),
+      setSpeedLimit: vi.fn(),
       checkLocalFiles: vi.fn(),
       getLastDir: vi.fn(),
       setLastDir: vi.fn(),
@@ -65,13 +90,24 @@ function createApiStub() {
       onTaskRemoved: vi.fn(),
     },
     dialog: { getPathForFile: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
-    crypto: { encryptPassword: vi.fn(), decryptPassword: vi.fn() },
     hostKey: { trust: vi.fn() },
     system: {
       getTempDir: vi.fn(),
       getDownloadDir: vi.fn(),
       supportsGlass: vi.fn(),
       generateUuid: vi.fn(),
+      getLogDir: vi.fn(),
+      getLogCacheSize: vi.fn(),
+      clearLogCache: vi.fn(),
+      openLogDir: vi.fn(),
+    },
+    terminal: {
+      open: vi.fn(),
+      close: vi.fn(),
+      write: vi.fn(),
+      resize: vi.fn(),
+      onData: vi.fn(),
+      onExit: vi.fn(),
     },
     window: {
       getState: vi.fn(),
@@ -185,5 +221,102 @@ describe('dialogApi', () => {
     api.dialog.getPathForFile.mockReturnValue('/tmp/a')
 
     expect(dialogApi.getPathForFile(new File([], 'a'))).toBe('/tmp/a')
+  })
+
+  it('showOpenDialog 失败时抛出 ApiError 并保留错误码', async () => {
+    api.dialog.showOpenDialog.mockResolvedValue({
+      success: false,
+      error: { code: 'DIALOG_ERROR', message: 'denied' },
+    })
+
+    await expect(dialogApi.showOpenDialog({ properties: ['openFile'] })).rejects.toMatchObject({
+      code: 'DIALOG_ERROR',
+    })
+  })
+})
+
+describe('其他命名空间的薄契约', () => {
+  it('appApi 透传主题与区域设置，confirmClose 解包', async () => {
+    api.app.confirmClose.mockResolvedValue({ success: true, value: null })
+    api.app.onCloseRequested.mockReturnValue(() => undefined)
+
+    await appApi.confirmClose()
+    appApi.setTheme('dark')
+    appApi.setLocale('zh-CN')
+
+    expect(api.app.confirmClose).toHaveBeenCalledOnce()
+    expect(api.app.setTheme).toHaveBeenCalledWith('dark')
+    expect(api.app.setLocale).toHaveBeenCalledWith('zh-CN')
+  })
+
+  it('clipboardApi 读写文本并解包', async () => {
+    api.clipboard.writeText.mockResolvedValue({ success: true, value: null })
+    api.clipboard.readText.mockResolvedValue({ success: true, value: 'copied' })
+
+    await clipboardApi.writeText('hello')
+
+    await expect(clipboardApi.readText()).resolves.toBe('copied')
+    expect(api.clipboard.writeText).toHaveBeenCalledWith('hello')
+  })
+
+  it('hostKeyApi 透传信任记录', async () => {
+    api.hostKey.trust.mockResolvedValue({ success: true, value: null })
+    const record = { host: 'example.com', port: 22, algorithm: 'ssh-ed25519', fingerprint: 'fp' }
+
+    await hostKeyApi.trust(record)
+
+    expect(api.hostKey.trust).toHaveBeenCalledWith(record)
+  })
+
+  it('systemApi 解包字符串与布尔值', async () => {
+    api.system.getLogDir.mockResolvedValue({ success: true, value: '/logs' })
+    api.system.supportsGlass.mockResolvedValue(true)
+
+    await expect(systemApi.getLogDir()).resolves.toBe('/logs')
+    await expect(systemApi.supportsGlass()).resolves.toBe(true)
+  })
+
+  it('terminalApi.open 解包 terminalId，write/resize 走单向调用', async () => {
+    api.terminal.open.mockResolvedValue({ success: true, value: { terminalId: 't1' } })
+    const request = { terminalId: 't1', sessionId: 's1', cols: 80, rows: 24, cwd: '/' }
+
+    await expect(terminalApi.open(request)).resolves.toEqual({ terminalId: 't1' })
+    terminalApi.write('t1', new Uint8Array([1, 2]))
+    terminalApi.resize('t1', 80, 24)
+
+    expect(api.terminal.open).toHaveBeenCalledWith(request)
+    expect(api.terminal.write).toHaveBeenCalledWith('t1', new Uint8Array([1, 2]))
+    expect(api.terminal.resize).toHaveBeenCalledWith('t1', 80, 24)
+  })
+
+  it('windowApi.getState 解包，单向窗口控制直接转发', async () => {
+    api.window.getState.mockResolvedValue({ success: true, value: { isMaximized: true } })
+
+    await expect(windowApi.getState()).resolves.toEqual({ isMaximized: true })
+    windowApi.minimize()
+    windowApi.toggleMaximize()
+    windowApi.close()
+
+    expect(api.window.minimize).toHaveBeenCalledOnce()
+    expect(api.window.toggleMaximize).toHaveBeenCalledOnce()
+    expect(api.window.close).toHaveBeenCalledOnce()
+  })
+
+  it('protocolApi chmod / shareLink / copyFast 解包与失败抛错', async () => {
+    api.protocol.chmod.mockResolvedValue({ success: true, value: null })
+    api.protocol.shareLink.mockResolvedValue({ success: true, value: 'https://signed' })
+    api.protocol.copyFast.mockResolvedValue({
+      success: false,
+      error: { code: 'COPY_ERROR', message: 'failed' },
+    })
+
+    await protocolApi.chmod('s1', FILE, 0o755)
+    await expect(protocolApi.shareLink('s1', FILE, 3600)).resolves.toBe('https://signed')
+    await expect(protocolApi.copyFast('s1', FILE, '/dir/b')).rejects.toMatchObject({
+      code: 'COPY_ERROR',
+    })
+
+    expect(api.protocol.chmod).toHaveBeenCalledWith('s1', FILE, 0o755)
+    expect(api.protocol.shareLink).toHaveBeenCalledWith('s1', FILE, 3600)
   })
 })

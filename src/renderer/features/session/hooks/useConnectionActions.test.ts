@@ -373,31 +373,54 @@ describe('useConnectionActions', () => {
   })
 
   describe('handleEdit', () => {
-    it('should disconnect session before editing', async () => {
+    it('should open edit dialog without disconnecting the active session immediately', () => {
       mockGetSessionByConnectionId.mockReturnValue({ sessionId: 'sess-1' })
-      mockProtocolDisconnect.mockResolvedValue({ success: true, value: null, error: null })
 
       const { result } = renderHook(() => useConnectionActions())
       const onOpenDialog = vi.fn()
 
-      await act(async () => {
-        await result.current.handleEdit(fullConnection, onOpenDialog)
+      act(() => {
+        result.current.handleEdit(fullConnection, onOpenDialog)
       })
 
-      expect(mockProtocolDisconnect).toHaveBeenCalledWith('sess-1', undefined)
-      await vi.waitFor(() => expect(mockRemoveSession).toHaveBeenCalledWith('sess-1'))
+      expect(mockProtocolDisconnect).not.toHaveBeenCalled()
+      expect(mockRemoveSession).not.toHaveBeenCalled()
       expect(result.current.editConfig).toEqual(fullConnection)
       expect(onOpenDialog).toHaveBeenCalledOnce()
     })
 
-    it('should set editConfig without disconnect when no active session', async () => {
+    it('should disconnect the old session when saving an edited connection', async () => {
+      mockGetSessionByConnectionId.mockReturnValue({ sessionId: 'sess-1' })
+      mockProtocolDisconnect.mockResolvedValue({ success: true, value: null, error: null })
+      mockConnectSession.mockResolvedValue({ status: 'connected' })
+      mockSaveConnectionConfigs.mockResolvedValue(undefined)
+
+      const { result } = renderHook(() => useConnectionActions())
+      act(() => {
+        result.current.setEditConfig({ ...fullConnection })
+      })
+
+      await act(async () => {
+        await result.current.handleSaveConnection({
+          connection: baseConfig,
+          secret: 'new-pw',
+          saveSecret: false,
+        })
+      })
+
+      expect(mockProtocolDisconnect).toHaveBeenCalledWith('sess-1', undefined)
+      expect(mockRemoveSession).toHaveBeenCalledWith('sess-1')
+      expect(mockUpdateConnection).toHaveBeenCalledOnce()
+    })
+
+    it('should set editConfig without disconnect when no active session', () => {
       mockGetSessionByConnectionId.mockReturnValue(null)
 
       const { result } = renderHook(() => useConnectionActions())
       const onOpenDialog = vi.fn()
 
-      await act(async () => {
-        await result.current.handleEdit(fullConnection, onOpenDialog)
+      act(() => {
+        result.current.handleEdit(fullConnection, onOpenDialog)
       })
 
       expect(result.current.editConfig).toEqual(fullConnection)

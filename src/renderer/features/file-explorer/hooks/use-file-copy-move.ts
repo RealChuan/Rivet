@@ -144,7 +144,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     try {
       targetFiles = await protocolApi.list(sessionId, targetDir.absolutePath)
     } catch (error) {
-      const msg = error instanceof Error ? error.message : t(($) => $.error.unknown)
+      const msg = error instanceof Error ? error.message : 'Failed to list target directory'
       return err(createErrorInfo(ERROR_CODE.LIST_FAILED, msg))
     }
 
@@ -249,7 +249,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     const result = await runOperation(clipboardFiles, operation, toTargetDir(targetPath), true)
 
     if (!isOk(result)) {
-      addToast({ type: TOAST_TYPE.ERROR, message: result.error.message })
+      addToast({ type: TOAST_TYPE.ERROR, message: resolveErrorMessage(t, result.error) })
     }
 
     return result
@@ -308,6 +308,14 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     logger.info(`[${op?.toUpperCase() ?? 'Unknown'}] Processing ${itemsToProcess.length} items`)
 
     return execute(async () => {
+      const failedPrefix = fast
+        ? t(($) => $.toast.fastCopyFailed)
+        : op === FILE_OPERATION.COPY
+          ? t(($) => $.toast.copyFailed)
+          : t(($) => $.toast.moveFailed)
+      const failures: Array<{ file: FileInfo; error: unknown }> = []
+      let succeeded = 0
+
       for (const { file, targetPath } of itemsToProcess) {
         try {
           if (op === FILE_OPERATION.COPY) {
@@ -316,21 +324,30 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
           } else {
             await protocolApi.move(sessionId, file, targetPath)
           }
+          succeeded += 1
         } catch (error) {
-          const failed = fast
-            ? t(($) => $.toast.fastCopyFailed)
-            : op === FILE_OPERATION.COPY
-              ? t(($) => $.toast.copyFailed)
-              : t(($) => $.toast.moveFailed)
-          addToast({
-            type: TOAST_TYPE.ERROR,
-            message: `${failed}: ${resolveErrorMessage(t, error)}`,
-          })
-          return
+          failures.push({ file, error })
         }
       }
 
-      if (fast) {
+      const [firstFailure] = failures
+      if (firstFailure) {
+        const reason = resolveErrorMessage(t, firstFailure.error)
+        const message =
+          failures.length === 1
+            ? t(($) => $.toast.failureWithName, {
+                failed: failedPrefix,
+                name: firstFailure.file.name,
+                message: reason,
+              })
+            : t(($) => $.toast.partialFailure, {
+                failed: failedPrefix,
+                count: failures.length,
+                name: firstFailure.file.name,
+                message: reason,
+              })
+        addToast({ type: TOAST_TYPE.ERROR, message })
+      } else if (fast) {
         addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.fastCopySuccess) })
       } else if (op === FILE_OPERATION.COPY) {
         addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.copySuccess) })
@@ -338,12 +355,14 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
         addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.moveSuccess) })
       }
 
-      // 剪切粘贴成功后清空剪贴板；复制粘贴保留，方便连续粘贴。
-      if (fromClipboard && op === FILE_OPERATION.MOVE) {
+      // 剪切粘贴：有文件确实移动过（或全部成功/无失败）后清空剪贴板；全部失败时保留以便重试。
+      if (fromClipboard && op === FILE_OPERATION.MOVE && (failures.length === 0 || succeeded > 0)) {
         clearClipboard()
       }
 
-      await invalidateSession(sessionId)
+      if (succeeded > 0 || failures.length === 0) {
+        await invalidateSession(sessionId)
+      }
     })
   }
 

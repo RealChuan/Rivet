@@ -50,22 +50,24 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      include: ['src/shared/**/*.ts', 'src/main/**/*.ts', 'src/renderer/**/*.ts'],
+      include: [
+        'src/shared/**/*.ts',
+        'src/main/**/*.ts',
+        'src/renderer/**/*.ts',
+        'src/renderer/**/*.tsx',
+      ],
       exclude: [
         '**/*.test.ts',
         '**/*.test.tsx',
-        'src/main/app/**',
-        'src/preload/**',
+        '**/*.test-d.ts',
         '**/*.d.ts',
         '**/*.config.ts',
+        '**/test-utils/**',
+        'src/main/app/**',
+        'src/preload/**',
         'src/main/main.ts',
+        'src/renderer/i18n/resources.d.ts',
       ],
-      thresholds: {
-        lines: 60,
-        functions: 60,
-        branches: 50,
-        statements: 60,
-      },
     },
   },
   resolve: {

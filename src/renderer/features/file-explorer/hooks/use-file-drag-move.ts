@@ -121,6 +121,9 @@ export function useFileDragMove(sessionId: string, selection: SelectionModel): F
       if (candidates.length === 0) return
 
       void (async () => {
+        const setOperating = useSessionStore.getState().setOperating
+        let started = false
+        let succeeded = 0
         try {
           const existing = await protocolApi.list(sessionId, targetDir)
           const taken = new Set(existing.map((entry) => entry.name))
@@ -130,12 +133,37 @@ export function useFileDragMove(sessionId: string, selection: SelectionModel): F
             return
           }
 
-          const setOperating = useSessionStore.getState().setOperating
           setOperating(sessionId, true)
+          started = true
+          const failures: Array<{ file: FileInfo; error: unknown }> = []
           for (const file of candidates) {
-            await protocolApi.move(sessionId, file, joinPaths(targetDir, file.name))
+            try {
+              await protocolApi.move(sessionId, file, joinPaths(targetDir, file.name))
+              succeeded += 1
+            } catch (error) {
+              failures.push({ file, error })
+            }
           }
-          await invalidateSession(sessionId)
+
+          const [firstFailure] = failures
+          if (firstFailure) {
+            const reason = resolveErrorMessage(t, firstFailure.error)
+            const failed = t(($) => $.toast.moveFailed)
+            const message =
+              failures.length === 1
+                ? t(($) => $.toast.failureWithName, {
+                    failed,
+                    name: firstFailure.file.name,
+                    message: reason,
+                  })
+                : t(($) => $.toast.partialFailure, {
+                    failed,
+                    count: failures.length,
+                    name: firstFailure.file.name,
+                    message: reason,
+                  })
+            addToast({ type: TOAST_TYPE.ERROR, message })
+          }
         } catch (error) {
           addToast({
             type: TOAST_TYPE.ERROR,
@@ -144,7 +172,10 @@ export function useFileDragMove(sessionId: string, selection: SelectionModel): F
             }),
           })
         } finally {
-          useSessionStore.getState().setOperating(sessionId, false)
+          if (succeeded > 0) {
+            await invalidateSession(sessionId).catch(() => undefined)
+          }
+          if (started) setOperating(sessionId, false)
         }
       })()
     },

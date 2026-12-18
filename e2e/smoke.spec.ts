@@ -40,6 +40,19 @@ const SMB = {
   share: 'rivet',
 } as const
 
+const WEBDAV = {
+  id: '00000000-0000-4000-8000-000000000003',
+  name: 'E2E WebDAV',
+  protocol: 'webdav',
+  host: E2E_HOST,
+  port: 8080,
+  username: 'testuser',
+  authKind: 'password',
+  basePath: '',
+  scheme: 'http',
+  rejectUnauthorized: true,
+} as const
+
 const S3 = {
   id: '00000000-0000-4000-8000-000000000004',
   name: 'E2E S3',
@@ -111,6 +124,277 @@ async function enterWritableSftpDir(): Promise<void> {
   await expect(uploadRow).toBeHidden()
 }
 
+async function remoteEntries(
+  sessionId: string,
+  path: string,
+): Promise<{ name: string; size: number; type: string }[]> {
+  return page.evaluate(
+    async ({ sessionId, path }) => {
+      const entries = await window.electronAPI.protocol.list(sessionId, path)
+      if (!entries.success) throw new Error(entries.error.message)
+      return entries.value.map((entry) => ({
+        name: entry.name,
+        size: entry.size ?? 0,
+        type: entry.type,
+      }))
+    },
+    { path, sessionId },
+  )
+}
+
+async function waitForEntry(
+  sessionId: string,
+  path: string,
+  name: string,
+  size: number,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const entries = await remoteEntries(sessionId, path)
+        const entry = entries.find((candidate) => candidate.name === name)
+        if (!entry) return 'missing'
+        return entry.size === size ? 'ok' : `size:${entry.size}`
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('ok')
+}
+
+async function waitForEntryGone(sessionId: string, path: string, name: string): Promise<void> {
+  await expect
+    .poll(async () => (await remoteEntries(sessionId, path)).some((entry) => entry.name === name), {
+      timeout: 30_000,
+    })
+    .toBe(false)
+}
+
+async function remoteOp(
+  action: 'rename' | 'move' | 'delete',
+  sessionId: string,
+  dir: string,
+  name: string,
+  arg?: string,
+): Promise<void> {
+  const error = await page.evaluate(
+    async ({ action, arg, dir, name, sessionId }) => {
+      const entries = await window.electronAPI.protocol.list(sessionId, dir)
+      if (!entries.success) return entries.error.message
+      const entry = entries.value.find((candidate) => candidate.name === name)
+      if (!entry) return `entry not found: ${dir}/${name}`
+      const result =
+        action === 'rename'
+          ? await window.electronAPI.protocol.rename(sessionId, entry, arg ?? '')
+          : action === 'move'
+            ? await window.electronAPI.protocol.move(sessionId, entry, arg ?? '')
+            : await window.electronAPI.protocol.delete(sessionId, entry)
+      return result.success ? null : result.error.message
+    },
+    { action, arg, dir, name, sessionId },
+  )
+  if (error) throw new Error(error)
+}
+
+async function uploadAndWait(params: {
+  sessionId: string
+  localPath: string
+  remotePath: string
+  itemName: string
+  remoteDir: string
+  expectedName: string
+  expectedSize: number
+  conflictAction?: 'skip' | 'overwrite' | 'keepBoth'
+  renamedName?: string
+}): Promise<void> {
+  const {
+    sessionId,
+    localPath,
+    remotePath,
+    itemName,
+    remoteDir,
+    expectedName,
+    expectedSize,
+    conflictAction,
+    renamedName,
+  } = params
+  const taskId = `e2e-upload-${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const fileSize = statSync(localPath).size
+  const added = await page.evaluate(
+    async ({
+      conflictAction,
+      fileSize,
+      itemName,
+      localPath,
+      remotePath,
+      renamedName,
+      sessionId,
+      taskId,
+    }) => {
+      const result = await window.electronAPI.transfer.add([
+        {
+          id: taskId,
+          sessionId,
+          direction: 'upload',
+          localPath,
+          remotePath,
+          itemName,
+          itemType: 'file',
+          status: 'waiting',
+          fileSize,
+          transferredSize: 0,
+          createdAt: Date.now(),
+          ...(conflictAction !== undefined ? { conflictAction } : {}),
+          ...(renamedName !== undefined ? { renamedName } : {}),
+        },
+      ])
+      return result.success ? null : result.error.message
+    },
+    {
+      conflictAction,
+      fileSize,
+      itemName,
+      localPath,
+      remotePath,
+      renamedName,
+      sessionId,
+      taskId,
+    },
+  )
+  if (added) throw new Error(added)
+
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(
+          async ({ expectedName, expectedSize, remoteDir, sessionId, taskId }) => {
+            const tasks = await window.electronAPI.transfer.getTasks()
+            if (!tasks.success) return tasks.error.message
+            const task = tasks.value.find((candidate) => candidate.id === taskId)
+            if (task?.status === 'failed') return `failed: ${task.errorMessage ?? 'unknown'}`
+            const entries = await window.electronAPI.protocol.list(sessionId, remoteDir)
+            if (!entries.success) return entries.error.message
+            const entry = entries.value.find((candidate) => candidate.name === expectedName)
+            return entry && (entry.size ?? 0) === expectedSize ? 'done' : 'pending'
+          },
+          { expectedName, expectedSize, remoteDir, sessionId, taskId },
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe('done')
+}
+
+async function exerciseRemoteWrites(
+  connection: typeof WEBDAV | typeof S3,
+  protocolId: 'webdav' | 's3',
+): Promise<void> {
+  const workspace = `e2e-writes-${protocolId}-${Date.now()}`
+  const root = `/${workspace}`
+  const sub = `${root}/sub`
+  const localDir = join(tempDir, workspace)
+  mkdirSync(localDir, { recursive: true })
+  const alphaLocal = join(localDir, 'alpha.txt')
+  const betaLocal = join(localDir, 'beta.txt')
+  const conflictLocal = join(localDir, 'conflict.txt')
+  writeFileSync(alphaLocal, 'alpha-content')
+  writeFileSync(betaLocal, 'beta-content')
+  writeFileSync(conflictLocal, 'conflict-replacement')
+  const alphaSize = statSync(alphaLocal).size
+  const betaSize = statSync(betaLocal).size
+  const conflictSize = statSync(conflictLocal).size
+
+  const connected = await page.evaluate(
+    async ({ connection, protocolId }) => {
+      const result = await window.electronAPI.protocol.connect({
+        connection: { ...connection, id: `e2e-${protocolId}-writes` },
+        secret: 'testpass',
+        saveSecret: false,
+      })
+      return result.success
+        ? { sessionId: result.value.sessionId }
+        : { error: result.error.message }
+    },
+    { connection, protocolId },
+  )
+  if ('error' in connected) throw new Error(connected.error)
+  const { sessionId } = connected
+
+  try {
+    for (const path of [root, sub]) {
+      const error = await page.evaluate(
+        async ({ path, sessionId }) => {
+          const result = await window.electronAPI.protocol.mkdir(sessionId, path)
+          return result.success ? null : result.error.message
+        },
+        { path, sessionId },
+      )
+      if (error) throw new Error(error)
+    }
+
+    await uploadAndWait({
+      sessionId,
+      localPath: alphaLocal,
+      remotePath: `${root}/alpha.txt`,
+      itemName: 'alpha.txt',
+      remoteDir: root,
+      expectedName: 'alpha.txt',
+      expectedSize: alphaSize,
+    })
+    await uploadAndWait({
+      sessionId,
+      localPath: betaLocal,
+      remotePath: `${sub}/beta.txt`,
+      itemName: 'beta.txt',
+      remoteDir: sub,
+      expectedName: 'beta.txt',
+      expectedSize: betaSize,
+    })
+
+    await remoteOp('rename', sessionId, root, 'alpha.txt', 'alpha-renamed.txt')
+    await waitForEntry(sessionId, root, 'alpha-renamed.txt', alphaSize)
+    await waitForEntryGone(sessionId, root, 'alpha.txt')
+
+    await remoteOp('move', sessionId, root, 'alpha-renamed.txt', `${sub}/alpha-moved.txt`)
+    await waitForEntry(sessionId, sub, 'alpha-moved.txt', alphaSize)
+    await waitForEntryGone(sessionId, root, 'alpha-renamed.txt')
+
+    await uploadAndWait({
+      sessionId,
+      localPath: conflictLocal,
+      remotePath: `${sub}/beta.txt`,
+      itemName: 'beta.txt',
+      remoteDir: sub,
+      expectedName: 'beta-copy.txt',
+      expectedSize: conflictSize,
+      conflictAction: 'keepBoth',
+      renamedName: 'beta-copy.txt',
+    })
+    await waitForEntry(sessionId, sub, 'beta.txt', betaSize)
+
+    for (const name of ['alpha-moved.txt', 'beta.txt', 'beta-copy.txt']) {
+      await remoteOp('delete', sessionId, sub, name)
+    }
+    await waitForEntryGone(sessionId, sub, 'beta-copy.txt')
+    await remoteOp('delete', sessionId, root, 'sub')
+    await waitForEntryGone(sessionId, root, 'sub')
+
+    const rootEntry = await page.evaluate(
+      async ({ sessionId, workspace }) => {
+        const entries = await window.electronAPI.protocol.list(sessionId, '/')
+        if (!entries.success) throw new Error(entries.error.message)
+        const entry = entries.value.find((candidate) => candidate.name === workspace)
+        if (!entry) return null
+        const result = await window.electronAPI.protocol.delete(sessionId, entry)
+        return result.success ? null : result.error.message
+      },
+      { sessionId, workspace },
+    )
+    if (rootEntry) throw new Error(rootEntry)
+    await waitForEntryGone(sessionId, '/', workspace)
+  } finally {
+    await page.evaluate((id) => window.electronAPI.protocol.disconnect(id), sessionId)
+  }
+}
+
 test.describe.serial('smoke', () => {
   test.beforeAll(async () => {
     userDataDir = mkdtempSync(join(tmpdir(), 'rivet-e2e-user-'))
@@ -127,6 +411,12 @@ test.describe.serial('smoke', () => {
   })
 
   test('starts without uncaught renderer errors', async () => {
+    const csp = await page
+      .locator('meta[http-equiv="Content-Security-Policy"]')
+      .getAttribute('content')
+    expect(csp).toContain("script-src 'self'")
+    expect(csp).not.toContain("'unsafe-eval'")
+    expect(csp).not.toContain("script-src 'self' 'unsafe-inline'")
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     await page.waitForTimeout(500)
@@ -445,11 +735,16 @@ test.describe.serial('smoke', () => {
       password: 'testpass',
     })
     await page.getByTestId('connection-save').click()
+    await page.getByTestId('http-warning-confirm').click()
     await expect(page.getByTestId('connection-item').nth(2)).toBeVisible()
     await page.getByTestId('connection-item').nth(2).click()
     // 前面的会话都没断开，三个面板都在 DOM 里、非活动的只是 display:none，直接查 testid 会命中 3 个。
     await expect(page.getByTestId('toolbar-refresh')).toHaveCount(3)
     await expect(page.getByTestId('toolbar-refresh').filter({ visible: true })).toHaveCount(1)
+  })
+
+  test('WebDAV supports delete, rename, move and conflict', async () => {
+    await exerciseRemoteWrites(WEBDAV, 'webdav')
   })
 
   test('connects to S3-compatible storage and uploads a file', async () => {
@@ -467,6 +762,7 @@ test.describe.serial('smoke', () => {
     await page.getByTestId('connection-bucket').fill('rivet')
     await page.getByTestId('connection-region').fill('us-east-1')
     await page.getByTestId('connection-save').click()
+    await page.getByTestId('http-warning-confirm').click()
 
     const s3Item = page.getByTestId('connection-item').filter({ hasText: 'E2E S3' })
     await expect(s3Item).toBeVisible()
@@ -555,5 +851,9 @@ test.describe.serial('smoke', () => {
       { sessionId, fileName },
     )
     if ('error' in cleanup) throw new Error(cleanup.error)
+  })
+
+  test('S3 supports delete, rename, move and conflict', async () => {
+    await exerciseRemoteWrites(S3, 's3')
   })
 })

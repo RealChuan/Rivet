@@ -395,7 +395,7 @@ describe('useFileCopyMove', () => {
 
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
-      message: 'toast.copyFailed: errors.UNKNOWN',
+      message: 'toast.failureWithName',
     })
   })
 
@@ -419,7 +419,7 @@ describe('useFileCopyMove', () => {
 
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
-      message: 'toast.moveFailed: errors.UNKNOWN',
+      message: 'toast.failureWithName',
     })
   })
 

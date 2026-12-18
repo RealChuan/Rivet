@@ -8,9 +8,9 @@ import { createProvider } from '../registry.js'
 import { parseHostPublicKey, type ParsedHostKey } from '../sftp/host-key.js'
 import { BENCH_ENABLED, BENCH_TIMEOUT_MS, protocolSelected, runProtocolBench } from './bench.js'
 import {
-  assertIntegrationEnabled,
   env,
   envNumber,
+  integrationEnabled,
   listNames,
   optionalEnv,
   readRemoteFile,
@@ -18,8 +18,6 @@ import {
   workspacePath,
   writeRemoteFile,
 } from './support.js'
-
-assertIntegrationEnabled()
 
 const host = env('RIVET_SFTP_HOST', '127.0.0.1')
 const port = envNumber('RIVET_SFTP_PORT', 2222)
@@ -73,7 +71,7 @@ async function prepareWorkspace(): Promise<void> {
   }
 }
 
-describe('SFTP provider 对真实服务', () => {
+describe.skipIf(!integrationEnabled)('SFTP provider 对真实服务', () => {
   beforeAll(async () => {
     provider = createProvider('sftp', {
       config,
@@ -157,16 +155,18 @@ describe('SFTP provider 对真实服务', () => {
     })
   })
 
-  it('rename 覆盖已存在的目标', async () => {
+  it('rename 目标已存在时返回 ALREADY_EXISTS 且不改动两者', async () => {
     const from = `${workspace}/from.txt`
     const to = `${workspace}/to.txt`
     await writeRemoteFile(provider, from, Buffer.from('from'), false)
     await writeRemoteFile(provider, to, Buffer.from('to'), false)
 
-    await provider.rename(from, to)
+    await expect(provider.rename(from, to)).rejects.toMatchObject({
+      code: ERROR_CODE.ALREADY_EXISTS,
+    })
 
-    expect((await readRemoteFile(provider, to)).toString('utf8')).toBe('from')
-    await expect(provider.stat(from)).rejects.toMatchObject({ code: ERROR_CODE.NOT_FOUND })
+    expect((await readRemoteFile(provider, to)).toString('utf8')).toBe('to')
+    expect((await readRemoteFile(provider, from)).toString('utf8')).toBe('from')
   })
 
   it('递归删除非空目录并把缺失路径映射为 NOT_FOUND', async () => {

@@ -15,7 +15,6 @@ import {
   resetCloseGuard,
 } from './close-guard.js'
 import { getMainWindow, sendToMainWindow, setMainWindow } from './main-window.js'
-import { flushSentry } from './sentry.js'
 import { destroyTray } from './tray.js'
 import { createAppWindow } from './window-factory.js'
 import { applyWindowTheme, attachSystemThemeListener } from './window-theme.js'
@@ -78,7 +77,6 @@ export async function cleanupAndExit(
     }
   } finally {
     destroyTray()
-    await flushSentry()
     if (exitCode === 0) {
       app.quit()
     } else {

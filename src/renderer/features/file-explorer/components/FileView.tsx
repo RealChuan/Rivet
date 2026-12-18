@@ -13,6 +13,7 @@ import {
 } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
 import { dialogApi } from '../../../api/dialog.js'
+import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import { useConnectionStore } from '../../session/stores/connection.js'
 import { useSessionStore } from '../../session/stores/session.js'
@@ -247,6 +248,8 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
     }
 
     if (isArrowKey(e.key)) {
+      // Alt+←/→ 是历史导航，交给全局快捷键；这里不能同时移动选择。
+      if (e.altKey) return
       const delta = navigationDelta(e.key, { mode, columns: layout.columns })
       if (delta === 0) return
       e.preventDefault()
@@ -365,7 +368,9 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
   }
 
   if (error && files.length === 0) {
-    return <FileExplorerListError error={error.message} onRetry={() => void refetch()} />
+    return (
+      <FileExplorerListError error={resolveErrorMessage(t, error)} onRetry={() => void refetch()} />
+    )
   }
 
   const truncated = files.length >= listLimit

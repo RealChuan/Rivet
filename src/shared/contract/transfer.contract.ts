@@ -1,13 +1,13 @@
 import { z } from 'zod'
-import type { LastDirKey, TransferDirection } from '../constants/index.js'
-import type { LocalFileInfo, TransferTask } from '../types/transfer.js'
+import { MAX_LIST_ENTRIES } from '../constants/protocol.js'
+import {
+  lastDirKeySchema,
+  localFileInfoSchema,
+  transferDirectionSchema,
+  transferTaskSchema,
+} from '../schemas/ipc.js'
 import { defineContract } from './define.js'
 import { resultSchemaOf, voidResultSchema } from './schema.js'
-
-const transferTaskSchema = z.custom<TransferTask>()
-const localFileInfoSchema = z.custom<LocalFileInfo>()
-const directionSchema = z.custom<TransferDirection>()
-const lastDirKeySchema = z.custom<LastDirKey>()
 
 /**
  * 所有通道统一返回 `Result` 信封：成功带 value，失败带 AppError。
@@ -15,7 +15,7 @@ const lastDirKeySchema = z.custom<LastDirKey>()
  */
 export const transferContract = defineContract({
   'transfer.add': {
-    args: [z.array(transferTaskSchema)],
+    args: [z.array(transferTaskSchema).max(MAX_LIST_ENTRIES)],
     result: resultSchemaOf(
       z.object({
         added: z.array(transferTaskSchema),
@@ -33,21 +33,30 @@ export const transferContract = defineContract({
     args: [z.string().optional()],
     result: resultSchemaOf(z.array(transferTaskSchema)),
   },
-  'transfer.getConcurrency': { args: [directionSchema], result: resultSchemaOf(z.number()) },
+  'transfer.getConcurrency': {
+    args: [transferDirectionSchema],
+    result: resultSchemaOf(z.number()),
+  },
   'transfer.setConcurrency': {
-    args: [z.number(), directionSchema],
+    args: [z.number(), transferDirectionSchema],
     result: voidResultSchema,
   },
   /** 文件夹子文件的在途数，与任务级并发独立。 */
-  'transfer.getFolderConcurrency': { args: [directionSchema], result: resultSchemaOf(z.number()) },
+  'transfer.getFolderConcurrency': {
+    args: [transferDirectionSchema],
+    result: resultSchemaOf(z.number()),
+  },
   'transfer.setFolderConcurrency': {
-    args: [z.number(), directionSchema],
+    args: [z.number(), transferDirectionSchema],
     result: voidResultSchema,
   },
   /** 方向限速，单位字节/秒；`0` 表示不限速。 */
-  'transfer.getSpeedLimit': { args: [directionSchema], result: resultSchemaOf(z.number()) },
+  'transfer.getSpeedLimit': {
+    args: [transferDirectionSchema],
+    result: resultSchemaOf(z.number()),
+  },
   'transfer.setSpeedLimit': {
-    args: [z.number(), directionSchema],
+    args: [z.number(), transferDirectionSchema],
     result: voidResultSchema,
   },
   'transfer.checkLocalFiles': {

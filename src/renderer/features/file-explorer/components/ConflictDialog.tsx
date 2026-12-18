@@ -115,8 +115,18 @@ export const ConflictDialog = ({
     )
   }
 
+  if (!open) return null
+
+  const conflictKey = conflicts
+    .map(
+      (conflict) =>
+        `${conflict.sourceFile.absolutePath}\0${conflict.targetFile?.absolutePath ?? ''}`,
+    )
+    .join('\n')
+
   return (
     <ConflictDialogBase
+      key={conflictKey}
       open={open}
       onClose={onClose}
       onConfirm={handleConfirm}

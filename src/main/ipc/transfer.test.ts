@@ -78,10 +78,35 @@ describe('transfer IPC handlers', () => {
     const { transferService } = await import('../services/transfer/index.js')
     setupTransferIpcHandlers()
 
-    const tasks = [{ id: '1' }]
+    const tasks = [
+      {
+        id: '1',
+        sessionId: 's1',
+        direction: 'upload',
+        localPath: '/local/a.txt',
+        remotePath: '/remote/a.txt',
+        itemName: 'a.txt',
+        itemType: 'file',
+        status: 'waiting',
+        fileSize: 1,
+        transferredSize: 0,
+        createdAt: 1,
+      },
+    ]
     await getHandler('transfer.add')({}, tasks)
 
     expect(transferService.addTasks).toHaveBeenCalledWith(tasks)
+  })
+
+  it('add 拒绝结构不合法的任务，不转发给服务', async () => {
+    const { setupTransferIpcHandlers } = await import('./transfer.js')
+    const { transferService } = await import('../services/transfer/index.js')
+    setupTransferIpcHandlers()
+
+    const result = await getHandler('transfer.add')({}, [{ id: '1' }])
+
+    expect(result).toMatchObject({ success: false, error: { code: 'INVALID_CONFIG' } })
+    expect(transferService.addTasks).not.toHaveBeenCalled()
   })
 
   it('cancel 转发 taskId', async () => {

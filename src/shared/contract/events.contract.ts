@@ -3,6 +3,7 @@ import type { OperationStatus } from '../constants/transfer.js'
 import type { FolderStatsProgress } from '../types/folder-stats.js'
 import type { TerminalExitInfo } from '../types/terminal.js'
 import type { TransferProgressData, TransferTask } from '../types/transfer.js'
+import { isErrorCode, type ErrorCode } from '../domain/error.js'
 import { defineEvents, type PayloadOf } from './define.js'
 
 /**
@@ -31,7 +32,11 @@ export const eventsContract = defineEvents({
     }),
   },
   'transfer.taskFailed': {
-    payload: z.object({ taskId: z.string(), errorMessage: z.string() }),
+    payload: z.object({
+      taskId: z.string(),
+      errorMessage: z.string(),
+      errorCode: z.custom<ErrorCode>(isErrorCode).optional(),
+    }),
   },
   'transfer.taskStatusChanged': {
     payload: z.object({ taskId: z.string(), status: z.custom<OperationStatus>() }),

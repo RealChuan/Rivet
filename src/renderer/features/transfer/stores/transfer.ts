@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { OperationStatus, TransferDirection } from '@shared/constants/transfer.js'
+import type { ErrorCode } from '@shared/domain/error.js'
 import type {
   OperationProgressInfo,
   TransferProgressData,
@@ -12,6 +13,7 @@ import {
   TRANSFER_SCOPE,
   type TransferScope,
 } from '@shared/constants/index.js'
+import { queryKeys, queryClient } from '../../../api/query-client.js'
 import { transferApi, transferEvents } from '../../../api/transfer.js'
 import logger from '../../../utils/logger.js'
 import { applyProgressBatch } from './transfer-progress-batch.js'
@@ -65,7 +67,11 @@ export interface TransferState {
     transferredSize?: number | undefined
     fileSize?: number | undefined
   }) => void
-  handleTaskFailed: (data: { taskId: string; errorMessage: string }) => void
+  handleTaskFailed: (data: {
+    taskId: string
+    errorMessage: string
+    errorCode?: ErrorCode | undefined
+  }) => void
   handleTaskStatusChanged: (data: { taskId: string; status: OperationStatus }) => void
   handleTaskRemoved: (data: { taskId: string }) => void
 
@@ -176,6 +182,7 @@ export const useTransferStore = create<TransferState>((set, get) => ({
   },
 
   handleTaskCompleted: (data) => {
+    const finished = get().tasks.find((t) => t.id === data.taskId)
     set((state) => {
       const tasks = state.tasks.filter((t) => t.id !== data.taskId)
       const taskProgress = new Map(state.taskProgress)
@@ -184,13 +191,29 @@ export const useTransferStore = create<TransferState>((set, get) => ({
       activeOperations.delete(data.taskId)
       return { tasks, taskProgress, activeOperations }
     })
+    // 上传会改变远端目录内容，完成后按会话失效列表缓存；下载不影响远端列表。
+    if (finished?.direction === TRANSFER_DIRECTION.UPLOAD) {
+      void queryClient
+        .invalidateQueries({ queryKey: queryKeys.session(finished.sessionId) })
+        .catch((error: unknown) => {
+          logger.catch(error, {
+            action: 'invalidate-after-upload',
+            sessionId: finished.sessionId,
+          })
+        })
+    }
   },
 
   handleTaskFailed: (data) => {
     set((state) => ({
       tasks: state.tasks.map((task) =>
         task.id === data.taskId
-          ? { ...task, status: OPERATION_STATUS.FAILED, errorMessage: data.errorMessage }
+          ? {
+              ...task,
+              status: OPERATION_STATUS.FAILED,
+              errorMessage: data.errorMessage,
+              errorCode: data.errorCode,
+            }
           : task,
       ),
     }))

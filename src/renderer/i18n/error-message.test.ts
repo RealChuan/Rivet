@@ -15,13 +15,21 @@ describe('error-message', () => {
     await i18n.changeLanguage('en-US')
   })
 
-  it('maps known codes to errors.<CODE>', () => {
+  it('maps every error code to its own translation key', () => {
     expect(errorMessageKey('AUTH_ERROR')).toBe('errors.AUTH_ERROR')
     expect(errorMessageKey('HOST_KEY_UNKNOWN')).toBe('errors.HOST_KEY_UNKNOWN')
+    expect(errorMessageKey('PING_ERROR')).toBe('errors.PING_ERROR')
   })
 
-  it('falls back to errors.UNKNOWN for unmapped codes', () => {
-    expect(errorMessageKey('PING_ERROR')).toBe('errors.UNKNOWN')
+  it('resolves previously unmapped codes instead of falling back to UNKNOWN', () => {
+    const t = i18n.t.bind(i18n)
+
+    expect(resolveErrorMessage(t, { code: 'PING_ERROR', message: 'raw' })).toBe(
+      'Connection check failed',
+    )
+    expect(resolveErrorMessage(t, { code: 'UPLOAD_IN_PROGRESS', message: 'raw' })).toBe(
+      'A transfer is in progress',
+    )
   })
 
   it('reads ApiError.code', () => {

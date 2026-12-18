@@ -27,11 +27,16 @@ export interface WebdavHttpRequestOptions {
   signal?: AbortSignal
 }
 
+export const MAX_XML_RESPONSE_BYTES = 16 * 1024 * 1024
+export const MAX_ERROR_BODY_BYTES = 16 * 1024
+export const MAX_SERVER_MESSAGE_LENGTH = 512
+
 export interface WebdavHttpResponse {
   status: number
   headers: Record<string, string>
   body: ReadableStream<Uint8Array>
-  text: () => Promise<string>
+  /** 读取响应正文；超过 `maxBytes` 时按 `truncate` 决定截断还是抛错。 */
+  text: (maxBytes?: number, options?: { truncate?: boolean }) => Promise<string>
 }
 
 export interface WebdavHttpPort {
@@ -97,11 +102,46 @@ async function discard(response: WebdavHttpResponse): Promise<void> {
   await response.body.cancel().catch(() => {})
 }
 
-/** 完整读取错误正文；长度问题交给日志滚动/归档处理，业务层不截断诊断信息。 */
+export async function readLimitedResponseText(
+  stream: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<{ text: string; truncated: boolean }> {
+  const reader = stream.getReader()
+  const decoder = new TextDecoder()
+  const chunks: string[] = []
+  let total = 0
+  let truncated = false
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value.byteLength === 0) continue
+      if (total + value.byteLength > maxBytes) {
+        const remaining = maxBytes - total
+        if (remaining > 0) {
+          chunks.push(decoder.decode(value.subarray(0, remaining), { stream: true }))
+        }
+        truncated = true
+        break
+      }
+      total += value.byteLength
+      chunks.push(decoder.decode(value, { stream: true }))
+    }
+    chunks.push(decoder.decode())
+  } finally {
+    if (truncated) await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+
+  return { text: chunks.join(''), truncated }
+}
+
+/** 读取错误正文并清洗：去掉 HTML 标签与控制字符，再按长度截断；不把整段响应写进日志。 */
 async function readServerMessage(response: WebdavHttpResponse): Promise<string | undefined> {
   let raw: string
   try {
-    raw = await response.text()
+    raw = await response.text(MAX_ERROR_BODY_BYTES, { truncate: true })
   } catch {
     // 错误正文不可读时仍按状态码报错。
     return undefined
@@ -111,9 +151,13 @@ async function readServerMessage(response: WebdavHttpResponse): Promise<string |
 
   const cleaned = raw
     .replace(/<[^>]*>/g, ' ')
+    .replace(/\p{Cc}+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return cleaned.length > 0 ? cleaned : undefined
+  if (cleaned.length === 0) return undefined
+  return cleaned.length > MAX_SERVER_MESSAGE_LENGTH
+    ? `${cleaned.slice(0, MAX_SERVER_MESSAGE_LENGTH)}…`
+    : cleaned
 }
 
 function statusError(status: number, serverMessage?: string): ProviderError {
@@ -239,7 +283,16 @@ export class WebdavHttpClient implements WebdavHttpPort {
         status: response.statusCode,
         headers: normalizeHeaders(response.headers),
         body: webBody,
-        text: () => new Response(webBody).text(),
+        text: async (maxBytes = MAX_XML_RESPONSE_BYTES, options = {}) => {
+          const result = await readLimitedResponseText(webBody, maxBytes)
+          if (result.truncated && options.truncate !== true) {
+            throw new ProviderError(
+              ERROR_CODE.CONN_FAILED,
+              `WebDAV response body exceeds ${maxBytes} bytes`,
+            )
+          }
+          return result.text
+        },
       }
     } catch (error) {
       if (signal?.aborted || isAbortError(error)) {

@@ -103,7 +103,7 @@ describe('useFolderStats', () => {
     act(() => {
       result.current.start()
     })
-    await waitFor(() => expect(result.current.error).toBe('boom'))
+    await waitFor(() => expect(result.current.error).toMatchObject({ code: 'LIST_ERROR' }))
 
     expect(result.current.isCalculating).toBe(false)
   })

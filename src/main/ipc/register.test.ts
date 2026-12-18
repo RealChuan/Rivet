@@ -104,6 +104,23 @@ describe('registerContract', () => {
     expect(() => call[1]({ sender: {} }, 42)).not.toThrow()
   })
 
+  it('registerOneWay 的同步异常不会逃逸到主进程', () => {
+    const onMock = (ipcMain as unknown as { on: { mock: { calls: Array<[string, Handler]> } } }).on
+    const oneWayContract = defineContract({
+      'demo.oneway': { args: [z.string()], result: z.void() },
+    })
+    registerOneWay(oneWayContract, {
+      'demo.oneway': () => {
+        throw new Error('sync boom')
+      },
+    })
+
+    const call = onMock.mock.calls.find(([channel]) => channel === 'demo.oneway')
+    if (!call) throw new Error('oneway channel not registered')
+
+    expect(() => call[1]({ sender: {} }, 'x')).not.toThrow()
+  })
+
   it('可选参数省略与显式 undefined 等价', async () => {
     const seen: unknown[][] = []
     registerContract(contract, {

@@ -39,8 +39,8 @@ export interface ConnectionConfig {
 
 export interface ConnectRequest {
   connection: ConnectionConfig
-  secret?: string
-  saveSecret?: boolean
+  secret?: string | undefined
+  saveSecret?: boolean | undefined
 }
 
 export type ConnectionSaveInput = {
@@ -55,6 +55,6 @@ export type ConnectionSaveInput = {
  */
 export interface ListBucketsRequest {
   connection: ConnectionSaveInput['connection']
-  connectionId?: string
-  secret?: string
+  connectionId?: string | undefined
+  secret?: string | undefined
 }

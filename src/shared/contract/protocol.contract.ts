@@ -1,18 +1,10 @@
 import { z } from 'zod'
-import type {
-  ConnectRequest,
-  FileInfo,
-  ListBucketsRequest,
-  OperationResult,
-  SystemInfo,
-} from '../types/index.js'
+import type { OperationResult, SystemInfo } from '../types/index.js'
 import { SHARE_LINK_MAX_TTL_SECONDS } from '../constants/protocol.js'
+import { connectRequestSchema, fileInfoSchema, listBucketsRequestSchema } from '../schemas/ipc.js'
 import { defineContract } from './define.js'
 import { resultSchemaOf, voidResultSchema } from './schema.js'
 
-const connectRequestSchema = z.custom<ConnectRequest>()
-const listBucketsRequestSchema = z.custom<ListBucketsRequest>()
-const fileInfoSchema = z.custom<FileInfo>()
 const operationResultSchema = z.custom<OperationResult>()
 const systemInfoSchema = z.custom<SystemInfo>()
 

@@ -1,5 +1,7 @@
 import { XMLParser } from 'fast-xml-parser'
+import { ERROR_CODE } from '@shared/constants/index.js'
 import { normalizePath, pathBasename } from '@shared/utils/index.js'
+import { ProviderError } from '../errors.js'
 import { isHttpSuccess, statusLineCode } from './http-status.js'
 
 export interface PropfindEntry {
@@ -21,7 +23,10 @@ const parser = new XMLParser({
   removeNSPrefix: true,
   parseTagValue: false,
   trimValues: true,
+  processEntities: false,
 })
+
+const FORBIDDEN_XML_DECLARATION = /<!DOCTYPE|<!ENTITY/i
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -79,7 +84,19 @@ export function parseMultistatus(
   basePath: string,
   options: ParseMultistatusOptions = {},
 ): PropfindEntry[] {
-  const parsed: unknown = parser.parse(xml)
+  if (FORBIDDEN_XML_DECLARATION.test(xml)) {
+    throw new ProviderError(
+      ERROR_CODE.CONN_FAILED,
+      'WebDAV response contains a forbidden XML declaration',
+    )
+  }
+
+  let parsed: unknown
+  try {
+    parsed = parser.parse(xml)
+  } catch {
+    throw new ProviderError(ERROR_CODE.CONN_FAILED, 'WebDAV response is not valid XML')
+  }
   if (!isRecord(parsed) || !isRecord(parsed.multistatus)) return []
 
   const base = normalizePath(basePath)

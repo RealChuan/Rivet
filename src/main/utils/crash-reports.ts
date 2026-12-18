@@ -1,10 +1,40 @@
 import { app, crashReporter } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
+import { logger } from './logger.js'
 
 const REPORT_DIR_NAME = 'crash-reports'
 
 /** 本地崩溃记录目录：`userData/crash-reports`。 */
+/**
+ * 只启动本地崩溃记录：Electron 把原生崩溃写成 `.dmp`，并记录上次崩溃是否发生过。
+ * 当前不运营 Sentry，不上传任何崩溃数据。
+ */
+export function startCrashReporter(): void {
+  try {
+    crashReporter.start({
+      companyName: '',
+      ignoreSystemCrashHandler: true,
+      productName: app.getName(),
+      // uploadToServer:false 时 Electron 只落盘；占位 URL 是 crashReporter 的必填项。
+      submitURL: 'https://f.a.k/e',
+      uploadToServer: false,
+      compress: true,
+    })
+
+    const nativeReport = recordLastNativeCrash()
+    if (nativeReport) {
+      logger.warn('Previous native crash recorded', { file: nativeReport })
+    }
+    logger.info('Local crash reporter enabled', {
+      crashDumps: app.getPath('crashDumps'),
+      crashReports: crashReportsDir(),
+    })
+  } catch (error) {
+    logger.catch(error, { action: 'start-local-crash-reporter' })
+  }
+}
+
 export function crashReportsDir(): string {
   return path.join(app.getPath('userData'), REPORT_DIR_NAME)
 }

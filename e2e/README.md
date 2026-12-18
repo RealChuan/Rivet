@@ -38,3 +38,4 @@ pnpm run test:e2e
 
 The first SFTP connect shows the host-key confirmation; the test clicks `host-key-confirm`.
 写操作相关的用例会先在 UI 里进入 `upload/`，因为 atmoz/sftp 的 chroot 根目录不允许创建条目。
+`packaged.spec.ts` 会启动 `out/Rivet-<platform>-<arch>` 下的打包产物并检查连接页与生产 CSP；可用 `RIVET_E2E_EXECUTABLE` 覆盖可执行文件路径。

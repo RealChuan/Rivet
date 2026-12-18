@@ -6,10 +6,14 @@ import { notifyTransferFinished, shouldNotify } from './notifications.js'
 const mocks = vi.hoisted(() => ({
   getMainWindow: vi.fn(),
   mainT: vi.fn<(key: string) => string>((key) => key),
+  mainTError: vi.fn<(code: string) => string>((code) => `error:${code}`),
 }))
 
 vi.mock('./main-window.js', () => ({ getMainWindow: (): unknown => mocks.getMainWindow() }))
-vi.mock('../i18n/index.js', () => ({ mainT: (key: string): string => mocks.mainT(key) }))
+vi.mock('../i18n/index.js', () => ({
+  mainT: (key: string): string => mocks.mainT(key),
+  mainTError: (code: string): string => mocks.mainTError(code),
+}))
 
 const fakeWindow = (focused: boolean, visible = true) => ({
   isFocused: () => focused,
@@ -74,7 +78,17 @@ describe('notifyTransferFinished', () => {
     expect(notifications[0]?.show).toHaveBeenCalled()
   })
 
-  it('失败时把错误信息附在正文里', () => {
+  it('失败时优先按错误码翻译并附在正文里', () => {
+    notifyTransferFinished(
+      { ...TASK, errorCode: 'DOWNLOAD_ERROR', errorMessage: 'disk full' },
+      'failed',
+    )
+
+    expect(notifications[0]?.title).toBe('传输失败')
+    expect(notifications[0]?.body).toBe('a.txt: error:DOWNLOAD_ERROR')
+  })
+
+  it('没有错误码时回退到原始错误信息', () => {
     notifyTransferFinished({ ...TASK, errorMessage: 'disk full' }, 'failed')
 
     expect(notifications[0]?.title).toBe('传输失败')

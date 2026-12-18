@@ -1,12 +1,7 @@
 import { z } from 'zod'
-import type { OpenTerminalRequest } from '../types/terminal.js'
+import { openTerminalRequestSchema, terminalBytesSchema } from '../schemas/ipc.js'
 import { defineContract } from './define.js'
 import { resultSchemaOf, voidResultSchema } from './schema.js'
-
-const openTerminalRequestSchema = z.custom<OpenTerminalRequest>()
-
-/** 输出按原始字节传：字符串会在 chunk 边界切裂多字节字符，中文必乱码。 */
-const bytesSchema = z.custom<Uint8Array>()
 
 /**
  * 终端：`open` / `close` 走请求响应，`write` / `resize` 走单向，
@@ -25,7 +20,7 @@ export const terminalContract = defineContract({
 
 export const terminalOneWayContract = defineContract({
   'terminal.write': {
-    args: [z.string(), bytesSchema],
+    args: [z.string(), terminalBytesSchema],
     result: z.void(),
   },
   'terminal.resize': {

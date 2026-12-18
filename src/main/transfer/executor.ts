@@ -8,6 +8,7 @@ import type {
   TransferTask,
 } from '@shared/types/index.js'
 import {
+  ERROR_CODE,
   FILE_TYPE,
   OPERATION_STATUS,
   TRANSFER_CONFIG,
@@ -15,6 +16,7 @@ import {
   TRANSFER_OPERATION_TYPE,
   type TransferDirection,
 } from '@shared/constants/index.js'
+import { toAppError, type ErrorCode } from '@shared/domain/error.js'
 import { joinPaths } from '@shared/utils/index.js'
 import type { FileProvider } from '../providers/types.js'
 import type { ExecutorHooks, TaskOutcome, TransferExecutor } from './executor-types.js'
@@ -22,8 +24,16 @@ import type { LocalFs } from './local-fs.js'
 import { localTempPath } from '../utils/temp-path.js'
 import { isPauseAbort } from './abort-reason.js'
 import { resolveDownloadTarget, resolveUploadTarget } from './conflict.js'
+import { assertSafeLocalFileName, isPathInsideDirectory } from './local-name.js'
 import { TransferRateLimiter } from './rate-limiter.js'
 import { TaskSemaphore } from './semaphore.js'
+
+/** 下载/上传通用兜底错误码；带 ProviderError.code 的错误保留原错误码。 */
+function failureCode(direction: TransferDirection, error: unknown): ErrorCode {
+  const fallback =
+    direction === TRANSFER_DIRECTION.UPLOAD ? ERROR_CODE.UPLOAD_ERROR : ERROR_CODE.DOWNLOAD_ERROR
+  return toAppError(error, fallback).code
+}
 
 export interface FileTransferExecutorOptions {
   getProvider(sessionId: string): FileProvider | undefined
@@ -164,7 +174,11 @@ export class FileTransferExecutor implements TransferExecutor {
   ): Promise<TaskOutcome> {
     const provider = this.options.getProvider(task.sessionId)
     if (!provider) {
-      return { kind: 'failed', message: `Session not found: ${task.sessionId}` }
+      return {
+        kind: 'failed',
+        message: `Session not found: ${task.sessionId}`,
+        errorCode: ERROR_CODE.SESSION_NOT_FOUND,
+      }
     }
 
     if (task.itemType === FILE_TYPE.DIRECTORY) {
@@ -181,6 +195,7 @@ export class FileTransferExecutor implements TransferExecutor {
       return {
         kind: 'failed',
         message: error instanceof Error ? error.message : String(error),
+        errorCode: failureCode(task.direction, error),
       }
     }
   }
@@ -288,6 +303,7 @@ export class FileTransferExecutor implements TransferExecutor {
         kind: 'failed',
         message:
           firstFailure instanceof Error ? firstFailure.message : 'Unknown folder transfer error',
+        errorCode: failureCode(task.direction, firstFailure),
       }
     }
 
@@ -427,7 +443,8 @@ export class FileTransferExecutor implements TransferExecutor {
       const entries = await (dir.listed ?? listDir(dir.remote))
       for (const entry of entries) {
         signal.throwIfAborted()
-        const localPath = joinPaths(dir.local, entry.name)
+        const safeName = assertSafeLocalFileName(entry.name)
+        const localPath = joinPaths(dir.local, safeName)
 
         if (entry.kind === 'directory') {
           await this.options.localFs.mkdir(localPath)
@@ -546,7 +563,16 @@ export class FileTransferExecutor implements TransferExecutor {
           : await this.download(provider, childTask, signal, childHooks)
 
       // 暂停/取消的子文件没传完，不能算进已完成数；父任务的状态由服务统一收口。
-      if (outcome.kind !== 'completed') return
+      if (outcome.kind !== 'completed') {
+        const status =
+          outcome.kind === 'paused'
+            ? OPERATION_STATUS.PAUSED
+            : outcome.kind === 'failed'
+              ? OPERATION_STATUS.FAILED
+              : OPERATION_STATUS.CANCELLED
+        hooks.reportOperation({ ...info, transferredSize: lastReported, status })
+        return
+      }
 
       parent.completedFileCount = (parent.completedFileCount ?? 0) + 1
       hooks.reportOperation({
@@ -643,8 +669,10 @@ export class FileTransferExecutor implements TransferExecutor {
     // 只有「继续/重试」才认临时文件；否则可能是上一个任务的残留，续上去就是脏数据。
     if (task.resumeDownload !== true) return null
 
-    // 冲突解析可能改了落盘名（保留两者），所以优先用当时记下的路径。
+    // 冲突解析可能改了落盘名（保留两者），所以优先用当时记下的路径；
+    // 但只认仍位于本次下载目录内的路径，避免被伪造的续传路径带出目录。
     const targetPath = task.resolvedLocalPath ?? task.localPath
+    if (!task.localDir || !isPathInsideDirectory(task.localDir, targetPath)) return null
     const tempPath = localTempPath(targetPath)
     const stat = await this.options.localFs.stat(tempPath).catch(() => null)
     if (stat === null || stat.isDirectory || stat.size <= 0) return null

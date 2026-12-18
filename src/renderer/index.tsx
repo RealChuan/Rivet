@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client'
 import { QueryProvider } from './api/QueryProvider.js'
 import App from './App.js'
 import { ErrorBoundary } from './components/common/ErrorBoundary.js'
-import './sentry.js'
 import './i18n/config.js'
 
 import '@fontsource-variable/geist/wght.css'

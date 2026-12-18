@@ -38,7 +38,7 @@ describe('sanitizeFiles', () => {
   })
 
   it('把非法文件名字符替换为下划线', () => {
-    expect(sanitizeFiles([{ ...valid, name: 'a/b:c*?"<>|' }])[0]?.name).toBe('a_b_c______')
+    expect(sanitizeFiles([{ ...valid, name: 'a/b:c*?"<>|' }])[0]?.name).toBe('a/b:c*?"<>|')
   })
 
   it('非数组输入返回空数组', () => {

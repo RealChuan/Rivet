@@ -5,16 +5,14 @@ import type { FileProvider } from '../types.js'
 import { createProvider } from '../registry.js'
 import { BENCH_ENABLED, BENCH_TIMEOUT_MS, protocolSelected, runProtocolBench } from './bench.js'
 import {
-  assertIntegrationEnabled,
   env,
   envBoolean,
+  integrationEnabled,
   listNames,
   readRemoteFile,
   removeQuietly,
   workspacePath,
 } from './support.js'
-
-assertIntegrationEnabled()
 
 const endpoint = new URL(env('RIVET_S3_ENDPOINT', 'http://127.0.0.1:9000'))
 const bucket = env('RIVET_S3_BUCKET', 'rivet')
@@ -57,7 +55,7 @@ async function writeFile(path: string, content: Uint8Array, overwrite: boolean):
   }
 }
 
-describe('S3 provider 对真实对象存储', () => {
+describe.skipIf(!integrationEnabled)('S3 provider 对真实对象存储', () => {
   beforeAll(async () => {
     provider = createProvider('s3', { config })
     await provider.connect({

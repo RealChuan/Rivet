@@ -11,7 +11,9 @@ export type { SessionHandle } from '../providers/session-registry.js'
 
 interface SessionManagerCallbacks {
   disconnect: (sessionId: string) => Promise<Result<void, ErrorInfo>>
-  ping: (sessionId: string) => Promise<Result<void, ErrorInfo>>
+  /** 心跳判定死亡时绕过活跃任务守卫强制断开；缺省回退到 disconnect。 */
+  forceDisconnect?: (sessionId: string) => Promise<Result<void, ErrorInfo>>
+  ping: (sessionId: string, signal?: AbortSignal) => Promise<Result<void, ErrorInfo>>
   /** 会话消失时一并关闭其终端。 */
   closeTerminals?: (sessionId: string) => void
 }
@@ -128,19 +130,24 @@ class SessionManager {
         const handle = providerSessionRegistry.get(sessionId)
         if (!handle || handle.isClosing) return
 
+        const controller = new AbortController()
         let timeoutId: NodeJS.Timeout | undefined
         let alive: boolean
         try {
           // ping 以 Result 返回失败（而非 reject），这里必须显式判定，
           // 否则连接被服务端关闭后会一直显示为已连接。
           const result = await Promise.race([
-            this.callbacks.ping(sessionId),
+            this.callbacks.ping(sessionId, controller.signal),
             new Promise<never>((_, reject) => {
-              timeoutId = setTimeout(() => reject(new Error('Ping timeout')), TIMEOUTS.PING)
+              timeoutId = setTimeout(() => {
+                controller.abort()
+                reject(new Error('Ping timeout'))
+              }, TIMEOUTS.PING)
             }),
           ])
           alive = result.success
         } catch (_error) {
+          controller.abort()
           alive = false
         } finally {
           if (timeoutId) clearTimeout(timeoutId)
@@ -161,10 +168,11 @@ class SessionManager {
     if (handle.isClosing) return
 
     providerSessionRegistry.setClosing(sessionId)
+    const closeSession = this.callbacks.forceDisconnect ?? this.callbacks.disconnect
     let timeoutId: NodeJS.Timeout | undefined
     try {
       await Promise.race([
-        this.callbacks.disconnect(sessionId),
+        closeSession(sessionId),
         new Promise<never>((_, reject) => {
           timeoutId = setTimeout(() => reject(new Error('Disconnect timeout')), TIMEOUTS.DISCONNECT)
         }),

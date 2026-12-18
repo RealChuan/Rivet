@@ -5,38 +5,41 @@ import type {
   TransferOperationType,
 } from '../constants/transfer.js'
 import type { FileType } from '../constants/ui.js'
+import type { ErrorCode } from '../domain/error.js'
 
 export interface TransferTask {
   id: string
   sessionId: string
   direction: TransferDirection
   localPath: string
-  localDir?: string
+  localDir?: string | undefined
   remotePath: string
   itemName: string
   itemType: FileType
   status: OperationStatus
-  conflictAction?: ConflictAction
-  renamedName?: string
+  conflictAction?: ConflictAction | undefined
+  renamedName?: string | undefined
   fileSize: number
   transferredSize: number
-  speed?: number
+  speed?: number | undefined
   createdAt: number
   startedAt?: number | undefined
   errorMessage?: string | undefined
-  totalFileCount?: number
+  /** 失败任务的错误码；用户可见文案按它翻译，`errorMessage` 只作技术详情。 */
+  errorCode?: ErrorCode | undefined
+  totalFileCount?: number | undefined
   completedFileCount?: number | undefined
   activeFileCount?: number | undefined
   waitingFileCount?: number | undefined
   /** 目录扫描是否结束。在此之前 `totalFileCount` 只是“已发现”的数量，不是总数。 */
-  scanCompleted?: boolean
+  scanCompleted?: boolean | undefined
   /** 下载首次解析冲突后确定的落盘路径；续传沿用它，不再重新判定冲突。 */
-  resolvedLocalPath?: string
+  resolvedLocalPath?: string | undefined
   /**
    * 本次是「继续/重试」而不是首次执行：下载会跳过已完成的文件，
    * 并从 `.rivet-download` 半成品的字节数接着传。
    */
-  resumeDownload?: boolean
+  resumeDownload?: boolean | undefined
 }
 
 export interface UploadOperation {

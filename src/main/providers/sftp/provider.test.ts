@@ -27,7 +27,7 @@ function makeConnection() {
     lstat: vi.fn((path: string) => Promise.resolve(stats.get(path) ?? raw('', 'file', path))),
     mkdir: vi.fn((_path: string) => Promise.resolve()),
     rmdir: vi.fn((_path: string) => Promise.resolve()),
-    unlink: vi.fn((_path: string) => Promise.resolve()),
+    unlink: vi.fn((_path: string, _signal?: AbortSignal) => Promise.resolve()),
     rename: vi.fn((_from: string, _to: string) => Promise.resolve()),
     chmod: vi.fn((_path: string, _mode: number) => Promise.resolve()),
     statvfs: vi.fn((): Promise<SftpStatVfs | null> => Promise.resolve(null)),
@@ -450,6 +450,40 @@ describe('createSftpProvider', () => {
     expect(connection.exec).not.toHaveBeenCalled()
   })
 
+  it('rename 目标已存在时返回 ALREADY_EXISTS，不删除目标', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir/a.txt', raw('a.txt', 'file', '/dir/a.txt'))
+    connection.stats.set('/dir/b.txt', raw('b.txt', 'file', '/dir/b.txt'))
+    const provider = createSftpProvider(connection)
+
+    await expect(provider.rename('/dir/a.txt', '/dir/b.txt')).rejects.toMatchObject({
+      code: ERROR_CODE.ALREADY_EXISTS,
+    })
+    expect(connection.unlink).not.toHaveBeenCalled()
+    expect(connection.rename).not.toHaveBeenCalled()
+  })
+
+  it('rename 源与目标相同时直接返回', async () => {
+    const connection = makeConnection()
+    const provider = createSftpProvider(connection)
+
+    await provider.rename('/dir/a.txt', '/dir/a.txt')
+
+    expect(connection.unlink).not.toHaveBeenCalled()
+    expect(connection.rename).not.toHaveBeenCalled()
+  })
+
+  it('rename 目标不存在时直接改名，不先删除', async () => {
+    const connection = makeConnection()
+    connection.stat.mockRejectedValue(new ProviderError(ERROR_CODE.NOT_FOUND, 'missing'))
+    const provider = createSftpProvider(connection)
+
+    await provider.rename('/dir/a.txt', '/dir/b.txt')
+
+    expect(connection.unlink).not.toHaveBeenCalled()
+    expect(connection.rename).toHaveBeenCalledWith('/dir/a.txt', '/dir/b.txt', undefined)
+  })
+
   it('openWrite 写临时文件并在 commit 时 rename', async () => {
     const connection = makeConnection()
     const provider = createSftpProvider(connection)
@@ -458,33 +492,81 @@ describe('createSftpProvider', () => {
     await writeAll(handle.stream, 'hello')
     await handle.commit()
 
-    const [tempPath, targetPath] = connection.rename.mock.calls[0] ?? []
-    expect(targetPath).toBe('/dir/a.txt')
+    const tempPath = connection.openWrite.mock.calls[0]?.[0]
     expect(tempPath).toMatch(/^\/dir\/\.a\.txt\..+\.rivet-tmp$/)
+    expect(connection.rename).toHaveBeenCalledWith(tempPath, '/dir/a.txt')
     expect(connection.openWrite).toHaveBeenCalledWith(tempPath, 'wx', expect.any(AbortSignal))
   })
 
-  it('openWrite 覆盖已存在目标时先删目标再 rename', async () => {
+  it('openWrite 覆盖已存在目标时先备份再换入，成功后删除备份', async () => {
     const connection = makeConnection()
     connection.stats.set('/dir/a.txt', raw('a.txt', 'file', '/dir/a.txt'))
+    // 模拟 SFTPv3：RENAME 不覆盖已存在目标。
+    connection.rename.mockImplementation((from: string, to: string) => {
+      if (connection.stats.has(to)) {
+        return Promise.reject(new ProviderError(ERROR_CODE.RENAME_ERROR, 'Failure'))
+      }
+      const entry = connection.stats.get(from)
+      if (entry !== undefined) {
+        connection.stats.delete(from)
+        connection.stats.set(to, entry)
+      }
+      return Promise.resolve()
+    })
     connection.unlink.mockImplementation((path: string) => {
       connection.stats.delete(path)
       return Promise.resolve()
     })
-    // SFTPv3 的 RENAME 不覆盖已存在目标，OpenSSH 只回 SSH_FX_FAILURE。
-    connection.rename.mockImplementation((_from: string, to: string) =>
-      connection.stats.has(to)
-        ? Promise.reject(new ProviderError(ERROR_CODE.RENAME_ERROR, 'Failure'))
-        : Promise.resolve(),
-    )
+    const provider = createSftpProvider(connection)
+
+    const handle = await provider.openWrite('/dir/a.txt', { overwrite: true })
+    const tempPath = connection.openWrite.mock.calls[0]?.[0] ?? ''
+    connection.stats.set(tempPath, raw('temp', 'file', tempPath))
+    await writeAll(handle.stream, 'hello')
+    await handle.commit()
+
+    expect(connection.rename).toHaveBeenCalledTimes(2)
+    expect(connection.unlink).toHaveBeenCalledTimes(1)
+    const [removed] = connection.unlink.mock.calls[0] ?? []
+    expect(removed).toMatch(/^\/dir\/\.a\.txt\..+\.rivet-tmp$/)
+    expect(removed).not.toBe('/dir/a.txt')
+    expect(connection.stats.has('/dir/a.txt')).toBe(true)
+    expect(connection.stats.size).toBe(1)
+  })
+
+  it('openWrite 换入失败时恢复旧目标并清理临时文件', async () => {
+    const connection = makeConnection()
+    connection.stats.set('/dir/a.txt', raw('old', 'file', '/dir/a.txt'))
+    let failMoveIn = true
+    connection.rename.mockImplementation((from: string, to: string) => {
+      if (to === '/dir/a.txt' && from !== '/dir/a.txt' && failMoveIn) {
+        failMoveIn = false
+        return Promise.reject(new ProviderError(ERROR_CODE.RENAME_ERROR, 'boom'))
+      }
+      if (connection.stats.has(to)) {
+        return Promise.reject(new ProviderError(ERROR_CODE.RENAME_ERROR, 'Failure'))
+      }
+      const entry = connection.stats.get(from)
+      if (entry !== undefined) {
+        connection.stats.delete(from)
+        connection.stats.set(to, entry)
+      }
+      return Promise.resolve()
+    })
+    connection.unlink.mockImplementation((path: string) => {
+      connection.stats.delete(path)
+      return Promise.resolve()
+    })
     const provider = createSftpProvider(connection)
 
     const handle = await provider.openWrite('/dir/a.txt', { overwrite: true })
     await writeAll(handle.stream, 'hello')
-    await handle.commit()
+    await expect(handle.commit()).rejects.toMatchObject({ code: ERROR_CODE.RENAME_ERROR })
 
-    expect(connection.unlink.mock.calls.map(([path]) => path)).toEqual(['/dir/a.txt'])
-    expect(connection.rename).toHaveBeenCalledTimes(1)
+    expect(connection.stats.get('/dir/a.txt')?.name).toBe('old')
+    expect(connection.stats.size).toBe(1)
+    const removed = connection.unlink.mock.calls[0]?.[0]
+    expect(removed).not.toBe('/dir/a.txt')
   })
 
   it('openWrite 目标不存在时 commit 不删除远端文件', async () => {
@@ -500,15 +582,24 @@ describe('createSftpProvider', () => {
     expect(connection.rename).toHaveBeenCalledTimes(1)
   })
 
-  it('openWrite 的 abort 删除临时文件', async () => {
+  it('openWrite 的 abort 在请求已取消时仍删除临时文件', async () => {
     const connection = makeConnection()
+    connection.unlink.mockImplementation((path: string, signal?: AbortSignal) => {
+      signal?.throwIfAborted()
+      return Promise.resolve(path).then(() => undefined)
+    })
+    const controller = new AbortController()
     const provider = createSftpProvider(connection)
 
-    const handle = await provider.openWrite('/dir/a.txt', { overwrite: true })
+    const handle = await provider.openWrite('/dir/a.txt', {
+      overwrite: true,
+      signal: controller.signal,
+    })
+    controller.abort()
     await handle.abort()
 
     const tempPath = connection.openWrite.mock.calls[0]?.[0]
-    expect(connection.unlink).toHaveBeenCalledWith(tempPath, expect.any(AbortSignal))
+    expect(connection.unlink).toHaveBeenCalledWith(tempPath)
   })
 
   it('overwrite 为 false 且目标存在时直接拒绝', async () => {

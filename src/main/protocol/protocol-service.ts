@@ -35,6 +35,7 @@ import {
 import { parseHostPublicKey } from '../providers/sftp/host-key.js'
 import {
   deleteConnectionSecret,
+  getConnection,
   getConnectionSecret,
   saveConnectionSecret,
 } from '../stores/connections-repository.js'
@@ -48,6 +49,7 @@ export interface ProtocolServiceOptions {
   sessions: SessionRegistry
   requests: RequestRegistry
   createProvider: (kind: ProviderKind, options: ProviderFactoryOptions) => FileProvider
+  getConnection: (connectionId: string) => ConnectionConfig | undefined
   getConnectionSecret: (connectionId: string) => Promise<Result<string | undefined, ErrorInfo>>
   saveConnectionSecret: (
     connectionId: string,
@@ -78,6 +80,40 @@ function isAbortError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   if (error.name === 'AbortError') return true
   return 'code' in error && error.code === ERROR_CODE.REQUEST_ABORTED
+}
+
+/** 必须要有秘密才能认证的形态；私钥口令与 agent 允许为空。 */
+function requiresSecret(config: Pick<ConnectionConfig, 'authKind'>): boolean {
+  const kind = config.authKind ?? 'password'
+  return kind === 'password' || kind === 'accessKey'
+}
+
+/**
+ * 已存秘密只允许用于「同一条连接、同一个目标」。主机、协议、端口、用户名、
+ * 认证方式、TLS 校验等任一变化都必须重新输入，防止渲染层引导主进程把密码发往别处。
+ */
+function credentialTargetKey(config: ConnectionConfig): string {
+  return JSON.stringify([
+    config.protocol,
+    config.host,
+    config.port,
+    config.username,
+    config.authKind ?? 'password',
+    config.privateKeyPath ?? null,
+    config.scheme ?? null,
+    config.rejectUnauthorized ?? null,
+    config.share ?? null,
+    config.domain ?? null,
+    config.region ?? null,
+    config.pathStyle ?? null,
+  ])
+}
+
+function sameCredentialTarget(
+  stored: ConnectionConfig | undefined,
+  requested: ConnectionConfig,
+): boolean {
+  return stored !== undefined && credentialTargetKey(stored) === credentialTargetKey(requested)
 }
 
 /**
@@ -181,11 +217,35 @@ export class ProtocolService {
       const tracked = await this.options.requests.run(
         { requestId, timeoutMs: TIMEOUTS.CONNECT },
         async (signal) => {
-          const stored = await this.options.getConnectionSecret(config.id)
-          if (!providedSecret && !stored.success) {
-            throw new ProviderError(stored.error.code, stored.error.message, stored.error.detail)
+          const storedConfig = this.options.getConnection(config.id)
+          const storedTargetMatches = sameCredentialTarget(storedConfig, config)
+          const provided =
+            providedSecret !== undefined && providedSecret.length > 0 ? providedSecret : undefined
+          let secret = provided
+
+          if (secret === undefined) {
+            if (storedTargetMatches) {
+              const stored = await this.options.getConnectionSecret(config.id)
+              if (!stored.success) {
+                if (requiresSecret(config)) {
+                  throw new ProviderError(
+                    stored.error.code,
+                    stored.error.message,
+                    stored.error.detail,
+                  )
+                }
+              } else {
+                secret = stored.value
+              }
+            }
+            if (secret === undefined && requiresSecret(config)) {
+              throw new ProviderError(
+                ERROR_CODE.AUTH_ERROR,
+                'Credentials are required for this connection target',
+              )
+            }
           }
-          const secret = providedSecret ?? (stored.success ? stored.value : undefined)
+
           const credentials = this.buildCredentials(config, secret)
 
           const hostVerifier =
@@ -251,10 +311,10 @@ export class ProtocolService {
 
           // 秘密落盘放在注册之前：注册是成功路径上最后一个可失败步骤，
           // 放在注册之后一旦抛错就会留下已注册却没人使用的会话。
-          if (saveSecret && secret) {
+          if (saveSecret && secret && provided !== undefined) {
             await this.options.saveConnectionSecret(config.id, secret)
           }
-          if (saveSecret === false) {
+          if (saveSecret === false && (provided !== undefined || storedTargetMatches)) {
             this.options.deleteConnectionSecret(config.id)
           }
 
@@ -366,6 +426,19 @@ export class ProtocolService {
   }
 
   async disconnect(sessionId: string, requestId?: string): Promise<Result<void>> {
+    return this.closeSession(sessionId, requestId, false)
+  }
+
+  /** 心跳判定连接已死时使用：即使还有活跃任务也强制断开并清理会话。 */
+  async forceDisconnect(sessionId: string, requestId?: string): Promise<Result<void>> {
+    return this.closeSession(sessionId, requestId, true)
+  }
+
+  private async closeSession(
+    sessionId: string,
+    requestId: string | undefined,
+    force: boolean,
+  ): Promise<Result<void>> {
     const id = requestId ?? crypto.randomUUID()
     const handle = this.getSession(sessionId)
     if (!handle) {
@@ -374,7 +447,7 @@ export class ProtocolService {
         createErrorInfo(ERROR_CODE.SESSION_NOT_FOUND, `Session not found: ${sessionId}`),
       )
     }
-    if (this.hasActiveTasksFn(sessionId)) {
+    if (!force && this.hasActiveTasksFn(sessionId)) {
       return this.failure(
         id,
         createErrorInfo(ERROR_CODE.UPLOAD_IN_PROGRESS, 'Transfer in progress'),
@@ -403,16 +476,23 @@ export class ProtocolService {
 
   /** 列出账号可见的 S3 桶，供连接对话框代替手输；此时尚无会话，直接走 SDK 客户端。 */
   async listBuckets(request: ListBucketsRequest): Promise<Result<string[]>> {
-    const stored = request.connectionId
-      ? await this.options.getConnectionSecret(request.connectionId)
+    // id 只用于日志与已知主机检索，草稿连接给一个占位值即可。
+    const config = this.toConnectionConfig(request.connection, request.connectionId)
+    const storedConfig = request.connectionId
+      ? this.options.getConnection(request.connectionId)
       : undefined
-    const secret = request.secret ?? (stored?.success ? stored.value : undefined)
+    const storedTargetMatches = sameCredentialTarget(storedConfig, config)
+    const provided =
+      request.secret !== undefined && request.secret.length > 0 ? request.secret : undefined
+    let secret = provided
+    if (secret === undefined && request.connectionId && storedTargetMatches) {
+      const stored = await this.options.getConnectionSecret(request.connectionId)
+      if (stored.success) secret = stored.value
+    }
     if (!secret) {
       return err(createErrorInfo(ERROR_CODE.INVALID_CONFIG, 'S3 credentials are required'))
     }
 
-    // id 只用于日志与已知主机检索，草稿连接给一个占位值即可。
-    const config: ConnectionConfig = { ...request.connection, id: request.connectionId ?? 'draft' }
     try {
       const credentials = this.buildCredentials(config, secret)
       return ok(await listS3Buckets(config, credentials, AbortSignal.timeout(TIMEOUTS.LIST)))
@@ -420,6 +500,13 @@ export class ProtocolService {
       logger.catch(error, { action: 'list-buckets' })
       return err(toErrorInfo(error, ERROR_CODE.LIST_ERROR))
     }
+  }
+
+  private toConnectionConfig(
+    connection: Omit<ConnectionConfig, 'id' | 'secretRef' | 'askPasswordOnConnect'>,
+    connectionId: string | undefined,
+  ): ConnectionConfig {
+    return { ...connection, id: connectionId ?? 'draft' }
   }
 
   async list(
@@ -668,14 +755,14 @@ export class ProtocolService {
     )
   }
 
-  async ping(sessionId: string): Promise<Result<void, ErrorInfo>> {
+  async ping(sessionId: string, signal?: AbortSignal): Promise<Result<void, ErrorInfo>> {
     const handle = this.getSession(sessionId)
     if (!handle) {
       return err(createErrorInfo(ERROR_CODE.SESSION_NOT_FOUND, `Session not found: ${sessionId}`))
     }
 
     try {
-      await handle.provider.ping()
+      await handle.provider.ping(signal)
       return ok(undefined)
     } catch (error) {
       const info = toErrorInfo(error, ERROR_CODE.PING_ERROR)
@@ -733,6 +820,7 @@ export const protocolService = new ProtocolService({
   sessions: providerSessionRegistry,
   requests: requestRegistry,
   createProvider,
+  getConnection,
   getConnectionSecret,
   saveConnectionSecret,
   deleteConnectionSecret,

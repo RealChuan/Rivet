@@ -5,17 +5,15 @@ import type { FileProvider } from '../types.js'
 import { createProvider } from '../registry.js'
 import { BENCH_ENABLED, BENCH_TIMEOUT_MS, protocolSelected, runProtocolBench } from './bench.js'
 import {
-  assertIntegrationEnabled,
   env,
   envBoolean,
+  integrationEnabled,
   listNames,
   readRemoteFile,
   removeQuietly,
   workspacePath,
   writeRemoteFile,
 } from './support.js'
-
-assertIntegrationEnabled()
 
 const url = new URL(env('RIVET_WEBDAV_URL', 'http://127.0.0.1:8080'))
 const scheme: 'http' | 'https' = url.protocol === 'https:' ? 'https' : 'http'
@@ -42,7 +40,7 @@ const workspace = workspacePath('webdav-integration')
 let provider: FileProvider
 let connected = false
 
-describe('WebDAV provider 对真实服务', () => {
+describe.skipIf(!integrationEnabled)('WebDAV provider 对真实服务', () => {
   beforeAll(async () => {
     provider = createProvider('webdav', { config })
     await provider.connect({ kind: 'password', username, password })

@@ -28,6 +28,10 @@ export const useGlobalShortcuts = () => {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      // 模态框打开时快捷键只属于对话框，不再作用于被遮罩的底层界面。
+      if (document.querySelector('[role="dialog"]')) return
+
       // Ctrl+` 必须早于输入框守卫：xterm 的输入元件是 textarea。
       // 带上 Shift 是新建标签：Shift 会让 key 变成 `~`，两个都认。
       if ((e.ctrlKey || e.metaKey) && (e.key === '`' || e.key === '~')) {

@@ -5,6 +5,7 @@ import { TOAST_TYPE } from '@shared/constants/index.js'
 import { TRANSFER_DIRECTION } from '@shared/constants/transfer.js'
 import { FILE_TYPE } from '@shared/constants/ui.js'
 import { transferApi } from '../../../api/transfer.js'
+import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import logger from '../../../utils/logger.js'
 import { useTransferStore } from '../stores/transfer.js'
@@ -106,7 +107,7 @@ export function useTransferActions(): UseTransferActionsReturn {
         logger.catch(error, { action: 'startMixedUpload' })
         addToast({
           type: TOAST_TYPE.ERROR,
-          message: `${t(($) => $.toast.uploadFailed)}: ${error instanceof Error ? error.message : String(error)}`,
+          message: `${t(($) => $.toast.uploadFailed)}: ${resolveErrorMessage(t, error)}`,
         })
       }
     },
@@ -183,7 +184,7 @@ export function useTransferActions(): UseTransferActionsReturn {
       logger.catch(error, { action: 'startDownload' })
       addToast({
         type: TOAST_TYPE.ERROR,
-        message: `${t(($) => $.toast.downloadFailed)}: ${error instanceof Error ? error.message : String(error)}`,
+        message: `${t(($) => $.toast.downloadFailed)}: ${resolveErrorMessage(t, error)}`,
       })
     }
   }

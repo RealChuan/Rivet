@@ -26,9 +26,9 @@ export const TextInputDialog = ({
   const { t } = useTranslation()
   const [value, setValue] = useState(defaultValue)
   const [prevOpen, setPrevOpen] = useState(open)
-  if (open && open !== prevOpen) {
-    setValue(defaultValue)
+  if (open !== prevOpen) {
     setPrevOpen(open)
+    if (open) setValue(defaultValue)
   }
 
   const handleSubmit = (e: React.FormEvent) => {

@@ -2,12 +2,11 @@ import { useMemo, useState } from 'react'
 import type { TransferTask } from '@shared/types/transfer.js'
 import { SORT_ORDER, type SortOrderWithDirection } from '@shared/constants/sort.js'
 import { TRANSFER_SORT_FIELD, type TransferSortField } from '@shared/constants/transfer.js'
-import { toggleSortOrder } from '../../../utils/sort-utils.js'
 
 interface UseTransferSortReturn {
   sortBy: TransferSortField
   sortOrder: SortOrderWithDirection
-  setSort: (field: TransferSortField) => void
+  setSort: (field: TransferSortField, order: SortOrderWithDirection) => void
   sortedTasks: TransferTask[]
 }
 
@@ -58,10 +57,9 @@ export function useTransferSort(tasks: TransferTask[]): UseTransferSortReturn {
 
   const sortedTasks = useMemo(() => sortTasks(tasks, sortBy, sortOrder), [tasks, sortBy, sortOrder])
 
-  const setSort = (field: TransferSortField) => {
-    const { sortField, sortOrder: newOrder } = toggleSortOrder(sortBy, sortOrder, field)
-    setSortByState(sortField)
-    setSortOrderState(newOrder)
+  const setSort = (field: TransferSortField, order: SortOrderWithDirection) => {
+    setSortByState(field)
+    setSortOrderState(order)
   }
 
   return { sortBy, sortOrder, setSort, sortedTasks }

@@ -118,6 +118,17 @@ describe('resolveDownloadTarget', () => {
     })
   })
 
+  it('拒绝含路径分隔符或 .. 的本地目标名', async () => {
+    const localFs = makeLocalFs([])
+
+    await expect(
+      resolveDownloadTarget(localFs, downloadTask({ itemName: '..\\evil.bat' })),
+    ).rejects.toMatchObject({ code: ERROR_CODE.PATH_ERROR })
+    await expect(
+      resolveDownloadTarget(localFs, downloadTask({ renamedName: '../evil.bat' })),
+    ).rejects.toMatchObject({ code: ERROR_CODE.PATH_ERROR })
+  })
+
   it('存在且 action=skip 返回 skip', async () => {
     const localFs = makeLocalFs(['/local/a.txt'])
 

@@ -4,7 +4,7 @@
 
 - Node 24 LTS、pnpm 12；Docker 仅用于 E2E。
 - 开发：`pnpm install`、`pnpm run dev`。
-- 门禁：`pnpm run verify`（typecheck → lint → test → test:typecheck → i18n → audit → build）；分项命令见 `package.json`。
+- 门禁：`pnpm run verify`（typecheck → lint → test → test:typecheck → i18n → build）；`audit:prod` 独立运行，不进 verify；分项命令见 `package.json`。
 - E2E：`pnpm run e2e:servers` → `pnpm run build` → `pnpm run test:e2e` → `pnpm run e2e:servers:down`，详见 `e2e/README.md`。
 
 ## 不变量
@@ -23,7 +23,7 @@
 
 ## 文件地图
 
-- 契约 `src/shared/contract/`；主进程 `src/main/{app,ipc,protocol,providers,stores,transfer,services}/`；渲染层 `src/renderer/{api,features,components,layout,hooks,stores}/`；E2E `e2e/`。
+- 契约与共享层 `src/shared/{contract,domain,schemas,constants,types,utils,i18n,test-utils}/`；主进程 `src/main/{app,ipc,protocol,providers,stores,transfer,services,terminal,utils}/`；preload `src/preload/`；渲染层 `src/renderer/{api,features,components,layout,hooks,stores,i18n}/`；E2E `e2e/`；脚本与工具 `scripts/`、`tools/`。
 
 ## 约定
 

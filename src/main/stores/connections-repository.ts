@@ -44,6 +44,13 @@ export function getConnections(): ConnectionConfig[] {
   }))
 }
 
+/** 按 id 取单条已存连接（不含运行时派生的密码提示字段），供主进程做凭据绑定校验。 */
+export function getConnection(id: string): ConnectionConfig | undefined {
+  return requireStore()
+    .get()
+    .connections.find((connection) => connection.id === id)
+}
+
 export function replaceConnections(list: ConnectionConfig[]): Result<void, ErrorInfo> {
   try {
     requireStore().update((current) => {

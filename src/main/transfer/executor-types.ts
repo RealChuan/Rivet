@@ -1,3 +1,4 @@
+import type { ErrorCode } from '@shared/domain/error.js'
 import type {
   LocalFileInfo,
   OperationProgressInfo,
@@ -7,7 +8,7 @@ import type {
 
 export type TaskOutcome =
   | { kind: 'completed' }
-  | { kind: 'failed'; message: string }
+  | { kind: 'failed'; message: string; errorCode?: ErrorCode | undefined }
   | { kind: 'cancelled' }
   /** 用户暂停：临时文件保留，继续时从它的字节数接着下。 */
   | { kind: 'paused' }

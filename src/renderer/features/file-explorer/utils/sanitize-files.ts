@@ -1,7 +1,7 @@
 import type { FileInfo } from '@shared/types/index.js'
 import { FILE_TYPE } from '@shared/constants/index.js'
 
-/** 远端条目进入渲染层前的最后一道净化：丢弃畸形项、清理非法文件名字符。 */
+/** 远端条目进入渲染层前的最后一道净化：丢弃畸形项，保留远端原始名称。 */
 export function sanitizeFiles(files: unknown): FileInfo[] {
   if (!files || !Array.isArray(files)) {
     return []
@@ -23,7 +23,7 @@ export function sanitizeFiles(files: unknown): FileInfo[] {
       )
     })
     .map((file) => ({
-      name: String(file.name).replace(/[\\/:*?"<>|]/g, '_'),
+      name: String(file.name),
       type: file.type === FILE_TYPE.DIRECTORY ? FILE_TYPE.DIRECTORY : FILE_TYPE.FILE,
       size: Number(file.size),
       modifyTime: Number(file.modifyTime),

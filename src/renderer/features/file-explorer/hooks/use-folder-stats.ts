@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FolderStatsProgress } from '@shared/types/index.js'
+import type { ErrorInfo, FolderStatsProgress } from '@shared/types/index.js'
+import { ERROR_CODE } from '@shared/constants/index.js'
+import { toAppError } from '@shared/domain/error.js'
 import { protocolApi } from '../../../api/protocol.js'
 
 interface UseFolderStatsOptions {
@@ -11,7 +13,7 @@ interface UseFolderStatsOptions {
 export interface FolderStatsState {
   progress: FolderStatsProgress | null
   isCalculating: boolean
-  error: string | null
+  error: ErrorInfo | null
   start: () => void
   cancel: () => void
 }
@@ -23,7 +25,7 @@ export function useFolderStats({
 }: UseFolderStatsOptions): FolderStatsState {
   const [progress, setProgress] = useState<FolderStatsProgress | null>(null)
   const [isCalculating, setIsCalculating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ErrorInfo | null>(null)
   const isCalculatingRef = useRef(false)
 
   const updateCalculating = useCallback((value: boolean) => {
@@ -37,7 +39,7 @@ export function useFolderStats({
     updateCalculating(true)
 
     void protocolApi.calculateFolderStats(sessionId, path).catch((cause: unknown) => {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      setError(toAppError(cause, ERROR_CODE.LIST_ERROR))
       updateCalculating(false)
     })
   }, [path, sessionId, updateCalculating])

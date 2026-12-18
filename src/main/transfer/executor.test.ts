@@ -231,7 +231,11 @@ describe('FileTransferExecutor 上传', () => {
       hooks,
     )
 
-    expect(outcome).toEqual({ kind: 'failed', message: 'provider exploded' })
+    expect(outcome).toEqual({
+      kind: 'failed',
+      message: 'provider exploded',
+      errorCode: ERROR_CODE.UPLOAD_ERROR,
+    })
     expect(provider.aborts).toEqual([])
   })
 })

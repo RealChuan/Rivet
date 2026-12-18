@@ -61,9 +61,14 @@ function registerAll<C extends Record<string, IpcDef>>(
           logger.warn('IPC 参数校验失败（单向通道）', { channel })
           return
         }
-        void Promise.resolve(handler(event.sender, ...parsed.data)).catch((error: unknown) => {
+        try {
+          const result = handler(event.sender, ...parsed.data)
+          void Promise.resolve(result).catch((error: unknown) => {
+            logger.catch(error, { channel })
+          })
+        } catch (error) {
           logger.catch(error, { channel })
-        })
+        }
       })
       continue
     }

@@ -128,8 +128,8 @@ export const ConnectionSidebar = () => {
     await handleReconnect(connection, () => setConnectionDialogOpen(true))
   }
 
-  const wrappedHandleEdit = async (connection: Parameters<typeof handleEdit>[0]) => {
-    await handleEdit(connection, () => setConnectionDialogOpen(true))
+  const wrappedHandleEdit = (connection: Parameters<typeof handleEdit>[0]): void => {
+    handleEdit(connection, () => setConnectionDialogOpen(true))
   }
 
   return (
@@ -151,7 +151,7 @@ export const ConnectionSidebar = () => {
             onDisconnect={(id) => void handleDisconnect(id)}
             onReconnect={(conn) => void wrappedHandleReconnect(conn)}
             onCancelConnect={cancelConnect}
-            onEdit={(conn) => void wrappedHandleEdit(conn)}
+            onEdit={(conn) => wrappedHandleEdit(conn)}
             onDelete={handleDelete}
             getSessionByConnectionId={getSessionByConnectionId}
           />

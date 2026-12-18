@@ -17,7 +17,7 @@ const SORT_FIELDS: TransferSortField[] = [
 interface SortDropdownProps {
   sortBy: TransferSortField
   sortOrder: SortOrderWithDirection
-  onSort: (field: TransferSortField) => void
+  onSort: (field: TransferSortField, order: SortOrderWithDirection) => void
 }
 
 export const SortDropdown = ({ sortBy, sortOrder, onSort }: SortDropdownProps) => {
@@ -33,7 +33,7 @@ export const SortDropdown = ({ sortBy, sortOrder, onSort }: SortDropdownProps) =
       case TRANSFER_SORT_FIELD.STATUS:
         return t(($) => $.transfer.sort.status)
       case TRANSFER_SORT_FIELD.REMAINING_TIME:
-        return t(($) => $.transfer.sort.size)
+        return t(($) => $.transfer.sort.remainingTime)
     }
   }
 
@@ -76,7 +76,8 @@ export const SortDropdown = ({ sortBy, sortOrder, onSort }: SortDropdownProps) =
                       : 'border-border text-text bg-transparent hover:bg-hover',
                   )}
                   onClick={() => {
-                    onSort(field)
+                    onSort(field, SORT_ORDER.ASC)
+                    setOpen(false)
                   }}
                 >
                   {t(($) => $.common.sort.asc)}
@@ -90,7 +91,7 @@ export const SortDropdown = ({ sortBy, sortOrder, onSort }: SortDropdownProps) =
                       : 'border-border text-text bg-transparent hover:bg-hover',
                   )}
                   onClick={() => {
-                    onSort(field)
+                    onSort(field, SORT_ORDER.DESC)
                     setOpen(false)
                   }}
                 >

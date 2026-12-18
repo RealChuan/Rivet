@@ -51,4 +51,14 @@ describe('parseMultistatus', () => {
       { href: '/dav/empty.txt', name: 'empty.txt', size: 0, lastModified: 0, isDirectory: false },
     ])
   })
+
+  it('拒绝带 DOCTYPE / ENTITY 的 XML', () => {
+    const doctype =
+      '<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><multistatus>&xxe;</multistatus>'
+
+    expect(() => parseMultistatus(doctype, '/dav')).toThrow(/forbidden XML declaration/)
+    expect(() => parseMultistatus('<multistatus><!ENTITY x></multistatus>', '/dav')).toThrow(
+      /forbidden XML declaration/,
+    )
+  })
 })

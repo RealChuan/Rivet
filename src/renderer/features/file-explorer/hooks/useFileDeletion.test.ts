@@ -118,7 +118,7 @@ describe('useFileDeletion', () => {
     expect(mockInvalidateSession).toHaveBeenCalledWith('session-1')
   })
 
-  it('should stop on first failure and show error toast', async () => {
+  it('should continue on failure, report the name, and still refresh the cache', async () => {
     const errorObj = { code: 'EPERM', message: 'Permission denied' }
     mockDelete
       .mockResolvedValueOnce({ requestId: '1', success: true, value: undefined, error: undefined })
@@ -139,9 +139,9 @@ describe('useFileDeletion', () => {
     expect(mockDelete).toHaveBeenCalledTimes(2)
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
-      message: 'toast.deleteFailed: errors.UNKNOWN',
+      message: 'toast.failureWithName',
     })
-    expect(mockInvalidateSession).not.toHaveBeenCalled()
+    expect(mockInvalidateSession).toHaveBeenCalledWith('session-1')
   })
 
   it('should show Unknown error when formatErrorMessage returns empty', async () => {
@@ -161,7 +161,7 @@ describe('useFileDeletion', () => {
     expect(deleted).toBe(false)
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
-      message: 'toast.deleteFailed: errors.UNKNOWN',
+      message: 'toast.failureWithName',
     })
   })
 
@@ -205,7 +205,7 @@ describe('useFileDeletion', () => {
     expect(deleted).toBe(false)
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
-      message: 'toast.fastDeleteFailed: errors.NOT_SUPPORTED',
+      message: 'toast.failureWithName',
     })
     expect(mockInvalidateSession).not.toHaveBeenCalled()
   })

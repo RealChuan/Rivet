@@ -1,10 +1,17 @@
 import { create } from 'zustand'
 import type { ConflictItem, ConflictResolution } from '@shared/types/transfer.js'
 
+interface PendingConflictDialog {
+  conflicts: ConflictItem[]
+  resolve: (resolutions: ConflictResolution[] | null) => void
+}
+
 interface TransferConflictState {
   conflicts: ConflictItem[]
   dialogOpen: boolean
+  dialogKey: number
   _resolveRef: ((resolutions: ConflictResolution[] | null) => void) | null
+  _queue: PendingConflictDialog[]
 }
 
 interface TransferConflictActions {
@@ -16,26 +23,61 @@ interface TransferConflictActions {
   cancel: () => void
 }
 
-export const useTransferConflictStore = create<TransferConflictState & TransferConflictActions>()(
-  (set, get) => ({
+export const useTransferConflictStore = create<TransferConflictState & TransferConflictActions>()((
+  set,
+  get,
+) => {
+  const finish = (resolutions: ConflictResolution[] | null): void => {
+    const state = get()
+    const resolver = state._resolveRef
+    const [next, ...rest] = state._queue
+    if (next) {
+      set({
+        conflicts: next.conflicts,
+        dialogOpen: true,
+        dialogKey: state.dialogKey + 1,
+        _resolveRef: next.resolve,
+        _queue: rest,
+      })
+    } else {
+      set({
+        conflicts: [],
+        dialogOpen: false,
+        dialogKey: state.dialogKey + 1,
+        _resolveRef: null,
+        _queue: [],
+      })
+    }
+    resolver?.(resolutions)
+  }
+
+  return {
     conflicts: [],
     dialogOpen: false,
+    dialogKey: 0,
     _resolveRef: null,
+    _queue: [],
 
     openDialog: (conflicts, resolve) => {
-      set({ conflicts, dialogOpen: true, _resolveRef: resolve })
+      const state = get()
+      if (state.dialogOpen) {
+        set({ _queue: [...state._queue, { conflicts, resolve }] })
+        return
+      }
+      set({
+        conflicts,
+        dialogOpen: true,
+        dialogKey: state.dialogKey + 1,
+        _resolveRef: resolve,
+      })
     },
 
     confirm: (resolutions) => {
-      const { _resolveRef } = get()
-      set({ conflicts: [], dialogOpen: false, _resolveRef: null })
-      _resolveRef?.(resolutions)
+      finish(resolutions)
     },
 
     cancel: () => {
-      const { _resolveRef } = get()
-      set({ conflicts: [], dialogOpen: false, _resolveRef: null })
-      _resolveRef?.(null)
+      finish(null)
     },
-  }),
-)
+  }
+})

@@ -101,18 +101,23 @@ export const TerminalDrawer = ({ sessionId, cwd }: TerminalDrawerProps) => {
         {tabs?.map((tab) => {
           const isActive = tab.terminalId === activeTabId
           const error = errorByTab[tab.terminalId]
+          const isError = statusByTab[tab.terminalId] === 'error' && Boolean(error)
           return (
-            // 只隐藏不卸载：重建 xterm 会丢回滚缓冲与历史输出。
-            <div key={tab.terminalId} className={cn('h-full min-h-0', !isActive && 'hidden')}>
-              {statusByTab[tab.terminalId] === 'error' && error ? (
-                <div className="px-3 py-2 text-xs text-danger">{error}</div>
-              ) : (
-                <TerminalPanel
-                  terminalId={tab.terminalId}
-                  sessionId={sessionId}
-                  cwd={tab.cwd}
-                  isActive={isActive}
-                />
+            // 只隐藏不卸载：重建 xterm 会丢回滚缓冲与历史输出；错误态也保留终端视图。
+            <div
+              key={tab.terminalId}
+              className={cn('relative h-full min-h-0', !isActive && 'hidden')}
+            >
+              <TerminalPanel
+                terminalId={tab.terminalId}
+                sessionId={sessionId}
+                cwd={tab.cwd}
+                isActive={isActive}
+              />
+              {isError && error && (
+                <div className="pointer-events-none absolute inset-x-0 top-0 px-3 py-2 text-xs text-danger bg-bg/90">
+                  {error}
+                </div>
               )}
             </div>
           )

@@ -27,7 +27,7 @@ WebDAV 的 HTTP 层固定走 HTTP/1.1（`createDispatcher` 传 `allowH2: false`�
 
 ## 5. 渲染层
 
-`api/` 是唯一允许出现 `window.electronAPI` 的地方；组件只调用 api。目录数据用 `useQuery(['list', sessionId, path])`，失效按 session 批量触发。文件视图是 `FileView` + 列表/宫格，共用固定行高虚拟化与框选。传输队列贴在文件区底部，三态（收起/展开/最大化），可变行高虚拟化按 index 估算高度。
+`api/` 是唯一允许出现 `window.electronAPI` 的地方；组件只调用 api。目录数据用 `useQuery(['list', sessionId, path])`，失效按 session 批量触发。文件视图是 `FileView` + 列表/宫格，共用固定行高虚拟化与框选。传输队列贴在文件区底部，三态（收起/展开/最大化），可变行高虚拟化按 index 估算高度。终端抽屉按会话维护多个标签，切换只隐藏不卸载以保留回滚缓冲，会话关闭时一并清理。
 
 ## 6. 配置与秘密
 

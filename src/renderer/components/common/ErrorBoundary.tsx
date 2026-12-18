@@ -1,5 +1,4 @@
-import type { ErrorInfo, ReactNode } from 'react'
-import * as Sentry from '@sentry/electron/renderer'
+import type { ReactNode } from 'react'
 import { Component } from 'react'
 import i18n from '../../i18n/config.js'
 
@@ -9,21 +8,16 @@ interface ErrorBoundaryProps {
 
 interface ErrorBoundaryState {
   hasError: boolean
-  error: Error | null
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props)
-    this.state = { hasError: false, error: null }
+    this.state = { hasError: false }
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, error }
-  }
-
-  override componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    Sentry.captureException(error, { extra: { componentStack: errorInfo.componentStack } })
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true }
   }
 
   private handleReload = (): void => {
@@ -35,9 +29,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <div className="flex h-screen w-full items-center justify-center bg-transparent">
           <div className="flex flex-col items-center gap-4">
-            <p className="text-danger text-sm">
-              {this.state.error?.message ?? i18n.t(($) => $.error.unknown)}
-            </p>
+            <p className="text-danger text-sm">{i18n.t(($) => $.errors.UNKNOWN)}</p>
             <button
               type="button"
               onClick={this.handleReload}

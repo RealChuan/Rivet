@@ -91,6 +91,7 @@ export const ConnectionDialog = ({
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
   const [showCertWarning, setShowCertWarning] = useState(false)
+  const [showHttpWarning, setShowHttpWarning] = useState(false)
   const [bucketPickerOpen, setBucketPickerOpen] = useState(false)
   const [buckets, setBuckets] = useState<string[]>([])
   const [bucketError, setBucketError] = useState('')
@@ -191,6 +192,14 @@ export const ConnectionDialog = ({
       setShowCertWarning(true)
       return
     }
+    if (
+      (values.protocol === PROTOCOL.WEBDAV || values.protocol === PROTOCOL.S3) &&
+      values.scheme === SCHEME.HTTP &&
+      (values.password !== '' || hasStoredSecret)
+    ) {
+      setShowHttpWarning(true)
+      return
+    }
     await doSave()
   }
 
@@ -270,6 +279,11 @@ export const ConnectionDialog = ({
   const handleCertWarningCancel = () => {
     setShowCertWarning(false)
     handleChange('rejectUnauthorized', true)
+  }
+
+  const handleHttpWarningConfirm = () => {
+    setShowHttpWarning(false)
+    void doSave()
   }
 
   const handleBrowsePrivateKey = async () => {
@@ -388,6 +402,19 @@ export const ConnectionDialog = ({
         type="warning"
         confirmText={t(($) => $.connectionDialog.continue)}
         cancelText={t(($) => $.common.action.cancel)}
+      />
+
+      <ConfirmationDialog
+        open={showHttpWarning}
+        onClose={() => setShowHttpWarning(false)}
+        onConfirm={handleHttpWarningConfirm}
+        onCancel={() => setShowHttpWarning(false)}
+        title={t(($) => $.connectionDialog.httpWarningTitle)}
+        message={t(($) => $.connectionDialog.httpWarningMessage)}
+        type="warning"
+        confirmText={t(($) => $.connectionDialog.continue)}
+        cancelText={t(($) => $.common.action.cancel)}
+        confirmTestId="http-warning-confirm"
       />
 
       <GlassDialog open={bucketPickerOpen} onClose={() => setBucketPickerOpen(false)}>

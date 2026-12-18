@@ -1,4 +1,5 @@
 import i18next from 'i18next'
+import type { ErrorCode } from '@shared/domain/error.js'
 import { SUPPORTED_LANGUAGE } from '@shared/constants/index.js'
 import enUS from '@shared/i18n/locales/en-US.json' with { type: 'json' }
 import zhCN from '@shared/i18n/locales/zh-CN.json' with { type: 'json' }
@@ -31,4 +32,9 @@ export async function setMainLocale(locale: string): Promise<void> {
 
 export function mainT(key: MainTranslationKey): string {
   return i18next.t(key)
+}
+
+/** 主进程通知里的错误文案按错误码翻译，与渲染层共用同一份语言资源。 */
+export function mainTError(code: ErrorCode): string {
+  return i18next.t(`errors.${code}`, { defaultValue: i18next.t('errors.UNKNOWN') })
 }

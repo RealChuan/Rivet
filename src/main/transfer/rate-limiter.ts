@@ -49,6 +49,8 @@ export class TransferRateLimiter {
   private bytesPerMs = 0
   /** 下一次可以把数据交给下游的时刻（与 `clock.now()` 同一时基）。 */
   private nextAvailableAt = 0
+  /** 改速时唤醒当前正在等待配额的块，让它们按新速率重新排队。 */
+  private readonly waiters = new Set<() => void>()
 
   constructor(clock: RateLimiterClock = DEFAULT_CLOCK) {
     this.clock = clock
@@ -64,21 +66,86 @@ export class TransferRateLimiter {
       Math.max(TRANSFER_CONFIG.MIN_SPEED_LIMIT, value),
     )
     this.bytesPerMs = clamped / 1000
-    // 清空旧预约，否则上一档速率排下的等待会压住新速率。
+    // 清空旧预约，否则上一档速率排下的等待会压住新速率；同时唤醒已睡下的等待者重排。
     this.nextAvailableAt = 0
+    for (const wake of [...this.waiters]) wake()
   }
 
   /** 预约 `bytes` 字节的配额；等待时长含这块数据自身的传输时间，短传输也不会抢跑。 */
   async consume(bytes: number, signal: AbortSignal): Promise<void> {
-    if (this.bytesPerMs <= 0 || bytes <= 0) return
+    if (bytes <= 0) return
     signal.throwIfAborted()
 
-    const now = this.clock.now()
-    const startAt = Math.max(now, this.nextAvailableAt)
-    this.nextAvailableAt = startAt + bytes / this.bytesPerMs
+    for (;;) {
+      if (this.bytesPerMs <= 0) return
+      signal.throwIfAborted()
 
-    const waitMs = this.nextAvailableAt - now
-    if (waitMs < 1) return
-    await this.clock.sleep(waitMs, signal)
+      const now = this.clock.now()
+      const startAt = Math.max(now, this.nextAvailableAt)
+      const finishAt = startAt + bytes / this.bytesPerMs
+      this.nextAvailableAt = finishAt
+      const waitMs = finishAt - now
+      if (waitMs < 1) return
+
+      const changed = await this.waitOrRateChange(waitMs, signal)
+      if (!changed) return
+    }
+  }
+
+  /** 返回 true 表示等待期间速率变化，调用方需要按新速率重新预约；false 表示正常等待完成。 */
+  private waitOrRateChange(waitMs: number, signal: AbortSignal): Promise<boolean> {
+    return new Promise<boolean>((resolve, reject) => {
+      let settled = false
+      const wakeController = new AbortController()
+
+      const cleanup = (): void => {
+        this.waiters.delete(wake)
+        signal.removeEventListener('abort', onAbort)
+      }
+
+      const onAbort = (): void => {
+        if (settled) return
+        settled = true
+        cleanup()
+        wakeController.abort()
+        reject(abortError(signal))
+      }
+
+      const wake = (): void => {
+        if (settled) return
+        settled = true
+        cleanup()
+        wakeController.abort()
+        resolve(true)
+      }
+
+      if (signal.aborted) {
+        onAbort()
+        return
+      }
+
+      this.waiters.add(wake)
+      signal.addEventListener('abort', onAbort, { once: true })
+
+      const combined = AbortSignal.any([signal, wakeController.signal])
+      this.clock.sleep(waitMs, combined).then(
+        () => {
+          if (settled) return
+          settled = true
+          cleanup()
+          resolve(false)
+        },
+        (error: unknown) => {
+          if (settled) return
+          settled = true
+          cleanup()
+          if (signal.aborted) {
+            reject(abortError(signal))
+            return
+          }
+          reject(error instanceof Error ? error : new Error('rate limit wait failed'))
+        },
+      )
+    })
   }
 }

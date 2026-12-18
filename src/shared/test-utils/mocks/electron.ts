@@ -111,6 +111,10 @@ export const contextBridge = {
   exposeInMainWorld: vi.fn(),
 }
 
+export const webUtils = {
+  getPathForFile: vi.fn((file: unknown) => `/mock/path/${String(file)}`),
+}
+
 // === Clipboard ===
 export const clipboard = {
   writeText: vi.fn(() => Promise.resolve()),

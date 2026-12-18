@@ -31,7 +31,7 @@ interface QueuePanelHeaderProps {
   hasActiveTasks: boolean
   onTabChange: (direction: TransferDirection) => void
   onScopeChange: (scope: TransferScope) => void
-  onSort: (field: TransferSortField) => void
+  onSort: (field: TransferSortField, order: SortOrderWithDirection) => void
   onCancelAll: () => void
 }
 

@@ -9,11 +9,12 @@
 
 import { app, session } from 'electron'
 
-import { APP_NAME } from '@shared/constants/index.js'
+import { APP_NAME, rendererCsp } from '@shared/constants/index.js'
 import { initializeI18n } from '../i18n/index.js'
 import { setupIpcHandlers } from '../ipc/index.js'
 import { applyPersistedConcurrency, applyPersistedSpeedLimits } from '../services/transfer/index.js'
 import { getUiSettings, initializeStores } from '../stores/index.js'
+import { startCrashReporter } from '../utils/crash-reports.js'
 import { logger } from '../utils/index.js'
 import {
   createMainWindow,
@@ -22,7 +23,6 @@ import {
   setupTray,
   showMainWindow,
 } from './index.js'
-import { initCrashReporting } from './sentry.js'
 
 app.setName(APP_NAME)
 app.enableSandbox()
@@ -39,17 +39,15 @@ function acquireSingleInstanceLock(): boolean {
 function bootstrap(): void {
   logger.info('App ready, initializing...')
 
-  // 拒绝所有权限请求
+  // 拒绝所有权限请求与权限检查
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
     callback(false)
   })
+  session.defaultSession.setPermissionCheckHandler(() => false)
+  session.defaultSession.setDevicePermissionHandler(() => false)
 
-  // 通过 HTTP 头增强 CSP（开发环境放宽以支持 Vite HMR）
-  const isDev = !app.isPackaged
-  const scriptSrc = isDev ? "'self' 'unsafe-inline' 'unsafe-eval'" : "'self'"
-  const connectSrc = isDev ? "'self' ws://localhost:*" : "'self'"
-  const styleSrc = isDev ? "'self' 'unsafe-inline'" : "'self'"
-  const csp = `default-src 'self'; script-src ${scriptSrc}; style-src ${styleSrc}; img-src 'self' data:; font-src 'self'; connect-src ${connectSrc}; object-src 'none'; base-uri 'self'; form-action 'none'`
+  // 通过 HTTP 头增强 CSP（与 index.html meta 的生产/开发策略保持一致）
+  const csp = rendererCsp(!app.isPackaged)
 
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
     callback({
@@ -76,7 +74,7 @@ function start(): void {
     showMainWindow()
   })
 
-  initCrashReporting()
+  startCrashReporter()
   void app.whenReady().then(bootstrap)
   setupAppLifecycle()
 }

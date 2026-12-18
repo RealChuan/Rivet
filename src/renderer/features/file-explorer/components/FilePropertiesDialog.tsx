@@ -7,6 +7,7 @@ import { FILE_TYPE } from '@shared/constants/index.js'
 import { formatDate, formatFileSize } from '@shared/utils/index.js'
 import { FileIcon } from '../../../components/common/index.js'
 import { Button, DialogFooter, DialogHeader, GlassDialog } from '../../../components/ui/index.js'
+import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { cn } from '../../../utils/index.js'
 import { useSessionStore } from '../../session/stores/session.js'
 import { useFolderStats } from '../hooks/use-folder-stats.js'
@@ -199,7 +200,9 @@ const FilePropertiesDialogContent = ({
             {isError && (
               <div className="flex items-center gap-1.5 px-3 py-2 bg-danger-light/30 rounded-md border border-danger/10">
                 <AlertTriangle className="w-3.5 h-3.5 stroke-danger shrink-0" />
-                <span className="text-sm text-danger">{t(($) => $.properties.failed)}</span>
+                <span className="text-sm text-danger">
+                  {error ? resolveErrorMessage(t, error) : t(($) => $.properties.failed)}
+                </span>
               </div>
             )}
           </div>

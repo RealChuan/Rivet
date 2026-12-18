@@ -8,6 +8,7 @@ import type {
   TransferTask,
 } from '@shared/types/index.js'
 import {
+  ERROR_CODE,
   FILE_TYPE,
   MAX_FINISHED_TASKS,
   OPERATION_STATUS,
@@ -15,6 +16,7 @@ import {
   TRANSFER_DIRECTION,
 } from '@shared/constants/index.js'
 import { EVENT_CHANNEL } from '@shared/contract/events.contract.js'
+import { toAppError, type ErrorCode } from '@shared/domain/error.js'
 import type { FileProvider } from '../providers/types.js'
 import type {
   ExecutorHooks,
@@ -234,6 +236,7 @@ export class TransferService {
 
     task.status = OPERATION_STATUS.WAITING
     task.errorMessage = undefined
+    task.errorCode = undefined
     task.transferredSize = 0
     // 下载重试接着传：已落盘的文件跳过，半成品从断点续；上传仍是从头。
     task.resumeDownload = task.direction === TRANSFER_DIRECTION.DOWNLOAD
@@ -413,9 +416,14 @@ export class TransferService {
           this.createHooks(task),
         )
       } catch (error) {
+        const fallback =
+          task.direction === TRANSFER_DIRECTION.UPLOAD
+            ? ERROR_CODE.UPLOAD_ERROR
+            : ERROR_CODE.DOWNLOAD_ERROR
         outcome = {
           kind: 'failed',
           message: error instanceof Error ? error.message : String(error),
+          errorCode: toAppError(error, fallback).code,
         }
       }
 
@@ -446,7 +454,7 @@ export class TransferService {
             localPath: task.localPath,
             remotePath: task.remotePath,
           })
-          this.failTask(task, outcome.message)
+          this.failTask(task, outcome.message, outcome.errorCode)
           break
         case 'cancelled':
           this.removeTaskWithEvent(task)
@@ -471,12 +479,14 @@ export class TransferService {
     this.removeTask(task.id)
   }
 
-  private failTask(task: TransferTask, message: string): void {
+  private failTask(task: TransferTask, message: string, errorCode?: ErrorCode): void {
     task.status = OPERATION_STATUS.FAILED
     task.errorMessage = message
+    task.errorCode = errorCode
     this.emit(EVENT_CHANNEL.TASK_FAILED, {
       taskId: task.id,
       errorMessage: message,
+      ...(errorCode !== undefined ? { errorCode } : {}),
     })
     this.options.notify?.(task, 'failed')
     this.enforceFinishedLimit()

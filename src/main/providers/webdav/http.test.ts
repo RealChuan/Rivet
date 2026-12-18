@@ -1,7 +1,13 @@
 import type { Dispatcher } from 'undici'
 import http from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
-import { createDispatcher, WebdavHttpClient } from './http.js'
+import {
+  createDispatcher,
+  MAX_ERROR_BODY_BYTES,
+  MAX_SERVER_MESSAGE_LENGTH,
+  readLimitedResponseText,
+  WebdavHttpClient,
+} from './http.js'
 
 function basic(username: string, password: string): string {
   return `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`
@@ -237,6 +243,71 @@ describe('WebdavHttpClient', () => {
       await client.close()
       await server.close()
     }
+  })
+
+  it('过大的错误正文被截断，控制字符在进入日志前清除', async () => {
+    const noisyBody = `<html><body>${'x'.repeat(2048)}\u0000\u0007\u001b</body></html>`
+    const server = await startServer((_request, response) => {
+      response.writeHead(500, { 'content-type': 'text/html' })
+      response.end(noisyBody)
+    })
+    const client = new WebdavHttpClient({
+      baseUrl: server.baseUrl,
+      username: 'user',
+      password: 'pass',
+      rejectUnauthorized: true,
+    })
+
+    try {
+      const request = client.request('GET', '/boom')
+      await expect(request).rejects.toMatchObject({ code: 'CONN_FAILED' })
+      const error = await request.catch((reason: unknown) => reason)
+      const detail = (error as { detail?: { serverMessage?: string } }).detail
+      const message = detail?.serverMessage ?? ''
+      expect(message.length).toBeLessThanOrEqual(MAX_SERVER_MESSAGE_LENGTH + 1)
+      expect(message.endsWith('…')).toBe(true)
+      expect(/\p{Cc}/u.test(message)).toBe(false)
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
+  it('成功响应的正文超过上限时拒绝读取', async () => {
+    const server = await startServer((_request, response) => {
+      response.writeHead(207)
+      response.end('y'.repeat(MAX_ERROR_BODY_BYTES + 1))
+    })
+    const client = new WebdavHttpClient({
+      baseUrl: server.baseUrl,
+      username: 'user',
+      password: 'pass',
+      rejectUnauthorized: true,
+    })
+
+    try {
+      const response = await client.request('PROPFIND', '/dav')
+      await expect(response.text(MAX_ERROR_BODY_BYTES)).rejects.toMatchObject({
+        code: 'CONN_FAILED',
+      })
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  })
+
+  it('readLimitedResponseText 达到上限后停止读取并标记截断', async () => {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('abcdef'))
+        controller.enqueue(new TextEncoder().encode('ghijkl'))
+        controller.close()
+      },
+    })
+
+    const result = await readLimitedResponseText(stream, 8)
+
+    expect(result).toEqual({ text: 'abcdefgh', truncated: true })
   })
 
   it('signal 中止映射为 REQUEST_ABORTED', async () => {
