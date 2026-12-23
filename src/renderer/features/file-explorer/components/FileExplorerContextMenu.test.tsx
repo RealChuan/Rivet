@@ -51,6 +51,15 @@ const file: FileInfo = {
   isHidden: false,
 }
 
+const imageFile: FileInfo = {
+  name: 'photo.png',
+  type: 'file',
+  size: 2048,
+  modifyTime: 10,
+  absolutePath: '/photos/photo.png',
+  isHidden: false,
+}
+
 const baseProps: ComponentProps<typeof FileExplorerContextMenu> = {
   files: [],
   isEmptyArea: false,
@@ -68,6 +77,7 @@ const baseProps: ComponentProps<typeof FileExplorerContextMenu> = {
   onUploadFiles: vi.fn(),
   onUploadFolder: vi.fn(),
   onDownload: vi.fn(),
+  onViewImage: vi.fn(),
   onProperties: vi.fn(),
   onPermissions: vi.fn(),
   isSftp: true,
@@ -132,5 +142,36 @@ describe('FileExplorerContextMenu 快速操作', () => {
   it('多选文件夹不显示快速删除', () => {
     renderMenu({ files: [directory, otherDirectory] })
     expect(screen.queryByTestId('context-fast-delete')).toBeNull()
+  })
+})
+
+describe('FileExplorerContextMenu 图片查看', () => {
+  it('shows the view item for a single viewable image and invokes onViewImage', async () => {
+    const onViewImage = vi.fn()
+    renderMenu({ files: [imageFile], onViewImage })
+
+    const item = await screen.findByTestId('context-view-image')
+    fireEvent.click(item)
+
+    expect(onViewImage).toHaveBeenCalledWith(imageFile)
+  })
+
+  it('hides the view item for non-image files, directories and multiple selections', async () => {
+    const { unmount } = render(
+      <ContextMenuPrimitive.Root>
+        <ContextMenuPrimitive.Trigger>menu-a</ContextMenuPrimitive.Trigger>
+        <FileExplorerContextMenu {...baseProps} files={[file]} />
+      </ContextMenuPrimitive.Root>,
+    )
+    fireEvent.contextMenu(screen.getByText('menu-a'))
+    await screen.findByTestId('context-copy-path')
+    expect(screen.queryByTestId('context-view-image')).toBeNull()
+    unmount()
+
+    renderMenu({
+      files: [imageFile, { ...imageFile, name: 'b.png', absolutePath: '/photos/b.png' }],
+    })
+    await screen.findByTestId('context-copy-path')
+    expect(screen.queryByTestId('context-view-image')).toBeNull()
   })
 })

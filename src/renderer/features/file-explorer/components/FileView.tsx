@@ -12,6 +12,7 @@ import {
   PROTOCOL,
 } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
+import { isViewableImageFile } from '@shared/utils/index.js'
 import { dialogApi } from '../../../api/dialog.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
@@ -201,8 +202,16 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
     }
   }
 
+  const viewableImages = sortedFiles.filter((file) => isViewableImageFile(file))
+
   const handleActivate = (file: FileInfo) => {
-    handleDoubleClick(file)
+    if (file.type === FILE_TYPE.DIRECTORY) {
+      handleDoubleClick(file)
+      return
+    }
+    if (isViewableImageFile(file)) {
+      listState.openImageViewer(file)
+    }
   }
 
   const focusedEntry = sortedFiles.find((file) => file.absolutePath === selection.focusedPath)
@@ -527,6 +536,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
           copyMove={copyMove}
           isSftp={isSftp}
           isS3={isS3}
+          imageViewerFiles={viewableImages}
           onClearSelection={selection.clear}
         />
       </div>

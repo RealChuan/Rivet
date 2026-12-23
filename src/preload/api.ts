@@ -76,6 +76,12 @@ export const electronAPI = {
   hostKey: {
     trust: (record) => invoke('hostKey.trust', record),
   },
+  image: {
+    getThumbnail: (sessionId, file) => invoke('image.getThumbnail', sessionId, file),
+    putThumbnail: (sessionId, file, data) => invoke('image.putThumbnail', sessionId, file, data),
+    setActive: (sessionId, file) => invoke('image.setActive', sessionId, file),
+    saveAs: (sessionId, file) => invoke('image.saveAs', sessionId, file),
+  },
   window: {
     getState: () => invoke('window.getState'),
     minimize: () => send('window.minimize'),

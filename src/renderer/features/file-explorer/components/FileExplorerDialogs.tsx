@@ -9,6 +9,7 @@ import ConfirmationDialog from '../../../components/common/ConfirmationDialog.js
 import TextInputDialog from '../../../components/common/TextInputDialog.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
+import { ImageViewer } from '../../image-viewer/index.js'
 import { useConnectionBookmarks } from '../hooks/use-connection-bookmarks.js'
 import { useCopyPath } from '../hooks/use-copy-path.js'
 import { type UseFileCopyMoveReturn } from '../hooks/use-file-copy-move.js'
@@ -31,6 +32,7 @@ interface FileExplorerDialogsProps {
   copyMove: UseFileCopyMoveReturn
   isSftp?: boolean | undefined
   isS3?: boolean | undefined
+  imageViewerFiles: FileInfo[]
   onClearSelection: () => void
 }
 
@@ -41,6 +43,7 @@ export const FileExplorerDialogs = ({
   copyMove,
   isSftp,
   isS3,
+  imageViewerFiles,
   onClearSelection,
 }: FileExplorerDialogsProps) => {
   const { t } = useTranslation()
@@ -90,6 +93,9 @@ export const FileExplorerDialogs = ({
     permissionsDialogFile,
     openPermissionsDialog,
     closePermissionsDialog,
+    imageViewerPath,
+    openImageViewer,
+    closeImageViewer,
   } = listState
 
   const {
@@ -241,6 +247,16 @@ export const FileExplorerDialogs = ({
         }}
       />
 
+      {imageViewerPath && (
+        <ImageViewer
+          sessionId={sessionId}
+          files={imageViewerFiles}
+          initialPath={imageViewerPath}
+          onClose={closeImageViewer}
+          onDeleteImage={(file) => handleDelete([file])}
+        />
+      )}
+
       <FileExplorerContextMenu
         files={contextMenu?.files ?? []}
         isEmptyArea={contextMenu?.isEmptyArea ?? false}
@@ -267,6 +283,7 @@ export const FileExplorerDialogs = ({
             })),
           )
         }}
+        onViewImage={openImageViewer}
         onProperties={openPropertiesDialog}
         onPermissions={openPermissionsDialog}
         isSftp={isSftp}

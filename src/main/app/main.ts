@@ -12,6 +12,10 @@ import { app, session } from 'electron'
 import { APP_NAME, rendererCsp } from '@shared/constants/index.js'
 import { initializeI18n } from '../i18n/index.js'
 import { setupIpcHandlers } from '../ipc/index.js'
+import {
+  registerImageSchemePrivileges,
+  setupImageProtocol,
+} from '../protocol/image-protocol-register.js'
 import { applyPersistedConcurrency, applyPersistedSpeedLimits } from '../services/transfer/index.js'
 import { getUiSettings, initializeStores } from '../stores/index.js'
 import { startCrashReporter } from '../utils/crash-reports.js'
@@ -26,6 +30,7 @@ import {
 
 app.setName(APP_NAME)
 app.enableSandbox()
+registerImageSchemePrivileges()
 
 /** 配置是整份 JSON 原子写，两个进程会互相覆盖；第二次启动只唤起已有窗口。 */
 function acquireSingleInstanceLock(): boolean {
@@ -63,6 +68,7 @@ function bootstrap(): void {
   applyPersistedConcurrency()
   applyPersistedSpeedLimits()
   setupIpcHandlers()
+  setupImageProtocol()
   createMainWindow()
   setupTray({ onShow: showMainWindow, onQuit: requestQuitFromTray })
 }

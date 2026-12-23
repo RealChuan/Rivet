@@ -91,6 +91,12 @@ function createApiStub() {
     },
     dialog: { getPathForFile: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
     hostKey: { trust: vi.fn() },
+    image: {
+      getThumbnail: vi.fn(),
+      putThumbnail: vi.fn(),
+      setActive: vi.fn(),
+      saveAs: vi.fn(),
+    },
     system: {
       getTempDir: vi.fn(),
       getDownloadDir: vi.fn(),

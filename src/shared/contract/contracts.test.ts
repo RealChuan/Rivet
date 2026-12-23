@@ -5,6 +5,7 @@ import { configContract } from './config.contract.js'
 import { dialogContract } from './dialog.contract.js'
 import { eventsContract } from './events.contract.js'
 import { hostKeyContract } from './hostkey.contract.js'
+import { imageContract } from './image.contract.js'
 import { invokeContract, oneWayContract } from './index.js'
 import { protocolContract } from './protocol.contract.js'
 import { systemContract } from './system.contract.js'
@@ -36,6 +37,15 @@ describe('通道契约', () => {
 
   it('hostKey 契约', () => {
     expect(Object.keys(hostKeyContract)).toEqual(['hostKey.trust'])
+  })
+
+  it('image 契约', () => {
+    expect(Object.keys(imageContract)).toEqual([
+      'image.getThumbnail',
+      'image.putThumbnail',
+      'image.setActive',
+      'image.saveAs',
+    ])
   })
 
   it('protocol 契约', () => {
@@ -117,6 +127,7 @@ describe('通道契约', () => {
       ...Object.keys(configContract),
       ...Object.keys(dialogContract),
       ...Object.keys(hostKeyContract),
+      ...Object.keys(imageContract),
       ...Object.keys(protocolContract),
       ...Object.keys(systemContract),
       ...Object.keys(terminalContract),

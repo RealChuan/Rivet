@@ -17,12 +17,14 @@ import {
   Lock,
   Link2,
   ChevronRight,
+  Eye,
 } from 'lucide-react'
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui'
 import { useTranslation } from 'react-i18next'
 
 import { FILE_TYPE } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
+import { isViewableImageFile } from '@shared/utils/index.js'
 import { cn } from '../../../utils/index.js'
 
 interface FileExplorerContextMenuProps {
@@ -44,6 +46,7 @@ interface FileExplorerContextMenuProps {
   onUploadFiles: () => void
   onUploadFolder: () => void
   onDownload: (files: FileInfo[]) => void
+  onViewImage: (file: FileInfo) => void
   onProperties: (file: FileInfo) => void
   /** 仅 SFTP 会话的单个条目可用 */
   onPermissions: (file: FileInfo) => void
@@ -73,6 +76,7 @@ export const FileExplorerContextMenu = ({
   onUploadFiles,
   onUploadFolder,
   onDownload,
+  onViewImage,
   onProperties,
   onPermissions,
   isSftp,
@@ -86,6 +90,7 @@ export const FileExplorerContextMenu = ({
 
   const singleItem = files.length === 1 ? files[0] : undefined
   const singleDirectory = singleItem?.type === FILE_TYPE.DIRECTORY ? singleItem : undefined
+  const singleViewableImage = singleItem && isViewableImageFile(singleItem) ? singleItem : undefined
   const bookmarked = singleDirectory ? isBookmarked(singleDirectory) : false
 
   const itemClass = cn(
@@ -140,6 +145,19 @@ export const FileExplorerContextMenu = ({
           </>
         ) : (
           <>
+            {singleViewableImage && (
+              <>
+                <ContextMenuPrimitive.Item
+                  data-testid="context-view-image"
+                  className={itemClass}
+                  onSelect={() => onViewImage(singleViewableImage)}
+                >
+                  <Eye className="w-3.5 h-3.5 stroke-current stroke-2" />
+                  {t(($) => $.imageViewer.open)}
+                </ContextMenuPrimitive.Item>
+                <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
+              </>
+            )}
             <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onCut(files)}>
               <Scissors className="w-3.5 h-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.cut)} {files.length > 1 ? `(${files.length})` : ''}

@@ -1,3 +1,5 @@
+import { imageMimeTypeOf } from '@shared/utils/index.js'
+
 /** 文本类型带 charset，否则浏览器按本地编码猜，中文会乱码。 */
 const CONTENT_TYPES: Readonly<Record<string, string>> = {
   txt: 'text/plain; charset=utf-8',
@@ -14,15 +16,6 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   yml: 'text/yaml; charset=utf-8',
   yaml: 'text/yaml; charset=utf-8',
   pdf: 'application/pdf',
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  bmp: 'image/bmp',
-  ico: 'image/x-icon',
-  svg: 'image/svg+xml',
   mp4: 'video/mp4',
   webm: 'video/webm',
   mov: 'video/quicktime',
@@ -45,5 +38,6 @@ export function contentTypeOf(key: string): string {
   const dot = name.lastIndexOf('.')
   if (dot <= 0) return DEFAULT_CONTENT_TYPE
 
-  return CONTENT_TYPES[name.slice(dot + 1).toLowerCase()] ?? DEFAULT_CONTENT_TYPE
+  const extension = name.slice(dot + 1).toLowerCase()
+  return imageMimeTypeOf(name) ?? CONTENT_TYPES[extension] ?? DEFAULT_CONTENT_TYPE
 }

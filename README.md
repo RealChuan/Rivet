@@ -7,6 +7,7 @@ Rivet 是一个跨平台（Windows / macOS / Linux）的远程服务器桌面文
 
 - 简体中文 | [English](README.en.md)
 - [架构说明](docs/architecture.md)
+- [传输子系统架构](docs/transfers.md)
 - [开发约定](AGENTS.md)
 
 ![Rivet 截图](docs/images/rivet.png)
