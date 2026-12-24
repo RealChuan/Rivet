@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, GlassDialog } from '../../../components/ui/index.js'
 import { cn } from '../../../utils/index.js'
+import AppearanceSection from './AppearanceSection.js'
 import FilesSection from './FilesSection.js'
 import GeneralSection from './GeneralSection.js'
 import MaintenanceSection from './MaintenanceSection.js'
@@ -11,6 +12,7 @@ import TransferSection from './TransferSection.js'
 
 const SETTINGS_SECTION = {
   GENERAL: 'general',
+  APPEARANCE: 'appearance',
   TRANSFER: 'transfer',
   FILES: 'files',
   TERMINAL: 'terminal',
@@ -34,6 +36,7 @@ export const SettingsDialog = ({ open, onClose }: SettingsDialogProps) => {
 
   const sections = [
     { id: SETTINGS_SECTION.GENERAL, label: t(($) => $.settings.general) },
+    { id: SETTINGS_SECTION.APPEARANCE, label: t(($) => $.settings.appearance.title) },
     { id: SETTINGS_SECTION.TRANSFER, label: t(($) => $.settings.transfer) },
     { id: SETTINGS_SECTION.FILES, label: t(($) => $.settings.files) },
     { id: SETTINGS_SECTION.TERMINAL, label: t(($) => $.settings.terminal) },
@@ -86,6 +89,7 @@ export const SettingsDialog = ({ open, onClose }: SettingsDialogProps) => {
           {/* 给滚动条留位置，gutter 固定避免切换分区时横跳 */}
           <div className="flex-1 min-w-0 overflow-y-auto pl-1 pr-3 [scrollbar-gutter:stable]">
             {active === SETTINGS_SECTION.GENERAL && <GeneralSection />}
+            {active === SETTINGS_SECTION.APPEARANCE && <AppearanceSection />}
             {active === SETTINGS_SECTION.TRANSFER && <TransferSection />}
             {active === SETTINGS_SECTION.FILES && <FilesSection />}
             {active === SETTINGS_SECTION.TERMINAL && <TerminalSection />}

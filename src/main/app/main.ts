@@ -7,17 +7,22 @@
  * 3. 创建唯一主窗口
  */
 
-import { app, session } from 'electron'
+import { app, session, type WebContents } from 'electron'
 
 import { APP_NAME, rendererCsp } from '@shared/constants/index.js'
 import { initializeI18n } from '../i18n/index.js'
 import { setupIpcHandlers } from '../ipc/index.js'
+import {
+  registerImageSchemePrivileges,
+  setupImageProtocol,
+} from '../protocol/image-protocol-register.js'
 import { applyPersistedConcurrency, applyPersistedSpeedLimits } from '../services/transfer/index.js'
 import { getUiSettings, initializeStores } from '../stores/index.js'
 import { startCrashReporter } from '../utils/crash-reports.js'
 import { logger } from '../utils/index.js'
 import {
   createMainWindow,
+  getMainWindow,
   requestQuitFromTray,
   setupAppLifecycle,
   setupTray,
@@ -26,6 +31,7 @@ import {
 
 app.setName(APP_NAME)
 app.enableSandbox()
+registerImageSchemePrivileges()
 
 /** 配置是整份 JSON 原子写，两个进程会互相覆盖；第二次启动只唤起已有窗口。 */
 function acquireSingleInstanceLock(): boolean {
@@ -39,11 +45,15 @@ function acquireSingleInstanceLock(): boolean {
 function bootstrap(): void {
   logger.info('App ready, initializing...')
 
-  // 拒绝所有权限请求与权限检查
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
-    callback(false)
+  // 拒绝所有权限，仅主窗口可枚举本机字体（设置里的基础字体列表）
+  const isLocalFontsAllowed = (webContents: WebContents | null, permission: string): boolean =>
+    permission === 'local-fonts' && getMainWindow()?.webContents === webContents
+  session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
+    callback(isLocalFontsAllowed(webContents, permission))
   })
-  session.defaultSession.setPermissionCheckHandler(() => false)
+  session.defaultSession.setPermissionCheckHandler((webContents, permission) =>
+    isLocalFontsAllowed(webContents, permission),
+  )
   session.defaultSession.setDevicePermissionHandler(() => false)
 
   // 通过 HTTP 头增强 CSP（与 index.html meta 的生产/开发策略保持一致）
@@ -63,6 +73,7 @@ function bootstrap(): void {
   applyPersistedConcurrency()
   applyPersistedSpeedLimits()
   setupIpcHandlers()
+  setupImageProtocol()
   createMainWindow()
   setupTray({ onShow: showMainWindow, onQuit: requestQuitFromTray })
 }

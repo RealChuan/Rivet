@@ -6,6 +6,7 @@ import {
   SUPPORTED_LANGUAGE,
   TERMINAL_FONT_SIZE,
   TRANSFER_CONFIG,
+  UI_FONT_SIZE,
   type SortOrder,
   type SupportedLanguageLiteral,
 } from '@shared/constants/index.js'
@@ -92,6 +93,11 @@ export function setUiSettings(value: UiSettings): Result<void, ErrorInfo> {
         terminalFontSize: Math.min(
           TERMINAL_FONT_SIZE.MAX,
           Math.max(TERMINAL_FONT_SIZE.MIN, Math.round(value.terminalFontSize)),
+        ),
+        fontFamily: value.fontFamily,
+        minFontSize: Math.min(
+          UI_FONT_SIZE.MAX,
+          Math.max(UI_FONT_SIZE.MIN, Math.round(value.minFontSize)),
         ),
       },
     }))

@@ -10,6 +10,16 @@ export type ResolvedTheme = typeof THEME.LIGHT | typeof THEME.DARK
 export const DEFAULT_THEME_VALUE = THEME.SYSTEM
 export const THEME_VALUES: Theme[] = [THEME.LIGHT, THEME.DARK, THEME.SYSTEM]
 
+/** 界面基础字体族：默认是随应用打包的 Geist，可改为任意系统字体族名。 */
+export const DEFAULT_UI_FONT_FAMILY = 'Geist Variable'
+
+/** 界面最小字号（px）：默认 12 与最小档 token 一致，其余字号按 所选 / DEFAULT 等比缩放。 */
+export const UI_FONT_SIZE = {
+  MIN: 10,
+  MAX: 20,
+  DEFAULT: 12,
+} as const
+
 export const TOAST_TYPE = {
   SUCCESS: 'success',
   ERROR: 'error',

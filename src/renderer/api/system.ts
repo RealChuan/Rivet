@@ -12,11 +12,9 @@ export const systemApi = {
 
   getLogDir: async (): Promise<string> => unwrap(await window.electronAPI.system.getLogDir()),
 
-  getLogCacheSize: async (): Promise<number> =>
-    unwrap(await window.electronAPI.system.getLogCacheSize()),
+  getCacheSize: async (): Promise<number> => unwrap(await window.electronAPI.system.getCacheSize()),
 
-  clearLogCache: async (): Promise<number> =>
-    unwrap(await window.electronAPI.system.clearLogCache()),
+  clearCache: async (): Promise<number> => unwrap(await window.electronAPI.system.clearCache()),
 
   openLogDir: async (): Promise<void> => unwrap(await window.electronAPI.system.openLogDir()),
 }

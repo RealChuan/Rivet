@@ -91,14 +91,20 @@ function createApiStub() {
     },
     dialog: { getPathForFile: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
     hostKey: { trust: vi.fn() },
+    image: {
+      getThumbnail: vi.fn(),
+      putThumbnail: vi.fn(),
+      setActive: vi.fn(),
+      saveAs: vi.fn(),
+    },
     system: {
       getTempDir: vi.fn(),
       getDownloadDir: vi.fn(),
       supportsGlass: vi.fn(),
       generateUuid: vi.fn(),
       getLogDir: vi.fn(),
-      getLogCacheSize: vi.fn(),
-      clearLogCache: vi.fn(),
+      getCacheSize: vi.fn(),
+      clearCache: vi.fn(),
       openLogDir: vi.fn(),
     },
     terminal: {

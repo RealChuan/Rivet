@@ -166,6 +166,8 @@
       "HOST_KEY_ERROR": "Host key verification failed",
       "HOST_KEY_MISMATCH": "Host key changed; connection blocked",
       "HOST_KEY_UNKNOWN": "Unknown host key; confirm it before connecting",
+      "IMAGE_CACHE_MISS": "Image cache expired; reopen the image",
+      "IMAGE_LOAD_FAILED": "Unable to display this image",
       "INVALID_CONFIG": "Invalid configuration",
       "INVALID_STATE": "Operation is not allowed in the current state",
       "KEY_FILE_UNREADABLE": "Cannot read the private key file",
@@ -191,6 +193,7 @@
       "RENAME_TIMEOUT": "Rename timed out",
       "REQUEST_ABORTED": "Request cancelled",
       "REQUEST_TIMEOUT": "Request timed out",
+      "SAVE_ERROR": "Failed to save file",
       "SELF_CONTAINED": "Cannot operate on itself or its subfolder",
       "SESSION_CLOSING": "Session is closing",
       "SESSION_NOT_FOUND": "Session not found",
@@ -276,6 +279,45 @@
       "unknownTitle": "Verify Host Key",
       "unknownWarning": "You are connecting to this server for the first time. Verify the host key fingerprint below matches the one provided by your server administrator."
     },
+    "imageViewer": {
+      "actualSize": "Actual size",
+      "deleteConfirmMessage": "Delete \"{{name}}\"? This cannot be undone.",
+      "description": "View images with zoom, rotation and folder navigation",
+      "fitToWindow": "Fit to window",
+      "hideSidebar": "Hide sidebar",
+      "info": {
+        "animation": "Animation",
+        "aspectRatio": "Aspect ratio",
+        "colorSpace": "Color space",
+        "dimensions": "Dimensions",
+        "fileSize": "File size",
+        "format": "Format",
+        "frames_one": "imageViewer.info.frames",
+        "frames_other": "imageViewer.info.frames",
+        "megapixels": "Megapixels",
+        "modified": "Modified",
+        "static": "Still image",
+        "title": "Image info",
+        "toggle": "Expand or collapse image info"
+      },
+      "listTitle": "Images in folder",
+      "loading": "Loading…",
+      "next": "Next image",
+      "open": "View",
+      "position": "Image {{current}} of {{total}}",
+      "previous": "Previous image",
+      "retry": "Retry",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "saveAs": "Save as",
+      "savedAs": "Saved as {{name}}",
+      "saveDisabledLoading": "Save as is available once the image has loaded",
+      "saveUnavailable": "Image cache unavailable; cannot save as",
+      "saving": "Saving…",
+      "showSidebar": "Show sidebar",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
+    },
     "language": {
       "chinese": "中文",
       "english": "English",
@@ -324,10 +366,23 @@
       "size": "Size"
     },
     "settings": {
+      "appearance": {
+        "fontFamily": {
+          "empty": "No matching fonts",
+          "hint": "Font used for interface text; the terminal monospace font is unchanged",
+          "label": "Base font",
+          "search": "Search fonts"
+        },
+        "minFontSize": {
+          "hint": "Smallest interface text size; other sizes scale proportionally",
+          "label": "Minimum font size"
+        },
+        "title": "Appearance"
+      },
       "cache": {
-        "clear": "Clear old logs",
+        "clear": "Clear cache",
         "clearSuccess": "Freed {{size}}",
-        "hint": "Only older and archived logs are removed; the active log is kept",
+        "hint": "Clearing local cache frees disk space without affecting connections or saved files",
         "size": "Cache size"
       },
       "closeBehavior": {

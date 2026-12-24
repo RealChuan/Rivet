@@ -4,6 +4,7 @@ import { setupClipboardIpcHandlers } from './clipboard.js'
 import { setupConfigIpcHandlers } from './config.js'
 import { setupDialogIpcHandlers } from './dialog.js'
 import { setupHostKeyIpcHandlers } from './host-key.js'
+import { setupImageIpcHandlers } from './image.js'
 import { setupProtocolIpcHandlers } from './protocol.js'
 import { setupSystemIpcHandlers } from './system.js'
 import { setupTerminalIpcHandlers } from './terminal.js'
@@ -17,6 +18,7 @@ export function setupIpcHandlers(): void {
   setupConfigIpcHandlers()
   setupDialogIpcHandlers()
   setupHostKeyIpcHandlers()
+  setupImageIpcHandlers()
   setupSystemIpcHandlers()
   setupTerminalIpcHandlers()
   setupTransferIpcHandlers()

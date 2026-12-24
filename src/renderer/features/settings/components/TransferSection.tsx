@@ -74,7 +74,7 @@ const SpeedField = ({ testId, label, value, onChange }: SpeedFieldProps) => {
         }}
         className="w-full pl-3 pr-10 text-right text-xs tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
       />
-      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-text-muted">
+      <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-2xs text-text-muted">
         KB/s
       </span>
     </div>

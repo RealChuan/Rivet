@@ -33,6 +33,12 @@ export interface UiSettings {
 
   /** 终端字号（px） */
   terminalFontSize: number
+
+  /** 界面基础字体族名（CSS font-family 名称），终端等宽字体不受影响 */
+  fontFamily: string
+
+  /** 界面最小字号（px），其余字号按比例缩放 */
+  minFontSize: number
 }
 
 /**
