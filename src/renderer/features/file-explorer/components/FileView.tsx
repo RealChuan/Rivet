@@ -12,7 +12,7 @@ import {
   PROTOCOL,
 } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
-import { isViewableImageFile } from '@shared/utils/index.js'
+import { isPlayableMediaFile, isViewableImageFile } from '@shared/utils/index.js'
 import { dialogApi } from '../../../api/dialog.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
@@ -33,6 +33,7 @@ import {
   useFileDragSelect,
   useFileListState,
   useFileSort,
+  useMpvPlayback,
   useSelection,
   useVirtualRows,
 } from '../hooks/index.js'
@@ -127,6 +128,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
 
   const { actualColumnWidths, handleResizeStart, containerRef, resetColumnWidths } =
     useColumnResizing({ isSftp })
+  const { play: playMedia } = useMpvPlayback(sessionId)
   const { handleDoubleClick, handleParentDirectory } = useDirectoryNavigation(
     sessionId,
     currentPath,
@@ -203,6 +205,10 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
   }
 
   const viewableImages = sortedFiles.filter((file) => isViewableImageFile(file))
+  const playableMediaFiles = useMemo(
+    () => sortedFiles.filter((file) => isPlayableMediaFile(file)),
+    [sortedFiles],
+  )
 
   const handleActivate = (file: FileInfo) => {
     if (file.type === FILE_TYPE.DIRECTORY) {
@@ -211,6 +217,13 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
     }
     if (isViewableImageFile(file)) {
       listState.openImageViewer(file)
+      return
+    }
+    if (isPlayableMediaFile(file)) {
+      void playMedia(
+        playableMediaFiles.map((entry) => entry.absolutePath),
+        file.absolutePath,
+      )
     }
   }
 
@@ -537,6 +550,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
           isSftp={isSftp}
           isS3={isS3}
           imageViewerFiles={viewableImages}
+          playableMediaFiles={playableMediaFiles}
           onClearSelection={selection.clear}
         />
       </div>

@@ -181,6 +181,8 @@ export default interface Resources {
       "MKDIR_TIMEOUT": "Creating the folder timed out",
       "MOVE_ABORTED": "Move was cancelled",
       "MOVE_ERROR": "Move failed",
+      "MPV_LAUNCH_FAILED": "Failed to launch mpv",
+      "MPV_NOT_CONFIGURED": "mpv executable path is not configured. Configure it in Settings.",
       "NOT_FOUND": "Target not found",
       "NOT_SUPPORTED": "The server does not support this operation",
       "PASSPHRASE_REQUIRED": "Key passphrase is required",
@@ -210,16 +212,18 @@ export default interface Resources {
       "action": {
         "copy": "Copy",
         "copyPath": "Copy Path",
+        "copyPlayAddress": "Copy playback address",
         "copyTo": "Copy to...",
         "cut": "Cut",
         "download": "Download",
         "fastCopy": "Fast copy (cp -a)",
         "fastDelete": "Fast delete (rm -rf)",
-        "fastOps": "Fast operations (shell)",
+        "more": "More",
         "moveTo": "Move to...",
         "newFolder": "New Folder",
         "paste": "Paste",
         "permissions": "Permissions...",
+        "playWithMpv": "Play with mpv",
         "properties": "Properties",
         "rename": "Rename",
         "shareLink": "Copy Share Link",
@@ -395,7 +399,19 @@ export default interface Resources {
         "open": "Open containing folder"
       },
       "maintenance": "Maintenance",
+      "mpvArgs": {
+        "hint": "One argument per line, passed directly to mpv; your mpv configuration still applies.",
+        "label": "Additional arguments",
+        "placeholder": "--hwdec=auto-safe\n--vo=gpu-next"
+      },
+      "mpvPath": {
+        "browse": "Browse",
+        "hint": "Local mpv binary used to play audio and video; leave empty to be prompted to configure it.",
+        "label": "mpv executable path",
+        "placeholder": "e.g. C:\\mpv\\mpv.exe"
+      },
       "open": "Settings",
+      "playback": "Playback",
       "terminal": "Terminal",
       "terminalFontSize": {
         "hint": "Affects the terminal only; the file list keeps its own size.",
@@ -501,6 +517,7 @@ export default interface Resources {
       "fastDeleteSuccess": "Fast delete completed",
       "moveFailed": "Move failed",
       "moveSuccess": "Moved successfully",
+      "mpvCopyAddressSuccess": "Playback address copied",
       "partialFailure": "{{failed}}: {{count}} failed, first {{name}} ({{message}})" | "{{failed}}: {{count}} failed, first {{name}} ({{message}})",
       "permissionsSuccess": "Permissions updated",
       "refreshFailed": "Refresh failed",

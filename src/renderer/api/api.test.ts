@@ -5,6 +5,7 @@ import { clipboardApi } from './clipboard.js'
 import { configApi } from './config.js'
 import { dialogApi } from './dialog.js'
 import { hostKeyApi } from './hostKey.js'
+import { mpvApi } from './mpv.js'
 import { protocolApi } from './protocol.js'
 import { ApiError } from './result.js'
 import { systemApi } from './system.js'
@@ -91,6 +92,7 @@ function createApiStub() {
     },
     dialog: { getPathForFile: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
     hostKey: { trust: vi.fn() },
+    mpv: { play: vi.fn(), getPlayAddress: vi.fn() },
     image: {
       getThumbnail: vi.fn(),
       putThumbnail: vi.fn(),
@@ -324,5 +326,24 @@ describe('其他命名空间的薄契约', () => {
 
     expect(api.protocol.chmod).toHaveBeenCalledWith('s1', FILE, 0o755)
     expect(api.protocol.shareLink).toHaveBeenCalledWith('s1', FILE, 3600)
+  })
+})
+
+describe('mpvApi', () => {
+  it('play 成功时解包 void', async () => {
+    api.mpv.play.mockResolvedValue({ success: true, value: undefined, error: null })
+
+    await expect(mpvApi.play('s1', ['/a.mp4'], '/a.mp4')).resolves.toBeUndefined()
+    expect(api.mpv.play).toHaveBeenCalledWith('s1', ['/a.mp4'], '/a.mp4')
+  })
+
+  it('getPlayAddress 返回地址失败时抛 ApiError', async () => {
+    api.mpv.getPlayAddress.mockResolvedValue({
+      success: false,
+      value: null,
+      error: { code: 'INVALID_CONFIG', message: 'bad config' },
+    })
+
+    await expect(mpvApi.getPlayAddress('s1', '/a.mp4')).rejects.toBeInstanceOf(ApiError)
   })
 })

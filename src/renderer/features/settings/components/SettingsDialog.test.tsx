@@ -13,6 +13,7 @@ const systemApiMock = vi.hoisted(() => ({
 }))
 
 const configApiMock = vi.hoisted(() => ({
+  get: vi.fn(() => Promise.resolve(null)),
   set: vi.fn(() => Promise.resolve()),
 }))
 
@@ -45,6 +46,7 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('settings.transfer')).not.toBeNull()
     expect(screen.getByText('settings.files')).not.toBeNull()
     expect(screen.getByText('settings.terminal')).not.toBeNull()
+    expect(screen.getByText('settings.playback')).not.toBeNull()
     expect(screen.getByText('settings.maintenance')).not.toBeNull()
   })
 
@@ -89,6 +91,15 @@ describe('SettingsDialog', () => {
     expect(screen.getByTestId('upload-speed-limit')).not.toBeNull()
     expect(screen.getByTestId('download-speed-limit')).not.toBeNull()
     expect(screen.getByText('settings.transferNote')).not.toBeNull()
+  })
+
+  it('切到播放器分区展示 mpv 路径与参数', async () => {
+    render(<SettingsDialog open onClose={vi.fn()} />)
+
+    await userEvent.click(screen.getByText('settings.playback'))
+
+    expect(screen.getByTestId('mpv-path')).not.toBeNull()
+    expect(screen.getByTestId('mpv-args')).not.toBeNull()
   })
 
   it('切到文件分区展示隐藏文件开关', async () => {

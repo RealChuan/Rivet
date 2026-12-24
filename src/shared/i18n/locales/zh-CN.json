@@ -180,6 +180,8 @@
       "MKDIR_TIMEOUT": "新建文件夹超时",
       "MOVE_ABORTED": "移动已取消",
       "MOVE_ERROR": "移动失败",
+      "MPV_LAUNCH_FAILED": "启动 mpv 失败",
+      "MPV_NOT_CONFIGURED": "尚未配置 mpv 可执行文件路径，请在设置中配置",
       "NOT_FOUND": "目标不存在",
       "NOT_SUPPORTED": "当前服务器不支持此操作",
       "PASSPHRASE_REQUIRED": "需要私钥口令",
@@ -209,16 +211,18 @@
       "action": {
         "copy": "复制",
         "copyPath": "复制路径",
+        "copyPlayAddress": "复制播放地址",
         "copyTo": "复制到...",
         "cut": "剪切",
         "download": "下载",
         "fastCopy": "快速复制 (cp -a)",
         "fastDelete": "快速删除 (rm -rf)",
-        "fastOps": "快速操作 (Shell)",
+        "more": "更多",
         "moveTo": "移动到...",
         "newFolder": "新建文件夹",
         "paste": "粘贴",
         "permissions": "权限…",
+        "playWithMpv": "用 mpv 播放",
         "properties": "属性",
         "rename": "重命名",
         "shareLink": "复制分享链接",
@@ -394,7 +398,19 @@
         "open": "打开所在位置"
       },
       "maintenance": "维护",
+      "mpvArgs": {
+        "hint": "每行一个参数，直接传给 mpv；不会覆盖你自己的 mpv 配置。",
+        "label": "附加启动参数",
+        "placeholder": "--hwdec=auto-safe\n--vo=gpu-next"
+      },
+      "mpvPath": {
+        "browse": "浏览",
+        "hint": "用于播放音视频的本地 mpv 程序路径；留空时播放会提示先配置。",
+        "label": "mpv 可执行文件路径",
+        "placeholder": "例如 C:\\mpv\\mpv.exe"
+      },
       "open": "设置",
+      "playback": "播放器",
       "terminal": "终端",
       "terminalFontSize": {
         "hint": "只影响终端，文件列表字号不跟着变。",
@@ -500,6 +516,7 @@
       "fastDeleteSuccess": "快速删除成功",
       "moveFailed": "移动失败",
       "moveSuccess": "移动成功",
+      "mpvCopyAddressSuccess": "播放地址已复制",
       "partialFailure": "{{failed}}：{{count}} 项失败，首个 {{name}}（{{message}}）",
       "permissionsSuccess": "权限已更新",
       "refreshFailed": "刷新失败",

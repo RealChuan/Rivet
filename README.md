@@ -35,6 +35,11 @@ Rivet 是一个跨平台（Windows / macOS / Linux）的远程服务器桌面文
 - 文件夹属性统计：文件数、文件夹数、总大小；状态栏显示选中文件的总大小与文件夹数量。
 - 上传 / 下载冲突处理：覆盖、跳过、保留两者，可应用到全部。
 
+### 查看
+
+- 图片查看：浮窗查看当前目录图片，支持缩放、旋转、图片信息、缩略图、另存为与删除。
+- 音视频播放：调用本机 mpv 播放远端音视频；设置页配置 mpv 路径与附加参数，一次载入当前已获取列表，并支持复制播放地址。
+
 ### 传输
 
 - 文件与文件夹的上传、下载，支持拖拽上传。
@@ -80,6 +85,7 @@ Rivet 是一个跨平台（Windows / macOS / Linux）的远程服务器桌面文
 | 桌面 | Electron、electron-forge                                                                    |
 | 界面 | React、TypeScript、Vite、Tailwind CSS、radix-ui、Zustand、TanStack Query / Virtual、i18next |
 | 协议 | ssh2、undici、fast-xml-parser、v9u-smb2、@aws-sdk/client-s3 与 s3-request-presigner         |
+| 播放 | 用户本机 mpv（外部进程，应用不内置、不代理解码与网络）                                      |
 | 日志 | electron-log（按天 + 按大小滚动）                                                           |
 
 ## 开发

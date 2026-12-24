@@ -56,3 +56,11 @@ export interface TransferSettings {
   /** 下载限速（字节/秒），`0` 表示不限速。 */
   maxDownloadBytesPerSecond: number
 }
+
+/**
+ * 外部播放器设置：仅 mpv 路径与附加启动参数。
+ */
+export interface PlayerSettings {
+  mpvPath: string
+  mpvArgs: string[]
+}

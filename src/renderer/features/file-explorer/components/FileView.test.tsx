@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SharedConstants from '@shared/constants/index.js'
@@ -49,6 +49,11 @@ const mockUi = {
 }
 
 const mockDragSelection = new Set<string>()
+
+const mockMpvPlayback = {
+  play: vi.fn(),
+  copyAddress: vi.fn(),
+}
 
 const mockCopyMove = {
   handleCopy: vi.fn(),
@@ -137,6 +142,7 @@ vi.mock('../hooks/index.js', async (importOriginal) => {
   return {
     ...actual,
     useDirectoryList: () => mockDirectory,
+    useMpvPlayback: () => mockMpvPlayback,
     useDirectoryInvalidation: () => ({
       invalidateSession: vi.fn(),
       markSessionStale: vi.fn(),
@@ -214,6 +220,8 @@ beforeEach(() => {
   mockCopyMove.canPaste = false
   mockCopyMove.cutPaths = new Set()
   mockUpdateCurrentPath.mockClear()
+  mockMpvPlayback.play.mockClear()
+  mockMpvPlayback.copyAddress.mockClear()
   useBookmarkStore.setState({ bookmarks: {} })
 })
 
@@ -402,6 +410,21 @@ describe('FileView', () => {
     expect(screen.getByTestId('file-explorer-count').textContent).toBe(
       'fileExplorerList.filteredCount',
     )
+  })
+
+  it('双击媒体文件用 mpv 播放当前列表中的媒体', () => {
+    mockDirectory.files = [
+      { ...FILE, name: 'a.mp4', type: 'file', absolutePath: '/a.mp4' },
+      { ...FILE, name: 'b.mkv', type: 'file', absolutePath: '/b.mkv' },
+      { ...FILE, name: 'note.txt', type: 'file', absolutePath: '/note.txt' },
+    ]
+    renderFileView()
+
+    const cell = cellByName('a.mp4')
+    if (!cell) throw new Error('missing media cell')
+    fireEvent.doubleClick(cell)
+
+    expect(mockMpvPlayback.play).toHaveBeenCalledWith(['/a.mp4', '/b.mkv'], '/a.mp4')
   })
 
   it('Enter 打开焦点目录', async () => {

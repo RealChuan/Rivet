@@ -41,6 +41,32 @@ describe('config-facade', () => {
     expect(setConfigurationValue(STORE_KEY.LAST_PATHS, { c1: 1 }).success).toBe(false)
   })
 
+  it('reads default player settings and rejects invalid player values', () => {
+    expect(getConfigurationValue(STORE_KEY.PLAYER)).toEqual({
+      success: true,
+      value: { mpvPath: '', mpvArgs: [] },
+      error: null,
+    })
+    expect(setConfigurationValue(STORE_KEY.PLAYER, { mpvPath: 1 }).success).toBe(false)
+    expect(setConfigurationValue(STORE_KEY.PLAYER, { mpvPath: '', mpvArgs: 'bad' }).success).toBe(
+      false,
+    )
+  })
+
+  it('round-trips normalized player settings', () => {
+    expect(
+      setConfigurationValue(STORE_KEY.PLAYER, {
+        mpvPath: ' /usr/bin/mpv ',
+        mpvArgs: [' --hwdec=auto-safe ', '', '  '],
+      }).success,
+    ).toBe(true)
+    expect(getConfigurationValue(STORE_KEY.PLAYER)).toEqual({
+      success: true,
+      value: { mpvPath: '/usr/bin/mpv', mpvArgs: ['--hwdec=auto-safe'] },
+      error: null,
+    })
+  })
+
   it('round-trips the last path per connection', () => {
     expect(setConfigurationValue(STORE_KEY.LAST_PATHS, { c1: '/home/user/work' }).success).toBe(
       true,

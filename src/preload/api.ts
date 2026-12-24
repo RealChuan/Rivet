@@ -82,6 +82,10 @@ export const electronAPI = {
     setActive: (sessionId, file) => invoke('image.setActive', sessionId, file),
     saveAs: (sessionId, file) => invoke('image.saveAs', sessionId, file),
   },
+  mpv: {
+    play: (sessionId, paths, startPath) => invoke('mpv.play', sessionId, paths, startPath),
+    getPlayAddress: (sessionId, path) => invoke('mpv.getPlayAddress', sessionId, path),
+  },
   window: {
     getState: () => invoke('window.getState'),
     minimize: () => send('window.minimize'),

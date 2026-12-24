@@ -12,6 +12,7 @@ import { app, session, type WebContents } from 'electron'
 import { APP_NAME, rendererCsp } from '@shared/constants/index.js'
 import { initializeI18n } from '../i18n/index.js'
 import { setupIpcHandlers } from '../ipc/index.js'
+import { cleanupMpvPlaylists } from '../mpv/playlist.js'
 import {
   registerImageSchemePrivileges,
   setupImageProtocol,
@@ -69,6 +70,7 @@ function bootstrap(): void {
   })
 
   initializeStores()
+  void cleanupMpvPlaylists(app.getPath('temp'))
   initializeI18n(getUiSettings().locale)
   applyPersistedConcurrency()
   applyPersistedSpeedLimits()

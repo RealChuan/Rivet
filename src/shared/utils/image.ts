@@ -6,15 +6,10 @@ import {
   VIEWABLE_IMAGE_MIME_TYPES,
 } from '../constants/image.js'
 import { FILE_TYPE } from '../constants/ui.js'
-
-function extensionOf(name: string): string | undefined {
-  const dot = name.lastIndexOf('.')
-  if (dot <= 0) return undefined
-  return name.slice(dot + 1).toLowerCase()
-}
+import { fileExtensionOf } from './path.js'
 
 export function imageMimeTypeOf(name: string): string | undefined {
-  const extension = extensionOf(name)
+  const extension = fileExtensionOf(name)
   if (!extension) return undefined
   return VIEWABLE_IMAGE_MIME_TYPES[extension]
 }
@@ -48,6 +43,6 @@ export function buildImageUrl(
 export function imageFormatLabelOf(name: string): string | undefined {
   const mimeType = imageMimeTypeOf(name)
   if (!mimeType) return undefined
-  const extension = extensionOf(name)
+  const extension = fileExtensionOf(name)
   return IMAGE_FORMAT_LABELS[mimeType] ?? extension?.toUpperCase()
 }

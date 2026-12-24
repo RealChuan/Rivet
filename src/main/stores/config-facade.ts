@@ -3,6 +3,7 @@ import {
   bookmarksSchema,
   connectionsFileSchema,
   lastPathsSchema,
+  playerSettingsSchema,
   transferSettingsSchema,
   uiSettingsSchema,
 } from '@shared/schemas/config.js'
@@ -12,11 +13,13 @@ import {
   getBookmarks,
   getConnectionSortOrder,
   getLastPaths,
+  getPlayerSettings,
   getTransferSettings,
   getUiSettings,
   setBookmarks,
   setConnectionSortOrder,
   setLastPaths,
+  setPlayerSettings,
   setTransferSettings,
   setUiSettings,
 } from './settings-repository.js'
@@ -35,6 +38,8 @@ export function getConfigurationValue(key: string): Result<unknown, ErrorInfo> {
       return ok(getBookmarks())
     case STORE_KEY.LAST_PATHS:
       return ok(getLastPaths())
+    case STORE_KEY.PLAYER:
+      return ok(getPlayerSettings())
     default:
       return invalid(`Unknown config key: ${key}`)
   }
@@ -71,6 +76,11 @@ export function setConfigurationValue(key: string, value: unknown): Result<void,
       const parsed = lastPathsSchema.safeParse(value)
       if (!parsed.success) return invalid('Invalid lastPaths value')
       return setLastPaths(parsed.data)
+    }
+    case STORE_KEY.PLAYER: {
+      const parsed = playerSettingsSchema.safeParse(value)
+      if (!parsed.success) return invalid('Invalid player settings value')
+      return setPlayerSettings(parsed.data)
     }
     default:
       return invalid(`Unknown config key: ${key}`)

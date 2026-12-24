@@ -12,19 +12,21 @@ import {
   Scissors,
   Star,
   Trash,
-  Zap,
   Info,
   Lock,
   Link2,
   ChevronRight,
   Eye,
+  Play,
+  Ellipsis,
 } from 'lucide-react'
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui'
+import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { FILE_TYPE } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
-import { isViewableImageFile } from '@shared/utils/index.js'
+import { isPlayableMediaFile, isViewableImageFile } from '@shared/utils/index.js'
 import { cn } from '../../../utils/index.js'
 
 interface FileExplorerContextMenuProps {
@@ -47,6 +49,8 @@ interface FileExplorerContextMenuProps {
   onUploadFolder: () => void
   onDownload: (files: FileInfo[]) => void
   onViewImage: (file: FileInfo) => void
+  onPlayWithMpv: (file: FileInfo) => void
+  onCopyPlayAddress: (file: FileInfo) => void
   onProperties: (file: FileInfo) => void
   /** 仅 SFTP 会话的单个条目可用 */
   onPermissions: (file: FileInfo) => void
@@ -77,6 +81,8 @@ export const FileExplorerContextMenu = ({
   onUploadFolder,
   onDownload,
   onViewImage,
+  onPlayWithMpv,
+  onCopyPlayAddress,
   onProperties,
   onPermissions,
   isSftp,
@@ -91,6 +97,7 @@ export const FileExplorerContextMenu = ({
   const singleItem = files.length === 1 ? files[0] : undefined
   const singleDirectory = singleItem?.type === FILE_TYPE.DIRECTORY ? singleItem : undefined
   const singleViewableImage = singleItem && isViewableImageFile(singleItem) ? singleItem : undefined
+  const singlePlayableMedia = singleItem && isPlayableMediaFile(singleItem) ? singleItem : undefined
   const bookmarked = singleDirectory ? isBookmarked(singleDirectory) : false
 
   const itemClass = cn(
@@ -100,15 +107,47 @@ export const FileExplorerContextMenu = ({
     'data-highlighted:bg-hover data-highlighted:outline-none',
     'focus-visible:outline-none',
   )
+  const primaryItemClass = cn(
+    'flex-1 min-w-14 px-2 py-1.5 text-xs text-text',
+    'bg-transparent border-none rounded-md',
+    'flex flex-col items-center justify-center gap-1 transition-colors',
+    'data-highlighted:bg-hover data-highlighted:outline-none',
+    'focus-visible:outline-none',
+  )
+  const menuContentClass = cn(
+    'bg-glass-bg rounded-md shadow-dropdown',
+    'border border-glass-border p-1 min-w-40 z-1000 animate-menu-in',
+  )
+
+  const hasMoreItems =
+    isSftp === true ||
+    singlePlayableMedia !== undefined ||
+    singleDirectory !== undefined ||
+    (singleItem !== undefined && isS3 === true && singleItem.type === FILE_TYPE.FILE)
+
+  const renderMoreMenu = (children: ReactNode) => (
+    <ContextMenuPrimitive.Sub>
+      <ContextMenuPrimitive.SubTrigger
+        data-testid="context-more"
+        className={cn(itemClass, 'justify-between')}
+      >
+        <span className="flex items-center gap-2">
+          <Ellipsis className="w-3.5 h-3.5 stroke-current stroke-2" />
+          {t(($) => $.file.action.more)}
+        </span>
+        <ChevronRight className="w-3.5 h-3.5 stroke-current stroke-2" />
+      </ContextMenuPrimitive.SubTrigger>
+      <ContextMenuPrimitive.Portal>
+        <ContextMenuPrimitive.SubContent className={menuContentClass}>
+          {children}
+        </ContextMenuPrimitive.SubContent>
+      </ContextMenuPrimitive.Portal>
+    </ContextMenuPrimitive.Sub>
+  )
 
   return (
     <ContextMenuPrimitive.Portal>
-      <ContextMenuPrimitive.Content
-        className={cn(
-          'bg-glass-bg rounded-md shadow-dropdown',
-          'border border-glass-border p-1 min-w-40 z-1000 animate-menu-in',
-        )}
-      >
+      <ContextMenuPrimitive.Content className={menuContentClass}>
         {isEmptyArea ? (
           <>
             <ContextMenuPrimitive.Item
@@ -145,27 +184,91 @@ export const FileExplorerContextMenu = ({
           </>
         ) : (
           <>
-            {singleViewableImage && (
-              <>
+            <div data-testid="context-primary-actions" className="flex items-stretch gap-0.5 pb-2">
+              <ContextMenuPrimitive.Item className={primaryItemClass} onSelect={() => onCut(files)}>
+                <Scissors className="w-4 h-4 stroke-current stroke-2" />
+                <span>
+                  {t(($) => $.file.action.cut)}
+                  {files.length > 1 ? ` (${files.length})` : ''}
+                </span>
+              </ContextMenuPrimitive.Item>
+              <ContextMenuPrimitive.Item
+                className={primaryItemClass}
+                onSelect={() => onCopy(files)}
+              >
+                <Copy className="w-4 h-4 stroke-current stroke-2" />
+                <span>
+                  {t(($) => $.file.action.copy)}
+                  {files.length > 1 ? ` (${files.length})` : ''}
+                </span>
+              </ContextMenuPrimitive.Item>
+              {files.length === 1 && (
                 <ContextMenuPrimitive.Item
-                  data-testid="context-view-image"
-                  className={itemClass}
-                  onSelect={() => onViewImage(singleViewableImage)}
+                  data-testid="context-rename"
+                  className={primaryItemClass}
+                  onSelect={() => {
+                    const file = files[0]
+                    if (file) onRename(file)
+                  }}
                 >
-                  <Eye className="w-3.5 h-3.5 stroke-current stroke-2" />
-                  {t(($) => $.imageViewer.open)}
+                  <Pencil className="w-4 h-4 stroke-current stroke-2" />
+                  <span>{t(($) => $.file.action.rename)}</span>
                 </ContextMenuPrimitive.Item>
-                <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
-              </>
+              )}
+              <ContextMenuPrimitive.Item
+                data-testid="context-delete"
+                className={cn(primaryItemClass, 'text-danger data-highlighted:bg-danger-light')}
+                onSelect={() => onDelete(files)}
+              >
+                <Trash className="w-4 h-4 stroke-current stroke-2" />
+                <span>
+                  {t(($) => $.common.action.delete)}
+                  {files.length > 1 ? ` (${files.length})` : ''}
+                </span>
+              </ContextMenuPrimitive.Item>
+            </div>
+            <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
+            {singleViewableImage && (
+              <ContextMenuPrimitive.Item
+                data-testid="context-view-image"
+                className={itemClass}
+                onSelect={() => onViewImage(singleViewableImage)}
+              >
+                <Eye className="w-3.5 h-3.5 stroke-current stroke-2" />
+                {t(($) => $.imageViewer.open)}
+              </ContextMenuPrimitive.Item>
             )}
-            <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onCut(files)}>
-              <Scissors className="w-3.5 h-3.5 stroke-current stroke-2" />
-              {t(($) => $.file.action.cut)} {files.length > 1 ? `(${files.length})` : ''}
+            {singlePlayableMedia && (
+              <ContextMenuPrimitive.Item
+                data-testid="context-play-mpv"
+                className={itemClass}
+                onSelect={() => onPlayWithMpv(singlePlayableMedia)}
+              >
+                <Play className="w-3.5 h-3.5 stroke-current stroke-2" />
+                {t(($) => $.file.action.playWithMpv)}
+              </ContextMenuPrimitive.Item>
+            )}
+            <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onDownload(files)}>
+              <Download className="w-3.5 h-3.5 stroke-current stroke-2" />
+              {t(($) => $.file.action.download)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
-            <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onCopy(files)}>
-              <Copy className="w-3.5 h-3.5 stroke-current stroke-2" />
-              {t(($) => $.file.action.copy)} {files.length > 1 ? `(${files.length})` : ''}
+            <ContextMenuPrimitive.Item
+              data-testid="context-copy-to"
+              className={itemClass}
+              onSelect={() => onCopyTo(files)}
+            >
+              <CopyPlus className="w-3.5 h-3.5 stroke-current stroke-2" />
+              {t(($) => $.file.action.copyTo)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
+            <ContextMenuPrimitive.Item
+              data-testid="context-move-to"
+              className={itemClass}
+              onSelect={() => onMoveTo(files)}
+            >
+              <FolderInput className="w-3.5 h-3.5 stroke-current stroke-2" />
+              {t(($) => $.file.action.moveTo)} {files.length > 1 ? `(${files.length})` : ''}
+            </ContextMenuPrimitive.Item>
+            <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
             <ContextMenuPrimitive.Item
               data-testid="context-copy-path"
               className={itemClass}
@@ -174,133 +277,95 @@ export const FileExplorerContextMenu = ({
               <ClipboardCopy className="w-3.5 h-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.copyPath)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
-            <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
-            <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onCopyTo(files)}>
-              <CopyPlus className="w-3.5 h-3.5 stroke-current stroke-2" />
-              {t(($) => $.file.action.copyTo)} {files.length > 1 ? `(${files.length})` : ''}
-            </ContextMenuPrimitive.Item>
-            <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onMoveTo(files)}>
-              <FolderInput className="w-3.5 h-3.5 stroke-current stroke-2" />
-              {t(($) => $.file.action.moveTo)} {files.length > 1 ? `(${files.length})` : ''}
-            </ContextMenuPrimitive.Item>
-            <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
-            <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onDownload(files)}>
-              <Download className="w-3.5 h-3.5 stroke-current stroke-2" />
-              {t(($) => $.file.action.download)} {files.length > 1 ? `(${files.length})` : ''}
-            </ContextMenuPrimitive.Item>
-            {files.length === 1 && (
+            {singleItem && (
+              <ContextMenuPrimitive.Item
+                data-testid="context-properties"
+                className={itemClass}
+                onSelect={() => onProperties(singleItem)}
+              >
+                <Info className="w-3.5 h-3.5 stroke-current stroke-2" />
+                {t(($) => $.file.action.properties)}
+              </ContextMenuPrimitive.Item>
+            )}
+            {hasMoreItems && (
               <>
                 <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
-                <ContextMenuPrimitive.Item
-                  data-testid="context-rename"
-                  className={itemClass}
-                  onSelect={() => {
-                    const file = files[0]
-                    if (file) onRename(file)
-                  }}
-                >
-                  <Pencil className="w-3.5 h-3.5 stroke-current stroke-2" />
-                  {t(($) => $.file.action.rename)}
-                </ContextMenuPrimitive.Item>
-              </>
-            )}
-            <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
-            <ContextMenuPrimitive.Item
-              data-testid="context-delete"
-              className={cn(itemClass, 'text-danger data-highlighted:bg-danger-light')}
-              onSelect={() => onDelete(files)}
-            >
-              <Trash className="w-3.5 h-3.5 stroke-current stroke-2" />
-              {t(($) => $.common.action.delete)} {files.length > 1 ? `(${files.length})` : ''}
-            </ContextMenuPrimitive.Item>
-            {isSftp && (
-              <ContextMenuPrimitive.Sub>
-                <ContextMenuPrimitive.SubTrigger
-                  data-testid="context-fast-ops"
-                  className={cn(itemClass, 'justify-between')}
-                >
-                  <span className="flex items-center gap-2">
-                    <Zap className="w-3.5 h-3.5 stroke-current stroke-2" />
-                    {t(($) => $.file.action.fastOps)}
-                  </span>
-                  <ChevronRight className="w-3.5 h-3.5 stroke-current stroke-2" />
-                </ContextMenuPrimitive.SubTrigger>
-                <ContextMenuPrimitive.Portal>
-                  <ContextMenuPrimitive.SubContent
-                    className={cn(
-                      'bg-glass-bg rounded-md shadow-dropdown',
-                      'border border-glass-border p-1 min-w-40 z-1000 animate-menu-in',
-                    )}
-                  >
-                    <ContextMenuPrimitive.Item
-                      data-testid="context-fast-copy"
-                      className={itemClass}
-                      onSelect={() => onFastCopyTo(files)}
-                    >
-                      <CopyPlus className="w-3.5 h-3.5 stroke-current stroke-2" />
-                      {t(($) => $.file.action.fastCopy)}{' '}
-                      {files.length > 1 ? `(${files.length})` : ''}
-                    </ContextMenuPrimitive.Item>
-                    {singleDirectory && (
+                {renderMoreMenu(
+                  <>
+                    {singlePlayableMedia && (
                       <ContextMenuPrimitive.Item
-                        data-testid="context-fast-delete"
-                        className={cn(itemClass, 'text-danger data-highlighted:bg-danger-light')}
-                        onSelect={() => onFastDelete(singleDirectory)}
+                        data-testid="context-copy-play-url"
+                        className={itemClass}
+                        onSelect={() => onCopyPlayAddress(singlePlayableMedia)}
                       >
-                        <Trash className="w-3.5 h-3.5 stroke-current stroke-2" />
-                        {t(($) => $.file.action.fastDelete)}
+                        <ClipboardCopy className="w-3.5 h-3.5 stroke-current stroke-2" />
+                        {t(($) => $.file.action.copyPlayAddress)}
                       </ContextMenuPrimitive.Item>
                     )}
-                  </ContextMenuPrimitive.SubContent>
-                </ContextMenuPrimitive.Portal>
-              </ContextMenuPrimitive.Sub>
-            )}
-            {singleItem && (
-              <>
-                <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
-                {isSftp && (
-                  <ContextMenuPrimitive.Item
-                    data-testid="context-permissions"
-                    className={itemClass}
-                    onSelect={() => onPermissions(singleItem)}
-                  >
-                    <Lock className="w-3.5 h-3.5 stroke-current stroke-2" />
-                    {t(($) => $.file.action.permissions)}
-                  </ContextMenuPrimitive.Item>
+                    {singleDirectory && (
+                      <ContextMenuPrimitive.Item
+                        data-testid="context-bookmark"
+                        className={itemClass}
+                        onSelect={() => onToggleBookmark(singleDirectory)}
+                      >
+                        <Star
+                          className={cn(
+                            'w-3.5 h-3.5 stroke-current stroke-2',
+                            bookmarked && 'fill-current text-accent',
+                          )}
+                        />
+                        {bookmarked ? t(($) => $.bookmarks.remove) : t(($) => $.bookmarks.add)}
+                      </ContextMenuPrimitive.Item>
+                    )}
+                    {singleItem && isS3 && singleItem.type === FILE_TYPE.FILE && (
+                      <ContextMenuPrimitive.Item
+                        data-testid="context-share-link"
+                        className={itemClass}
+                        onSelect={() => onShareLink(singleItem)}
+                      >
+                        <Link2 className="w-3.5 h-3.5 stroke-current stroke-2" />
+                        {t(($) => $.file.action.shareLink)}
+                      </ContextMenuPrimitive.Item>
+                    )}
+                    {singleItem && isSftp && (
+                      <ContextMenuPrimitive.Item
+                        data-testid="context-permissions"
+                        className={itemClass}
+                        onSelect={() => onPermissions(singleItem)}
+                      >
+                        <Lock className="w-3.5 h-3.5 stroke-current stroke-2" />
+                        {t(($) => $.file.action.permissions)}
+                      </ContextMenuPrimitive.Item>
+                    )}
+                    {isSftp && (
+                      <>
+                        <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
+                        <ContextMenuPrimitive.Item
+                          data-testid="context-fast-copy"
+                          className={itemClass}
+                          onSelect={() => onFastCopyTo(files)}
+                        >
+                          <CopyPlus className="w-3.5 h-3.5 stroke-current stroke-2" />
+                          {t(($) => $.file.action.fastCopy)}{' '}
+                          {files.length > 1 ? `(${files.length})` : ''}
+                        </ContextMenuPrimitive.Item>
+                        {singleDirectory && (
+                          <ContextMenuPrimitive.Item
+                            data-testid="context-fast-delete"
+                            className={cn(
+                              itemClass,
+                              'text-danger data-highlighted:bg-danger-light',
+                            )}
+                            onSelect={() => onFastDelete(singleDirectory)}
+                          >
+                            <Trash className="w-3.5 h-3.5 stroke-current stroke-2" />
+                            {t(($) => $.file.action.fastDelete)}
+                          </ContextMenuPrimitive.Item>
+                        )}
+                      </>
+                    )}
+                  </>,
                 )}
-                {isS3 && singleItem.type === FILE_TYPE.FILE && (
-                  <ContextMenuPrimitive.Item
-                    data-testid="context-share-link"
-                    className={itemClass}
-                    onSelect={() => onShareLink(singleItem)}
-                  >
-                    <Link2 className="w-3.5 h-3.5 stroke-current stroke-2" />
-                    {t(($) => $.file.action.shareLink)}
-                  </ContextMenuPrimitive.Item>
-                )}
-                {singleDirectory && (
-                  <ContextMenuPrimitive.Item
-                    data-testid="context-bookmark"
-                    className={itemClass}
-                    onSelect={() => onToggleBookmark(singleDirectory)}
-                  >
-                    <Star
-                      className={cn(
-                        'w-3.5 h-3.5 stroke-current stroke-2',
-                        bookmarked && 'fill-current text-accent',
-                      )}
-                    />
-                    {bookmarked ? t(($) => $.bookmarks.remove) : t(($) => $.bookmarks.add)}
-                  </ContextMenuPrimitive.Item>
-                )}
-                <ContextMenuPrimitive.Item
-                  data-testid="context-properties"
-                  className={itemClass}
-                  onSelect={() => onProperties(singleItem)}
-                >
-                  <Info className="w-3.5 h-3.5 stroke-current stroke-2" />
-                  {t(($) => $.file.action.properties)}
-                </ContextMenuPrimitive.Item>
               </>
             )}
           </>

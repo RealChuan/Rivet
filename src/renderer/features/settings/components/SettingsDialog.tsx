@@ -7,6 +7,7 @@ import AppearanceSection from './AppearanceSection.js'
 import FilesSection from './FilesSection.js'
 import GeneralSection from './GeneralSection.js'
 import MaintenanceSection from './MaintenanceSection.js'
+import PlaybackSection from './PlaybackSection.js'
 import TerminalSection from './TerminalSection.js'
 import TransferSection from './TransferSection.js'
 
@@ -15,6 +16,7 @@ const SETTINGS_SECTION = {
   APPEARANCE: 'appearance',
   TRANSFER: 'transfer',
   FILES: 'files',
+  PLAYBACK: 'playback',
   TERMINAL: 'terminal',
   MAINTENANCE: 'maintenance',
 } as const
@@ -39,6 +41,7 @@ export const SettingsDialog = ({ open, onClose }: SettingsDialogProps) => {
     { id: SETTINGS_SECTION.APPEARANCE, label: t(($) => $.settings.appearance.title) },
     { id: SETTINGS_SECTION.TRANSFER, label: t(($) => $.settings.transfer) },
     { id: SETTINGS_SECTION.FILES, label: t(($) => $.settings.files) },
+    { id: SETTINGS_SECTION.PLAYBACK, label: t(($) => $.settings.playback) },
     { id: SETTINGS_SECTION.TERMINAL, label: t(($) => $.settings.terminal) },
     { id: SETTINGS_SECTION.MAINTENANCE, label: t(($) => $.settings.maintenance) },
   ] as const
@@ -48,10 +51,10 @@ export const SettingsDialog = ({ open, onClose }: SettingsDialogProps) => {
       open={open}
       onClose={onClose}
       resizable
-      width={640}
-      height={400}
-      minWidth={520}
-      minHeight={300}
+      width={760}
+      height={520}
+      minWidth={600}
+      minHeight={360}
     >
       <div className="flex flex-col h-full min-h-0">
         <div className="flex items-center gap-2.5 shrink-0">
@@ -92,6 +95,7 @@ export const SettingsDialog = ({ open, onClose }: SettingsDialogProps) => {
             {active === SETTINGS_SECTION.APPEARANCE && <AppearanceSection />}
             {active === SETTINGS_SECTION.TRANSFER && <TransferSection />}
             {active === SETTINGS_SECTION.FILES && <FilesSection />}
+            {active === SETTINGS_SECTION.PLAYBACK && <PlaybackSection />}
             {active === SETTINGS_SECTION.TERMINAL && <TerminalSection />}
             {active === SETTINGS_SECTION.MAINTENANCE && <MaintenanceSection />}
           </div>

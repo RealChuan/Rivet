@@ -91,6 +91,11 @@ export const transferSettingsSchema = z.object({
     .max(TRANSFER_CONFIG.MAX_SPEED_LIMIT),
 })
 
+export const playerSettingsSchema = z.object({
+  mpvPath: z.string(),
+  mpvArgs: z.array(z.string()),
+})
+
 export const connectionSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
@@ -116,6 +121,7 @@ export const settingsFileSchema = z.object({
   schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
   ui: uiSettingsSchema,
   transfer: transferSettingsSchema,
+  player: playerSettingsSchema,
   connectionSortOrder: sortOrderSchema,
   bookmarks: bookmarksSchema,
   lastPaths: lastPathsSchema,

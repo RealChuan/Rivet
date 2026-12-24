@@ -14,12 +14,14 @@ import {
   getBookmarks,
   getConnectionSortOrder,
   getLastPaths,
+  getPlayerSettings,
   getTransferSettings,
   getUiSettings,
   initializeSettings,
   setBookmarks,
   setConnectionSortOrder,
   setLastPaths,
+  setPlayerSettings,
   setTransferSettings,
   setUiSettings,
 } from './settings-repository.js'
@@ -153,6 +155,26 @@ describe('settings-repository', () => {
       maxUploadBytesPerSecond: 0,
       maxDownloadBytesPerSecond: 0,
     })
+  })
+
+  it('loads default player settings and normalizes writes', async () => {
+    expect(getPlayerSettings()).toEqual({ mpvPath: '', mpvArgs: [] })
+
+    setPlayerSettings({
+      mpvPath: '  C:/mpv/mpv.exe  ',
+      mpvArgs: [' --hwdec=auto-safe ', '', '  '],
+    })
+
+    expect(getPlayerSettings()).toEqual({
+      mpvPath: 'C:/mpv/mpv.exe',
+      mpvArgs: ['--hwdec=auto-safe'],
+    })
+
+    await flushSettings()
+    const saved = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')) as {
+      player: { mpvPath: string; mpvArgs: string[] }
+    }
+    expect(saved.player).toEqual({ mpvPath: 'C:/mpv/mpv.exe', mpvArgs: ['--hwdec=auto-safe'] })
   })
 
   it('clamps speed limits into MIN/MAX before writing', () => {

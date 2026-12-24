@@ -22,6 +22,7 @@ import {
   err,
   type ErrorInfo,
   ok,
+  type PlayerSettings,
   type Result,
   type TransferSettings,
   type UiSettings,
@@ -65,6 +66,7 @@ export function initializeSettings(baseDir: string): void {
         locale: detectSystemLanguage(),
       },
       transfer: defaultTransferSettings(),
+      player: { mpvPath: '', mpvArgs: [] },
       connectionSortOrder: SORT_ORDER.NONE,
       bookmarks: {},
       lastPaths: {},
@@ -175,6 +177,27 @@ export function setTransferSettings(value: TransferSettings): Result<void, Error
   } catch (error) {
     logger.catch(error, { action: 'set-transfer-settings' })
     return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Invalid transfer settings value'))
+  }
+}
+
+export function getPlayerSettings(): PlayerSettings {
+  return requireStore().get().player
+}
+
+export function setPlayerSettings(value: PlayerSettings): Result<void, ErrorInfo> {
+  try {
+    const mpvArgs = value.mpvArgs.map((arg) => arg.trim()).filter((arg) => arg.length > 0)
+    requireStore().update((current) => ({
+      ...current,
+      player: {
+        mpvPath: value.mpvPath.trim(),
+        mpvArgs,
+      },
+    }))
+    return ok(undefined)
+  } catch (error) {
+    logger.catch(error, { action: 'set-player-settings' })
+    return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Invalid player settings value'))
   }
 }
 

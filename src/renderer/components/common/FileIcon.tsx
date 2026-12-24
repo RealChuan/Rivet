@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { type FileType, FILE_TYPE } from '@shared/constants/index.js'
+import { fileExtensionOf, playableMediaKindOfExtension } from '@shared/utils/index.js'
 import { cn } from '../../utils/index.js'
 
 interface FileIconProps {
@@ -153,26 +154,6 @@ const EXTENSION_KIND: Record<string, FileKind> = {
   tif: 'image',
   tiff: 'image',
   webp: 'image',
-  // 视频
-  avi: 'video',
-  flv: 'video',
-  m4v: 'video',
-  mkv: 'video',
-  mov: 'video',
-  mp4: 'video',
-  mpeg: 'video',
-  mpg: 'video',
-  webm: 'video',
-  wmv: 'video',
-  // 音频
-  aac: 'audio',
-  flac: 'audio',
-  m4a: 'audio',
-  mp3: 'audio',
-  ogg: 'audio',
-  opus: 'audio',
-  wav: 'audio',
-  wma: 'audio',
   // 压缩包
   '7z': 'archive',
   bz2: 'archive',
@@ -234,10 +215,13 @@ export function resolveFileKind(name: string): FileKind | 'file' {
   const nameKind = NAME_KIND[normalized]
   if (nameKind) return nameKind
 
-  const dot = normalized.lastIndexOf('.')
-  if (dot <= 0) return 'file'
+  const extension = fileExtensionOf(normalized)
+  if (extension === undefined || extension.length === 0) return 'file'
 
-  return EXTENSION_KIND[normalized.slice(dot + 1)] ?? 'file'
+  const mediaKind = playableMediaKindOfExtension(extension)
+  if (mediaKind) return mediaKind
+
+  return EXTENSION_KIND[extension] ?? 'file'
 }
 
 export const FileIcon = ({ type, name = '', className = '' }: FileIconProps) => {

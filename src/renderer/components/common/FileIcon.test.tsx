@@ -62,6 +62,8 @@ describe('FileIcon', () => {
     expect(resolveFileKind('photo.JPG')).toBe('image')
     expect(resolveFileKind('movie.mp4')).toBe('video')
     expect(resolveFileKind('song.flac')).toBe('audio')
+    expect(resolveFileKind('clip.m2ts')).toBe('video')
+    expect(resolveFileKind('track.ac3')).toBe('audio')
     expect(resolveFileKind('bundle.zip')).toBe('archive')
     expect(resolveFileKind('report.xlsx')).toBe('spreadsheet')
     expect(resolveFileKind('deck.pptx')).toBe('presentation')

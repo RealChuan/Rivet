@@ -52,6 +52,8 @@ const ERROR_SELECTORS: Record<ErrorCode, ErrorSelector> = {
   MKDIR_TIMEOUT: (t) => t(($) => $.errors.MKDIR_TIMEOUT),
   MOVE_ABORTED: (t) => t(($) => $.errors.MOVE_ABORTED),
   MOVE_ERROR: (t) => t(($) => $.errors.MOVE_ERROR),
+  MPV_LAUNCH_FAILED: (t) => t(($) => $.errors.MPV_LAUNCH_FAILED),
+  MPV_NOT_CONFIGURED: (t) => t(($) => $.errors.MPV_NOT_CONFIGURED),
   NOT_FOUND: (t) => t(($) => $.errors.NOT_FOUND),
   NOT_SUPPORTED: (t) => t(($) => $.errors.NOT_SUPPORTED),
   PASSPHRASE_REQUIRED: (t) => t(($) => $.errors.PASSPHRASE_REQUIRED),

@@ -23,7 +23,7 @@
 
 ## 文件地图
 
-- 契约与共享层 `src/shared/{contract,domain,schemas,constants,types,utils,i18n,test-utils}/`；主进程 `src/main/{app,ipc,protocol,providers,stores,transfer,services,terminal,utils}/`；preload `src/preload/`；渲染层 `src/renderer/{api,features,components,layout,hooks,stores,i18n}/`；E2E `e2e/`；脚本与工具 `scripts/`、`tools/`。
+- 契约与共享层 `src/shared/{contract,domain,schemas,constants,types,utils,i18n,test-utils}/`；主进程 `src/main/{app,ipc,protocol,providers,stores,transfer,services,terminal,mpv,utils}/`；preload `src/preload/`；渲染层 `src/renderer/{api,features,components,layout,hooks,stores,i18n}/`；E2E `e2e/`；脚本与工具 `scripts/`、`tools/`。
 
 ## 约定
 

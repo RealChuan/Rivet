@@ -19,7 +19,7 @@ import {
   type Result,
   type SystemInfo,
 } from '@shared/types/index.js'
-import { getParentPath, joinPaths, sanitizePath } from '@shared/utils/index.js'
+import { getParentPath, joinPaths } from '@shared/utils/index.js'
 import type { FileProvider } from '../providers/types.js'
 import { sendToMainWindow, type EventChannel } from '../app/main-window.js'
 import { requestRegistry, type RequestRegistry } from '../ipc/request-registry.js'
@@ -41,6 +41,7 @@ import {
 } from '../stores/connections-repository.js'
 import { getKnownHost } from '../stores/known-hosts.js'
 import { generateSessionId, logger } from '../utils/index.js'
+import { sanitizeRemotePath } from '../utils/remote-path.js'
 import { toFileInfo } from './entry-mapper.js'
 import { calculateFolderStats as collectFolderStats } from './folder-stats.js'
 import { copyRemoteEntry } from './remote-copy.js'
@@ -64,17 +65,6 @@ type HostKeyCapture =
   | { status: 'unknown'; detail?: HostKeyErrorDetail }
   | { status: 'mismatch'; detail: HostKeyErrorDetail }
   | { status: 'error'; error: ErrorInfo }
-
-function sanitize(path: string): string {
-  try {
-    return sanitizePath(path)
-  } catch (error) {
-    throw new ProviderError(
-      ERROR_CODE.PATH_TRAVERSAL,
-      error instanceof Error ? error.message : String(error),
-    )
-  }
-}
 
 function isAbortError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
@@ -523,7 +513,7 @@ export class ProtocolService {
       'list',
       false,
       async (provider, signal) => {
-        const path = sanitize(remotePath)
+        const path = sanitizeRemotePath(remotePath)
         const entries: FileInfo[] = []
 
         for await (const entry of provider.list(path, { signal })) {
@@ -548,7 +538,8 @@ export class ProtocolService {
       ERROR_CODE.LIST_ERROR,
       'stat',
       false,
-      async (provider, signal) => toFileInfo(await provider.stat(sanitize(remotePath), signal)),
+      async (provider, signal) =>
+        toFileInfo(await provider.stat(sanitizeRemotePath(remotePath), signal)),
     )
   }
 
@@ -561,7 +552,7 @@ export class ProtocolService {
       'mkdir',
       true,
       async (provider, signal) => {
-        await provider.mkdir(sanitize(remotePath), { recursive: true, signal })
+        await provider.mkdir(sanitizeRemotePath(remotePath), { recursive: true, signal })
       },
     )
   }
@@ -580,8 +571,8 @@ export class ProtocolService {
       'rename',
       true,
       async (provider, signal) => {
-        const from = sanitize(file.absolutePath)
-        const to = sanitize(joinPaths(getParentPath(from), newName))
+        const from = sanitizeRemotePath(file.absolutePath)
+        const to = sanitizeRemotePath(joinPaths(getParentPath(from), newName))
         await provider.rename(from, to, signal)
       },
     )
@@ -605,7 +596,7 @@ export class ProtocolService {
         if (!provider.chmod) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support chmod')
         }
-        await provider.chmod(sanitize(file.absolutePath), mode, signal)
+        await provider.chmod(sanitizeRemotePath(file.absolutePath), mode, signal)
       },
     )
   }
@@ -626,7 +617,7 @@ export class ProtocolService {
         if (!provider.presign) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support share link')
         }
-        return provider.presign(sanitize(file.absolutePath), { expiresInSeconds })
+        return provider.presign(sanitizeRemotePath(file.absolutePath), { expiresInSeconds })
       },
     )
   }
@@ -640,7 +631,7 @@ export class ProtocolService {
       'delete',
       true,
       async (provider, signal) => {
-        await provider.remove(sanitize(file.absolutePath), signal)
+        await provider.remove(sanitizeRemotePath(file.absolutePath), signal)
       },
     )
   }
@@ -658,7 +649,7 @@ export class ProtocolService {
         if (!provider.removeFast) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support fast delete')
         }
-        await provider.removeFast(sanitize(file.absolutePath), signal)
+        await provider.removeFast(sanitizeRemotePath(file.absolutePath), signal)
       },
     )
   }
@@ -680,10 +671,10 @@ export class ProtocolService {
         await copyRemoteEntry(
           provider,
           {
-            path: sanitize(file.absolutePath),
+            path: sanitizeRemotePath(file.absolutePath),
             kind: file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
           },
-          sanitize(targetPath),
+          sanitizeRemotePath(targetPath),
           { signal, overwrite: true },
         )
       },
@@ -709,8 +700,8 @@ export class ProtocolService {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support fast copy')
         }
         await provider.copyFast(
-          sanitize(file.absolutePath),
-          sanitize(targetPath),
+          sanitizeRemotePath(file.absolutePath),
+          sanitizeRemotePath(targetPath),
           file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
           signal,
         )
@@ -732,7 +723,11 @@ export class ProtocolService {
       'move',
       true,
       async (provider, signal) => {
-        await provider.rename(sanitize(file.absolutePath), sanitize(targetPath), signal)
+        await provider.rename(
+          sanitizeRemotePath(file.absolutePath),
+          sanitizeRemotePath(targetPath),
+          signal,
+        )
       },
     )
   }
@@ -781,7 +776,7 @@ export class ProtocolService {
       return err(createErrorInfo(ERROR_CODE.SESSION_NOT_FOUND, `Session not found: ${sessionId}`))
     }
 
-    const root = sanitize(path)
+    const root = sanitizeRemotePath(path)
     const tag = `stats:${sessionId}`
     this.options.requests.cancelByTag(tag)
 

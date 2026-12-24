@@ -7,6 +7,7 @@ import { eventsContract } from './events.contract.js'
 import { hostKeyContract } from './hostkey.contract.js'
 import { imageContract } from './image.contract.js'
 import { invokeContract, oneWayContract } from './index.js'
+import { mpvContract } from './mpv.contract.js'
 import { protocolContract } from './protocol.contract.js'
 import { systemContract } from './system.contract.js'
 import { terminalContract, terminalOneWayContract } from './terminal.contract.js'
@@ -120,6 +121,10 @@ describe('通道契约', () => {
     ])
   })
 
+  it('mpv 契约', () => {
+    expect(Object.keys(mpvContract)).toEqual(['mpv.play', 'mpv.getPlayAddress'])
+  })
+
   it('请求契约恰好是所有请求域之并集，无重复无遗漏', () => {
     const union = [
       ...Object.keys(appContract),
@@ -128,6 +133,7 @@ describe('通道契约', () => {
       ...Object.keys(dialogContract),
       ...Object.keys(hostKeyContract),
       ...Object.keys(imageContract),
+      ...Object.keys(mpvContract),
       ...Object.keys(protocolContract),
       ...Object.keys(systemContract),
       ...Object.keys(terminalContract),

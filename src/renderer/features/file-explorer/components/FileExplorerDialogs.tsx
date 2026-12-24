@@ -18,6 +18,7 @@ import { type UseFileListStateReturn } from '../hooks/use-file-list-state.js'
 import { useFilePermissions } from '../hooks/use-file-permissions.js'
 import { useFileRenaming } from '../hooks/use-file-renaming.js'
 import { useFolderCreation } from '../hooks/use-folder-creation.js'
+import { useMpvPlayback } from '../hooks/use-mpv-playback.js'
 import { useTransferDialog } from '../hooks/use-transfer-dialog.js'
 import ConflictDialog from './ConflictDialog.js'
 import FileExplorerContextMenu from './FileExplorerContextMenu.js'
@@ -33,6 +34,7 @@ interface FileExplorerDialogsProps {
   isSftp?: boolean | undefined
   isS3?: boolean | undefined
   imageViewerFiles: FileInfo[]
+  playableMediaFiles: FileInfo[]
   onClearSelection: () => void
 }
 
@@ -44,12 +46,25 @@ export const FileExplorerDialogs = ({
   isSftp,
   isS3,
   imageViewerFiles,
+  playableMediaFiles,
   onClearSelection,
 }: FileExplorerDialogsProps) => {
   const { t } = useTranslation()
   const addToast = useUiStore((state) => state.addToast)
 
   const { copyPaths } = useCopyPath()
+  const { play: playMedia, copyAddress: copyPlayAddress } = useMpvPlayback(sessionId)
+
+  const handlePlayMedia = (file: FileInfo) => {
+    void playMedia(
+      playableMediaFiles.map((entry) => entry.absolutePath),
+      file.absolutePath,
+    )
+  }
+
+  const handleCopyPlayAddress = (file: FileInfo) => {
+    void copyPlayAddress(file.absolutePath)
+  }
 
   const handleShareLink = (file: FileInfo) => {
     void (async () => {
@@ -284,6 +299,8 @@ export const FileExplorerDialogs = ({
           )
         }}
         onViewImage={openImageViewer}
+        onPlayWithMpv={handlePlayMedia}
+        onCopyPlayAddress={handleCopyPlayAddress}
         onProperties={openPropertiesDialog}
         onPermissions={openPermissionsDialog}
         isSftp={isSftp}

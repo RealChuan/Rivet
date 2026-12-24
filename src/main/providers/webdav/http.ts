@@ -3,7 +3,7 @@ import { Readable } from 'node:stream'
 import { Agent, request as undiciRequest, type Dispatcher } from 'undici'
 import type { ErrorCode } from '@shared/domain/error.js'
 import { ERROR_CODE } from '@shared/constants/index.js'
-import { formatErrorMessage } from '@shared/utils/index.js'
+import { encodeUrlPath, formatErrorMessage } from '@shared/utils/index.js'
 import { logger } from '../../utils/logger.js'
 import { ProviderError } from '../errors.js'
 import {
@@ -71,19 +71,14 @@ export function createDispatcher(
 
 /** 路径逐段编码；`%` 也会被编码，避免把文件名里的半截转义当成已编码序列。 */
 export function encodePath(path: string): string {
-  return path
-    .split('/')
-    .map((segment) => {
-      try {
-        return encodeURIComponent(segment)
-      } catch {
-        throw new ProviderError(
-          ERROR_CODE.PATH_ERROR,
-          'WebDAV path contains characters that cannot be URL-encoded',
-        )
-      }
-    })
-    .join('/')
+  try {
+    return encodeUrlPath(path)
+  } catch {
+    throw new ProviderError(
+      ERROR_CODE.PATH_ERROR,
+      'WebDAV path contains characters that cannot be URL-encoded',
+    )
+  }
 }
 
 /** 请求行里的 request-target；Digest 的 uri 必须与它逐字节一致。 */
