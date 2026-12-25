@@ -30,8 +30,8 @@ export const FileExplorerListError = ({ error, onRetry }: FileExplorerListErrorP
 
   return (
     <div className="h-full flex flex-col items-center justify-center p-8 gap-4">
-      <div className="w-10 h-10 rounded-lg bg-danger-light flex items-center justify-center">
-        <AlertCircle className="w-5 h-5 stroke-danger stroke-2" />
+      <div className="size-10 rounded-lg bg-danger-light flex items-center justify-center">
+        <AlertCircle className="size-5 stroke-danger stroke-2" />
       </div>
       <div className="text-center">
         <h3 className="text-sm font-medium text-text mb-1">{t(($) => $.fileExplorerList.error)}</h3>
@@ -41,7 +41,7 @@ export const FileExplorerListError = ({ error, onRetry }: FileExplorerListErrorP
         onClick={onRetry}
         className="px-4 py-2 rounded-md bg-accent text-white text-xs font-medium border-none flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
       >
-        <RotateCcw className="w-3.5 h-3.5 stroke-current stroke-2" />
+        <RotateCcw className="size-3.5 stroke-current stroke-2" />
         {t(($) => $.fileExplorerList.retry)}
       </button>
     </div>
@@ -58,8 +58,8 @@ export const FileExplorerListEmpty = ({ filtered = false }: FileExplorerListEmpt
 
   return (
     <div className="h-full flex flex-col items-center justify-center gap-3">
-      <div className="w-12 h-12 rounded-xl bg-hover border border-border flex items-center justify-center">
-        <Folder className="w-5 h-5 stroke-text-muted stroke-[1.5]" />
+      <div className="size-12 rounded-xl bg-hover border border-border flex items-center justify-center">
+        <Folder className="size-5 stroke-text-muted stroke-[1.5]" />
       </div>
       <p className="text-xs text-text-muted">
         {filtered ? t(($) => $.fileExplorerList.noMatches) : t(($) => $.fileExplorerList.empty)}

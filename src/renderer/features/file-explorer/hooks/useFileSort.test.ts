@@ -116,6 +116,53 @@ describe('useFileSort', () => {
     expect(result.current.sortBy).toBe('owner')
   })
 
+  it('should sort by kind order with directories first', () => {
+    const files: FileInfo[] = [
+      {
+        name: 'mystery.unknownext',
+        type: 'file',
+        size: 1,
+        modifyTime: 1,
+        absolutePath: '/mystery.unknownext',
+        isHidden: false,
+      },
+      {
+        name: 'bundle.zip',
+        type: 'file',
+        size: 1,
+        modifyTime: 1,
+        absolutePath: '/bundle.zip',
+        isHidden: false,
+      },
+      {
+        name: 'photo.png',
+        type: 'file',
+        size: 1,
+        modifyTime: 1,
+        absolutePath: '/photo.png',
+        isHidden: false,
+      },
+      {
+        name: 'a-dir',
+        type: 'directory',
+        size: 0,
+        modifyTime: 1,
+        absolutePath: '/a-dir',
+        isHidden: false,
+      },
+    ]
+    const { result } = renderHook(() => useFileSort(files))
+    act(() => {
+      result.current.handleSort('kind')
+    })
+    expect(result.current.sortedFiles.map((file) => file.name)).toEqual([
+      'a-dir',
+      'photo.png',
+      'bundle.zip',
+      'mystery.unknownext',
+    ])
+  })
+
   it('should return empty array for empty input', () => {
     const { result } = renderHook(() => useFileSort([]))
     expect(result.current.sortedFiles).toEqual([])

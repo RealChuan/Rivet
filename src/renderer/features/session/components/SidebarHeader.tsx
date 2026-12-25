@@ -18,7 +18,7 @@ export const SidebarHeader = ({ onNewConnection, onPasteAddress }: SidebarHeader
         data-testid="connection-new"
         onClick={onNewConnection}
       >
-        <Plus className="w-3.5 h-3.5" />
+        <Plus className="size-3.5" />
         {t(($) => $.connection.newConnection)}
       </Button>
       <button
@@ -31,7 +31,7 @@ export const SidebarHeader = ({ onNewConnection, onPasteAddress }: SidebarHeader
           focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2
         `}
       >
-        <ClipboardPaste className="w-3.5 h-3.5" />
+        <ClipboardPaste className="size-3.5" />
         {t(($) => $.connection.pasteAddress)}
       </button>
     </div>

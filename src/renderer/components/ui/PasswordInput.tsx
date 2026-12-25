@@ -50,9 +50,9 @@ export const PasswordInput = ({
         )}
       >
         {showPassword ? (
-          <EyeOff className="w-4 h-4 stroke-current stroke-2" />
+          <EyeOff className="size-4 stroke-current stroke-2" />
         ) : (
-          <Eye className="w-4 h-4 stroke-current stroke-2" />
+          <Eye className="size-4 stroke-current stroke-2" />
         )}
       </button>
     </div>

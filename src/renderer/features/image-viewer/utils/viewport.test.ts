@@ -21,14 +21,16 @@ const IMAGE = { width: 1000, height: 500 }
 const VIEWPORT = { width: 800, height: 600 }
 
 describe('viewport math', () => {
-  it('computes fit scale with padding, rotation swap and no upscaling', () => {
+  it('fits the whole image into the available area, downscaling large and upscaling small images', () => {
     expect(fitScale({ width: 800, height: 600 }, { width: 1000, height: 500 }, 0)).toBeCloseTo(
       0.768,
     )
     expect(fitScale({ width: 800, height: 600 }, { width: 1000, height: 500 }, 90)).toBeCloseTo(
       0.568,
     )
-    expect(fitScale({ width: 800, height: 600 }, { width: 100, height: 100 }, 0)).toBe(1)
+    // 适应窗口始终铺满可用区域：小图按比例放大，极小图也按可用区域等比放大。
+    expect(fitScale({ width: 800, height: 600 }, { width: 100, height: 100 }, 0)).toBeCloseTo(5.68)
+    expect(fitScale({ width: 800, height: 600 }, { width: 16, height: 16 }, 0)).toBeCloseTo(35.5)
     expect(fitScale({ width: 0, height: 0 }, { width: 1000, height: 500 }, 0)).toBe(1)
     expect(fitScale({ width: 800, height: 600 }, { width: 0, height: 0 }, 0)).toBe(1)
   })
@@ -41,10 +43,11 @@ describe('viewport math', () => {
     expect(displayDimensions(IMAGE, 270)).toEqual({ width: 500, height: 1000 })
   })
 
-  it('clamps scale to [fit * 0.5, 8]', () => {
-    expect(clampScale(0.1, 0.4)).toBeCloseTo(0.2)
-    expect(clampScale(100, 0.4)).toBe(8)
-    expect(clampScale(0.5, 0.4)).toBe(0.5)
+  it('clamps only the minimum scale and allows unbounded zoom in', () => {
+    expect(clampScale(0.1)).toBeCloseTo(0.1)
+    expect(clampScale(100)).toBe(100)
+    expect(clampScale(0.0001)).toBeCloseTo(0.01)
+    expect(clampScale(Number.NaN)).toBe(1)
   })
 
   it('zooms around the pointer anchor without moving the point under it', () => {
@@ -106,9 +109,9 @@ describe('viewport math', () => {
     expect(zoomed.offsetY).toBe(0)
 
     const tiny = zoomBy(INITIAL_VIEWPORT, 0.001, 0.5, VIEWPORT, IMAGE)
-    expect(tiny.zoom).toBeCloseTo(0.25)
+    expect(tiny.zoom).toBeCloseTo(0.01)
     const huge = zoomBy(INITIAL_VIEWPORT, 1000, 0.5, VIEWPORT, IMAGE)
-    expect(huge.zoom).toBe(8)
+    expect(huge.zoom).toBeCloseTo(500)
   })
 
   it('clamps pan offsets to the scaled image bounds and centers fitting axes', () => {

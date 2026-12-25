@@ -24,7 +24,10 @@ export const transferContract = defineContract({
     ),
   },
   'transfer.cancel': { args: [z.string()], result: voidResultSchema },
-  'transfer.cancelAll': { args: [z.string().optional()], result: voidResultSchema },
+  'transfer.cancelAll': {
+    args: [z.string().optional(), transferDirectionSchema.optional()],
+    result: voidResultSchema,
+  },
   'transfer.retry': { args: [z.string()], result: voidResultSchema },
   'transfer.retryAll': { args: [z.string().optional()], result: voidResultSchema },
   'transfer.pause': { args: [z.string()], result: voidResultSchema },

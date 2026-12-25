@@ -5,6 +5,7 @@ import { ERROR_CODE } from '@shared/constants/index.js'
 import { isSubPath, joinPaths, normalizePath, pathBasename } from '@shared/utils/index.js'
 import type { FileProvider, ReadHandle, WriteHandle } from '../types.js'
 import type { S3ClientPort, S3MultipartPart } from './client.js'
+import { createBackgroundQueue } from '../background-queue.js'
 import { ProviderError } from '../errors.js'
 import { contentTypeOf, DIRECTORY_CONTENT_TYPE } from './content-type.js'
 import { normalizeRootPrefix, toListPrefix, toObjectKey } from './paths.js'
@@ -48,6 +49,25 @@ export function createS3Provider(options: S3ProviderOptions): FileProvider {
 
   function signalOption(signal: AbortSignal | undefined): { signal?: AbortSignal } {
     return signal === undefined ? {} : { signal }
+  }
+
+  const enqueueCleanup = createBackgroundQueue()
+  const pendingMultipartAborts = new Set<string>()
+  /** 分片上传取消/失败后的清理放后台，不阻塞任务移除；同一 uploadId 去重。 */
+  function abortMultipartInBackground(
+    activeClient: S3ClientPort,
+    key: string,
+    uploadId: string,
+  ): void {
+    if (pendingMultipartAborts.has(uploadId)) return
+    pendingMultipartAborts.add(uploadId)
+    enqueueCleanup(async () => {
+      try {
+        await activeClient.abortMultipartUpload({ key, uploadId })
+      } finally {
+        pendingMultipartAborts.delete(uploadId)
+      }
+    })
   }
 
   function directoryEntry(path: string): Entry {
@@ -337,6 +357,13 @@ export function createS3Provider(options: S3ProviderOptions): FileProvider {
       let partNumber = 1
       let uploadedBytes = 0
       let finished = false
+      let multipartAborted = false
+
+      const abortMultipart = (): void => {
+        if (multipartAborted) return
+        multipartAborted = true
+        abortMultipartInBackground(activeClient, key, uploadId)
+      }
 
       const flush = async (): Promise<void> => {
         if (filled === 0) return
@@ -373,9 +400,12 @@ export function createS3Provider(options: S3ProviderOptions): FileProvider {
         commit: async () => {
           if (finished) return
           try {
+            if (opts.signal?.aborted) {
+              throw new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'upload aborted')
+            }
             if (uploadedBytes === 0 && filled === 0) {
               // 0 字节对象不能靠分片完成，退回 PutObject。
-              await activeClient.abortMultipartUpload({ key, uploadId })
+              abortMultipart()
               await activeClient.putObject(key, EMPTY_BODY, contentType, opts.signal)
             } else {
               await flush()
@@ -389,15 +419,16 @@ export function createS3Provider(options: S3ProviderOptions): FileProvider {
             finished = true
           } catch (error) {
             // 完成后失败也必须清理分片，否则残留分片会持续计费。
-            await activeClient.abortMultipartUpload({ key, uploadId })
+            abortMultipart()
             finished = true
             throw error
           }
         },
-        abort: async () => {
-          if (finished) return
+        abort: () => {
+          if (finished) return Promise.resolve()
           finished = true
-          await activeClient.abortMultipartUpload({ key, uploadId })
+          abortMultipart()
+          return Promise.resolve()
         },
       }
     },

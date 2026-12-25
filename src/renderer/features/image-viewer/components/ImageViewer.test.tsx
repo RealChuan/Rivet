@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileInfo } from '@shared/types/index.js'
 import { imageApi, type imageApi as ImageApiType } from '../../../api/image.js'
 import { useUiStore } from '../../../stores/index.js'
-import { ThumbnailService } from '../utils/thumbnail-service.js'
+import { ThumbnailService, type ThumbnailServiceOptions } from '../../../utils/thumbnail-service.js'
 import { ImageViewer } from './ImageViewer.js'
 
 vi.mock('../../../api/image.js', async (importOriginal) => {
@@ -36,7 +36,9 @@ const FILE_B = imageFile('b.png', 2)
 const FILE_C = imageFile('c.png', 3)
 const FILES = [FILE_A, FILE_B, FILE_C]
 
-function createTestThumbnailService(): ThumbnailService {
+function createTestThumbnailService(
+  overrides: Partial<ThumbnailServiceOptions> = {},
+): ThumbnailService {
   return new ThumbnailService({
     getThumbnail: () => new Promise<Uint8Array | null>(() => undefined),
     putThumbnail: () => Promise.resolve(),
@@ -44,6 +46,19 @@ function createTestThumbnailService(): ThumbnailService {
     generate: () => Promise.resolve(new Blob([new Uint8Array([1])], { type: 'image/webp' })),
     fetchBlob: () => Promise.resolve(new Blob([new Uint8Array([1])])),
     encodeDataUrl: () => 'data:thumb',
+    ...overrides,
+  })
+}
+
+function createReadyThumbnailService(
+  getThumbnail: ThumbnailServiceOptions['getThumbnail'] = () => Promise.resolve(null),
+): ThumbnailService {
+  return createTestThumbnailService({
+    getThumbnail,
+    generate: () => Promise.resolve(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' })),
+    fetchBlob: () => Promise.resolve(new Blob([new Uint8Array([1, 2, 3])])),
+    encodeDataUrl: (bytes) => `data:image/webp;base64,${Array.from(bytes).join('.')}`,
+    concurrency: 2,
   })
 }
 
@@ -54,11 +69,12 @@ function renderViewer(
     files?: FileInfo[]
     initialPath?: string
     onDeleteImage?: (file: FileInfo) => Promise<boolean>
+    thumbnailService?: ThumbnailService
   } = {},
 ) {
   const files = options.files ?? FILES
   const onClose = vi.fn()
-  const thumbnailService = createTestThumbnailService()
+  const thumbnailService = options.thumbnailService ?? createTestThumbnailService()
   const view = render(
     <ImageViewer
       sessionId="s1"
@@ -80,19 +96,24 @@ function mainImage(): HTMLImageElement {
   return screen.getByTestId<HTMLImageElement>('image-viewer-image')
 }
 
+async function flushEffects(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 async function loadMainImage(width = 1200, height = 800): Promise<void> {
   const img = mainImage()
   Object.defineProperty(img, 'naturalWidth', { value: width, configurable: true })
   Object.defineProperty(img, 'naturalHeight', { value: height, configurable: true })
   fireEvent.load(img)
-  await waitFor(() => expect(screen.getByText(`${width} × ${height}`)).not.toBeNull())
+  await waitFor(() => expect(img.style.opacity).toBe('1'))
 }
 
-function railItem(name: string): HTMLElement {
-  const rail = screen.getByTestId('image-sidebar')
-  const item = within(rail).getByText(name).closest('[data-testid="image-sidebar-item"]')
-  if (!(item instanceof HTMLElement)) throw new Error(`rail item not found: ${name}`)
-  return item
+function galleryTiles(): HTMLElement[] {
+  return screen.getAllByTestId('image-gallery-item')
+}
+
+function filmstripItem(name: string): HTMLElement {
+  return within(screen.getByTestId('image-filmstrip')).getByRole('button', { name })
 }
 
 beforeEach(() => {
@@ -103,42 +124,56 @@ beforeEach(() => {
 })
 
 describe('ImageViewer', () => {
-  it('renders filename, rail list, counter and disabled save button while loading', () => {
-    renderViewer()
+  it('renders a full-window single view without sidebar, filmstrip or info drawer by default', async () => {
+    const getThumbnail = vi.fn<ThumbnailServiceOptions['getThumbnail']>(
+      () => new Promise<Uint8Array | null>(() => undefined),
+    )
+    renderViewer({ thumbnailService: createTestThumbnailService({ getThumbnail }) })
 
     const dialog = screen.getByRole('dialog')
-    expect(dialog.getAttribute('data-layout')).toBe('flush')
-    expect(dialog.className).toContain('bg-glass-bg')
-    expect(dialog.className).toContain('shadow-dialog')
-    expect(screen.getByTestId('dialog-resize-handle')).not.toBeNull()
-    expect(screen.getByTestId('image-viewer-stage').getAttribute('style')).toContain(
-      '--viewer-checker-a',
-    )
-    expect(screen.getByTestId('image-sidebar').className).toContain('bg-glass-bg')
-
-    expect(screen.getAllByText('a.png').length).toBeGreaterThan(0)
-    expect(screen.getAllByTestId('image-sidebar-item')).toHaveLength(3)
+    expect(dialog.getAttribute('data-layout')).toBe('viewer')
+    expect(dialog.className).toContain('fixed')
+    expect(dialog.className).toContain('bottom-0')
+    expect(dialog.style.top).not.toBe('')
+    expect(screen.queryByTestId('dialog-resize-handle')).toBeNull()
+    expect(screen.queryByTestId('image-sidebar')).toBeNull()
+    expect(screen.queryByTestId('image-filmstrip')).toBeNull()
+    expect(screen.queryByTestId('image-info-drawer')).toBeNull()
+    expect(screen.queryByTestId('image-gallery')).toBeNull()
+    expect(screen.getByTestId('image-viewer-topbar')).not.toBeNull()
     expect(screen.getByTestId('image-position').textContent).toBe('01 / 03')
-    expect(screen.getByText('imageViewer.info.title')).not.toBeNull()
-    expect(screen.getByText('PNG')).not.toBeNull()
+    expect(screen.getAllByText('a.png').length).toBeGreaterThan(0)
     expect(screen.getByText('imageViewer.loading')).not.toBeNull()
     expect(isDisabled(screen.getByRole('button', { name: 'imageViewer.saveAs' }))).toBe(true)
-    expect(screen.getAllByText('5 B')).toHaveLength(1)
-    const closeButton = screen.getByRole('button', { name: 'common.close' })
-    expect(closeButton.parentElement?.className).toContain('absolute')
-    expect(closeButton.parentElement?.className).toContain('right-2.5')
-    expect(closeButton.parentElement?.className).toContain('top-2.5')
-    expect(screen.getByRole('button', { name: 'imageViewer.hideSidebar' })).not.toBeNull()
-    expect(screen.queryByRole('banner')).toBeNull()
+    expect(screen.getByRole('button', { name: 'imageViewer.info.toggle' })).not.toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'imageViewer.singleView' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(screen.getByRole('button', { name: 'imageViewer.galleryView' })).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' })).not.toBeNull()
+
     const dock = screen.getByTestId('image-viewer-dock')
+    expect(dock.className).toContain('w-max')
+    expect(dock.querySelector('.flex-nowrap')).not.toBeNull()
     expect(within(dock).getByRole('button', { name: 'imageViewer.saveAs' })).not.toBeNull()
+
+    await flushEffects()
+    expect(getThumbnail).not.toHaveBeenCalled()
   })
 
-  it('switches the displayed image when a rail row is clicked', async () => {
+  it('opens the filmstrip on demand and switches images from it', async () => {
     renderViewer()
 
-    fireEvent.click(railItem('b.png'))
+    expect(screen.queryByTestId('image-filmstrip')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' }))
+    const strip = screen.getByTestId('image-filmstrip')
+    expect(within(strip).getAllByTestId('image-filmstrip-item')).toHaveLength(3)
+    expect(filmstripItem('a.png').getAttribute('aria-current')).toBe('true')
+    expect(within(filmstripItem('b.png')).getByTestId('image-filmstrip-number').textContent).toBe(
+      '02',
+    )
 
+    fireEvent.click(filmstripItem('b.png'))
     await waitFor(() =>
       expect(mainImage().getAttribute('src')).toContain(encodeURIComponent('/photos/b.png')),
     )
@@ -150,6 +185,270 @@ describe('ImageViewer', () => {
         expect.objectContaining({ name: 'b.png' }),
       ),
     )
+    expect(filmstripItem('b.png').getAttribute('aria-current')).toBe('true')
+
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.hideFilmstrip' }))
+    expect(screen.queryByTestId('image-filmstrip')).toBeNull()
+    expect(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' })).not.toBeNull()
+  })
+
+  it('renders filmstrip thumbnails after StrictMode replays effects', async () => {
+    render(
+      <StrictMode>
+        <ImageViewer
+          sessionId="s1"
+          files={FILES}
+          initialPath="/photos/a.png"
+          onClose={vi.fn()}
+          thumbnailService={createReadyThumbnailService()}
+        />
+      </StrictMode>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' }))
+    await waitFor(
+      () => {
+        const strip = screen.getByTestId('image-filmstrip')
+        expect(strip.querySelectorAll('img')).toHaveLength(3)
+        expect(within(strip).queryByTestId('thumbnail-loading')).toBeNull()
+        expect(within(strip).queryByTestId('thumbnail-failed')).toBeNull()
+      },
+      { timeout: 2000 },
+    )
+  })
+
+  it('shows distinct loading and failed indicators for thumbnails', async () => {
+    const service = createTestThumbnailService({
+      getThumbnail: () => Promise.resolve(null),
+      fetchBlob: () => Promise.reject(new Error('offline')),
+    })
+    renderViewer({ thumbnailService: service })
+
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' }))
+    const strip = screen.getByTestId('image-filmstrip')
+    expect(within(strip).getAllByTestId('thumbnail-loading')).toHaveLength(3)
+    await waitFor(() => expect(within(strip).getAllByTestId('thumbnail-failed')).toHaveLength(3))
+    expect(within(strip).queryByTestId('thumbnail-loading')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.galleryView' }))
+    const gallery = screen.getByTestId('image-gallery')
+    await waitFor(() => expect(within(gallery).getAllByTestId('thumbnail-failed')).toHaveLength(3))
+  })
+
+  it('scrolls the filmstrip horizontally with the vertical mouse wheel', () => {
+    renderViewer()
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' }))
+    const strip = screen.getByTestId('image-filmstrip')
+    Object.defineProperty(strip, 'scrollWidth', { value: 1000, configurable: true })
+    Object.defineProperty(strip, 'clientWidth', { value: 300, configurable: true })
+
+    fireEvent.wheel(strip, { deltaY: 120 })
+    expect(strip.scrollLeft).toBe(120)
+    fireEvent.wheel(strip, { deltaY: 1000 })
+    expect(strip.scrollLeft).toBe(700)
+  })
+
+  it('only mounts and requests thumbnails for the visible filmstrip window', async () => {
+    const getThumbnail = vi.fn<ThumbnailServiceOptions['getThumbnail']>(
+      () => new Promise<Uint8Array | null>(() => undefined),
+    )
+    const manyFiles = Array.from({ length: 120 }, (_, index) =>
+      imageFile(`photo-${String(index).padStart(3, '0')}.png`, index + 1),
+    )
+    renderViewer({
+      files: manyFiles,
+      thumbnailService: createTestThumbnailService({ getThumbnail }),
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' }))
+    const strip = screen.getByTestId('image-filmstrip')
+    const rendered = within(strip).getAllByTestId('image-filmstrip-item')
+    expect(rendered.length).toBeGreaterThan(0)
+    expect(rendered.length).toBeLessThan(manyFiles.length / 2)
+    expect(within(strip).queryByRole('button', { name: 'photo-080.png' })).toBeNull()
+    await flushEffects()
+    expect(getThumbnail.mock.calls.length).toBeLessThanOrEqual(2)
+
+    strip.scrollLeft = 80 * 68
+    fireEvent.scroll(strip)
+    await waitFor(() =>
+      expect(within(strip).getByRole('button', { name: 'photo-080.png' })).not.toBeNull(),
+    )
+    expect(within(strip).queryByRole('button', { name: 'photo-000.png' })).toBeNull()
+  })
+
+  it('re-measures the stage after returning from the contact sheet', async () => {
+    let stageRect = { width: 800, height: 600 }
+    const makeRect = (width: number, height: number): DOMRect => ({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      right: width,
+      bottom: height,
+      width,
+      height,
+      toJSON: () => ({}),
+    })
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement): DOMRect {
+        const testId = this.dataset.testid
+        if (testId === 'image-viewer-stage') return makeRect(stageRect.width, stageRect.height)
+        if (testId === 'image-gallery') return makeRect(1000, 700)
+        return makeRect(0, 0)
+      })
+
+    try {
+      renderViewer()
+      fireEvent.click(screen.getByRole('button', { name: 'imageViewer.galleryView' }))
+      stageRect = { width: 1000, height: 700 }
+      const firstTile = galleryTiles()[0]
+      if (!firstTile) throw new Error('expected a first gallery tile')
+      fireEvent.click(firstTile)
+      await loadMainImage(1200, 800)
+
+      const image = mainImage()
+      await waitFor(() => expect(image.style.width).toBe('968px'))
+      expect(image.style.height).toBe('645px')
+      expect(image.style.transform).toContain('translate(16px, 28px)')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('drags the dock within the stage area but not from its buttons', () => {
+    renderViewer()
+    const dock = screen.getByTestId('image-viewer-dock')
+    const parent = dock.parentElement
+    const handle = screen.getByTestId('image-viewer-dock-handle')
+    if (!parent) throw new Error('expected dock to sit inside the stage area')
+    const makeRect = (left: number, top: number, width: number, height: number): DOMRect => ({
+      x: left,
+      y: top,
+      top,
+      left,
+      right: left + width,
+      bottom: top + height,
+      width,
+      height,
+      toJSON: () => ({}),
+    })
+    vi.spyOn(parent, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 800, 600))
+    vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(makeRect(300, 500, 360, 48))
+
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 9, clientX: 320, clientY: 510 })
+    fireEvent.pointerMove(handle, { pointerId: 9, clientX: 360, clientY: 470 })
+    fireEvent.pointerUp(handle, { pointerId: 9 })
+    expect(dock.style.left).toBe('340px')
+    expect(dock.style.top).toBe('460px')
+    expect(dock.className).not.toContain('bottom-4')
+
+    const save = screen.getByRole('button', { name: 'imageViewer.saveAs' })
+    fireEvent.pointerDown(save, { button: 0, pointerId: 10, clientX: 500, clientY: 500 })
+    fireEvent.pointerMove(handle, { pointerId: 10, clientX: 100, clientY: 100 })
+    expect(dock.style.left).toBe('340px')
+    expect(dock.style.top).toBe('460px')
+  })
+
+  it('does not start a dock drag from icons inside its buttons', () => {
+    renderViewer()
+    const dock = screen.getByTestId('image-viewer-dock')
+    const parent = dock.parentElement
+    if (!parent) throw new Error('expected dock to sit inside the stage area')
+    const makeRect = (left: number, top: number, width: number, height: number): DOMRect => ({
+      x: left,
+      y: top,
+      top,
+      left,
+      right: left + width,
+      bottom: top + height,
+      width,
+      height,
+      toJSON: () => ({}),
+    })
+    vi.spyOn(parent, 'getBoundingClientRect').mockReturnValue(makeRect(0, 0, 800, 600))
+    vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(makeRect(300, 500, 360, 48))
+
+    const filmstripButton = screen.getByRole('button', { name: 'imageViewer.showFilmstrip' })
+    const icon = filmstripButton.querySelector('svg')
+    if (!icon) throw new Error('expected the filmstrip button to contain an icon')
+
+    fireEvent.pointerDown(icon, { button: 0, pointerId: 11, clientX: 320, clientY: 510 })
+    fireEvent.pointerMove(icon, { pointerId: 11, clientX: 360, clientY: 470 })
+    fireEvent.pointerUp(icon, { pointerId: 11 })
+
+    expect(dock.style.left).toBe('')
+    expect(dock.style.top).toBe('')
+    expect(dock.className).toContain('bottom-4')
+
+    fireEvent.click(filmstripButton)
+    expect(screen.getByTestId('image-filmstrip')).not.toBeNull()
+  })
+
+  it('keeps outside window controls interactive while the viewer is open', () => {
+    const onTitlebarClick = vi.fn()
+    render(
+      <>
+        <button type="button" onClick={onTitlebarClick}>
+          window-control
+        </button>
+        <ImageViewer
+          sessionId="s1"
+          files={FILES}
+          initialPath="/photos/a.png"
+          onClose={vi.fn()}
+          thumbnailService={createTestThumbnailService()}
+        />
+      </>,
+    )
+
+    expect(document.body.style.pointerEvents).not.toBe('none')
+    expect(screen.getByRole('dialog').getAttribute('aria-modal')).not.toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'window-control' }))
+    expect(onTitlebarClick).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('image-viewer')).not.toBeNull()
+  })
+
+  it('requests thumbnails only once a thumbnail surface becomes visible', async () => {
+    const getThumbnail = vi.fn<ThumbnailServiceOptions['getThumbnail']>(() => Promise.resolve(null))
+    renderViewer({ thumbnailService: createReadyThumbnailService(getThumbnail) })
+
+    await flushEffects()
+    expect(getThumbnail).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.galleryView' }))
+    await waitFor(() => expect(getThumbnail).toHaveBeenCalledTimes(3))
+  })
+
+  it('toggles the info drawer, keeps it in sync while navigating and closes it with I', async () => {
+    renderViewer()
+
+    expect(screen.queryByTestId('image-info-drawer')).toBeNull()
+    const infoButton = screen.getByRole('button', { name: 'imageViewer.info.toggle' })
+    fireEvent.click(infoButton)
+    const drawer = screen.getByTestId('image-info-drawer')
+    expect(within(drawer).getByText('imageViewer.info.title')).not.toBeNull()
+    expect(within(drawer).getByText('PNG')).not.toBeNull()
+    expect(infoButton.getAttribute('aria-pressed')).toBe('true')
+
+    await loadMainImage(1920, 1080)
+    await waitFor(() => expect(within(drawer).getByText('1920 × 1080')).not.toBeNull())
+    expect(within(drawer).getByText('16:9')).not.toBeNull()
+    expect(within(drawer).getByText('2.1 MP')).not.toBeNull()
+
+    fireEvent.keyDown(mainImage(), { key: 'ArrowRight' })
+    await waitFor(() =>
+      expect(mainImage().getAttribute('src')).toContain(encodeURIComponent('/photos/b.png')),
+    )
+    expect(screen.getByTestId('image-info-drawer')).not.toBeNull()
+    expect(screen.getAllByText('b.png').length).toBeGreaterThan(0)
+    await waitFor(() =>
+      expect(within(screen.getByTestId('image-info-drawer')).queryByText('1920 × 1080')).toBeNull(),
+    )
+
+    fireEvent.keyDown(mainImage(), { key: 'i' })
+    expect(screen.queryByTestId('image-info-drawer')).toBeNull()
   })
 
   it('navigates previous and next with boundary disabling', async () => {
@@ -203,7 +502,7 @@ describe('ImageViewer', () => {
 
     vi.mocked(imageApi.setActive).mockResolvedValue({ cached: true })
     vi.mocked(imageApi.saveAs).mockResolvedValue({ canceled: true })
-    fireEvent.click(railItem('b.png'))
+    fireEvent.keyDown(mainImage(), { key: 'ArrowRight' })
     await waitFor(() =>
       expect(mainImage().getAttribute('src')).toContain(encodeURIComponent('/photos/b.png')),
     )
@@ -286,102 +585,293 @@ describe('ImageViewer', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('renders rail thumbnails after StrictMode replays effects', async () => {
-    const thumbnailService = new ThumbnailService({
-      getThumbnail: () => Promise.resolve(null),
-      putThumbnail: () => Promise.resolve(),
-      sourceUrl: (sessionId, file) => imageApi.sourceUrl(sessionId, file),
-      generate: () =>
-        Promise.resolve(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' })),
-      fetchBlob: () => Promise.resolve(new Blob([new Uint8Array([1, 2, 3])])),
-      encodeDataUrl: (bytes) => `data:image/webp;base64,${Array.from(bytes).join('.')}`,
-      concurrency: 2,
-    })
-
-    render(
-      <StrictMode>
-        <ImageViewer
-          sessionId="s1"
-          files={FILES}
-          initialPath="/photos/a.png"
-          onClose={vi.fn()}
-          thumbnailService={thumbnailService}
-        />
-      </StrictMode>,
-    )
-
-    await waitFor(
-      () => {
-        const sidebar = screen.getByTestId('image-sidebar')
-        expect(sidebar.querySelectorAll('img')).toHaveLength(3)
-      },
-      { timeout: 2000 },
-    )
-  })
-
-  it('hides and restores the sidebar from the top-right toggle', () => {
+  it('opens the contact sheet and opens the clicked photo back in single view', async () => {
     renderViewer()
 
-    expect(screen.getByTestId('image-sidebar')).not.toBeNull()
-    expect(screen.getByRole('separator')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.galleryView' }))
+    expect(screen.getByTestId('image-gallery')).not.toBeNull()
+    expect(screen.queryByTestId('image-viewer-stage')).toBeNull()
+    expect(screen.queryByTestId('image-viewer-dock')).toBeNull()
+    expect(screen.queryByTestId('image-filmstrip')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'imageViewer.info.toggle' })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'imageViewer.galleryView' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(screen.getByTestId('image-viewer-title').textContent).toBe('imageViewer.listTitle')
+    expect(screen.getByTestId('image-gallery-count').textContent).toBe('3')
 
-    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.hideSidebar' }))
-    expect(screen.queryByTestId('image-sidebar')).toBeNull()
-    expect(screen.queryByRole('separator')).toBeNull()
-    expect(screen.getByRole('button', { name: 'imageViewer.showSidebar' })).not.toBeNull()
+    const tiles = galleryTiles()
+    expect(tiles).toHaveLength(3)
+    expect(tiles[0]?.getAttribute('aria-selected')).toBe('true')
+    expect(tiles[1]?.getAttribute('aria-selected')).toBe('false')
+    const third = tiles[2]
+    if (!third) throw new Error('expected a third gallery tile')
+    expect(within(third).getByTestId('image-gallery-number').textContent).toBe('03')
+    expect(third.textContent).toContain('c.png')
+    fireEvent.click(third)
 
-    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showSidebar' }))
-    expect(screen.getByTestId('image-sidebar')).not.toBeNull()
-    expect(screen.getByTestId('image-position').textContent).toBe('01 / 03')
+    expect(screen.queryByTestId('image-gallery')).toBeNull()
+    expect(screen.getByTestId('image-viewer-stage')).not.toBeNull()
+    await waitFor(() =>
+      expect(mainImage().getAttribute('src')).toContain(encodeURIComponent('/photos/c.png')),
+    )
+    expect(screen.getByTestId('image-position').textContent).toBe('03 / 03')
   })
 
-  it('moves the floating dialog from the header but not from the stage', () => {
+  it('moves gallery selection with arrow keys, opens with Enter and layers Escape', async () => {
+    const { onClose } = renderViewer()
+
+    fireEvent.keyDown(mainImage(), { key: 'g' })
+    const gallery = screen.getByTestId('image-gallery')
+    fireEvent.keyDown(gallery, { key: 'ArrowRight' })
+    await waitFor(() => expect(galleryTiles()[1]?.getAttribute('aria-selected')).toBe('true'))
+    expect(screen.getByTestId('image-viewer-title').textContent).toBe('imageViewer.listTitle')
+
+    fireEvent.keyDown(gallery, { key: 'Enter' })
+    expect(screen.queryByTestId('image-gallery')).toBeNull()
+    await waitFor(() =>
+      expect(mainImage().getAttribute('src')).toContain(encodeURIComponent('/photos/b.png')),
+    )
+    expect(screen.getByTestId('image-position').textContent).toBe('02 / 03')
+
+    fireEvent.keyDown(mainImage(), { key: 'i' })
+    fireEvent.keyDown(mainImage(), { key: 'f' })
+    expect(screen.getByTestId('image-info-drawer')).not.toBeNull()
+    expect(screen.getByTestId('image-filmstrip')).not.toBeNull()
+
+    fireEvent.keyDown(mainImage(), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('image-info-drawer')).toBeNull())
+    expect(screen.getByTestId('image-filmstrip')).not.toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(mainImage(), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('image-filmstrip')).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(mainImage(), { key: 'g' })
+    expect(screen.getByTestId('image-gallery')).not.toBeNull()
+    fireEvent.keyDown(screen.getByTestId('image-gallery'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByTestId('image-gallery')).toBeNull())
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(mainImage(), { key: 'Escape' })
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it('fits images larger than the stage by default and switches between fit and actual size', async () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement): DOMRect {
+        const width = this.dataset.testid === 'image-viewer-stage' ? 800 : 0
+        const height = this.dataset.testid === 'image-viewer-stage' ? 600 : 0
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: height,
+          width,
+          height,
+          toJSON: () => ({}),
+        }
+      })
+
+    try {
+      renderViewer()
+      await loadMainImage(1600, 1200)
+      expect(screen.getByTestId('zoom-percentage').textContent).toBe('47%')
+
+      fireEvent.click(screen.getByRole('button', { name: 'imageViewer.actualSize' }))
+      await waitFor(() => expect(screen.getByTestId('zoom-percentage').textContent).toBe('100%'))
+      expect(
+        screen.getByRole('button', { name: 'imageViewer.actualSize' }).getAttribute('aria-pressed'),
+      ).toBe('true')
+
+      fireEvent.click(screen.getByRole('button', { name: 'imageViewer.fitToWindow' }))
+      await waitFor(() => expect(screen.getByTestId('zoom-percentage').textContent).toBe('47%'))
+      expect(
+        screen
+          .getByRole('button', { name: 'imageViewer.fitToWindow' })
+          .getAttribute('aria-pressed'),
+      ).toBe('true')
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('keeps small images at original size by default and does not cap zoom levels', async () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement): DOMRect {
+        const width = this.dataset.testid === 'image-viewer-stage' ? 800 : 0
+        const height = this.dataset.testid === 'image-viewer-stage' ? 600 : 0
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: height,
+          width,
+          height,
+          toJSON: () => ({}),
+        }
+      })
+
+    try {
+      renderViewer()
+      await loadMainImage(100, 100)
+      expect(screen.getByTestId('zoom-percentage').textContent).toBe('100%')
+      const fitButton = screen.getByRole('button', { name: 'imageViewer.fitToWindow' })
+      const actualButton = screen.getByRole('button', { name: 'imageViewer.actualSize' })
+      expect(actualButton.getAttribute('aria-pressed')).toBe('true')
+      expect(fitButton.getAttribute('aria-pressed')).toBe('false')
+
+      // 主动点“适应窗口”时，小图同样按比例放大铺满可用区域。
+      fireEvent.click(fitButton)
+      await waitFor(() => expect(screen.getByTestId('zoom-percentage').textContent).toBe('568%'))
+      expect(fitButton.getAttribute('aria-pressed')).toBe('true')
+      expect(actualButton.getAttribute('aria-pressed')).toBe('false')
+
+      fireEvent.click(actualButton)
+      await waitFor(() => expect(screen.getByTestId('zoom-percentage').textContent).toBe('100%'))
+
+      const stage = screen.getByTestId('image-viewer-stage')
+      fireEvent.wheel(stage, { deltaY: -2000 })
+      await waitFor(() => {
+        const percentage = Number(
+          (screen.getByTestId('zoom-percentage').textContent ?? '0').replace('%', ''),
+        )
+        expect(percentage).toBeGreaterThan(800)
+      })
+      const zoomIn = screen.getByRole('button', { name: 'imageViewer.zoomIn' })
+      expect(isDisabled(zoomIn)).toBe(false)
+
+      fireEvent.wheel(stage, { deltaY: 8000 })
+      await waitFor(() => expect(screen.getByTestId('zoom-percentage').textContent).toBe('1%'))
+      expect(isDisabled(screen.getByRole('button', { name: 'imageViewer.zoomOut' }))).toBe(true)
+      expect(isDisabled(zoomIn)).toBe(false)
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('keeps the default scale when a gallery double-click opens single view', async () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement): DOMRect {
+        const width = this.dataset.testid === 'image-viewer-stage' ? 800 : 0
+        const height = this.dataset.testid === 'image-viewer-stage' ? 600 : 0
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: height,
+          width,
+          height,
+          toJSON: () => ({}),
+        }
+      })
+
+    try {
+      renderViewer()
+      await loadMainImage(100, 100)
+      const percentage = () => screen.getByTestId('zoom-percentage').textContent
+      expect(percentage()).toBe('100%')
+
+      fireEvent.click(screen.getByRole('button', { name: 'imageViewer.galleryView' }))
+      const firstTile = galleryTiles()[0]
+      if (!firstTile) throw new Error('expected a first gallery tile')
+      fireEvent.click(firstTile)
+      await waitFor(() => expect(screen.queryByTestId('image-gallery')).toBeNull())
+      await loadMainImage(100, 100)
+      expect(percentage()).toBe('100%')
+
+      // 双击的第二次点击落在刚挂载的单图舞台上，只有这一次 pointerdown 属于舞台。
+      fireEvent.pointerDown(mainImage(), { button: 0, pointerId: 1 })
+      fireEvent.click(mainImage(), { detail: 2 })
+      fireEvent.doubleClick(mainImage())
+      await waitFor(() => expect(percentage()).toBe('100%'))
+      expect(
+        screen.getByRole('button', { name: 'imageViewer.actualSize' }).getAttribute('aria-pressed'),
+      ).toBe('true')
+
+      fireEvent.pointerDown(mainImage(), { button: 0, pointerId: 2 })
+      fireEvent.pointerDown(mainImage(), { button: 0, pointerId: 3 })
+      fireEvent.doubleClick(mainImage())
+      await waitFor(() => expect(percentage()).toBe('568%'))
+    } finally {
+      rectSpy.mockRestore()
+    }
+  })
+
+  it('reuses in-memory thumbnails after the viewer closes and reopens', async () => {
+    const getThumbnail = vi.fn<ThumbnailServiceOptions['getThumbnail']>(() => Promise.resolve(null))
+    const service = createReadyThumbnailService(getThumbnail)
+    const first = renderViewer({ thumbnailService: service })
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' }))
+    await waitFor(() =>
+      expect(screen.getByTestId('image-filmstrip').querySelectorAll('img')).toHaveLength(3),
+    )
+    expect(getThumbnail).toHaveBeenCalledTimes(3)
+
+    first.unmount()
+    renderViewer({ thumbnailService: service })
+    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' }))
+    const strip = screen.getByTestId('image-filmstrip')
+    expect(strip.querySelectorAll('img')).toHaveLength(3)
+    await flushEffects()
+    expect(getThumbnail).toHaveBeenCalledTimes(3)
+  })
+
+  it('lets the zoom percentage be edited directly with commit, blur and cancel', async () => {
     renderViewer()
-    const dialog = screen.getByRole('dialog')
-    const container = screen.getByTestId('floating-dialog-container')
-    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue({
-      x: 312,
-      y: 234,
-      left: 312,
-      top: 234,
-      right: 712,
-      bottom: 534,
-      width: 400,
-      height: 300,
-      toJSON: () => ({}),
-    })
+    await loadMainImage()
 
-    const title = screen.getByRole('heading', { name: 'a.png' })
-    fireEvent.pointerDown(title, { button: 0, pointerId: 11, clientX: 100, clientY: 100 })
-    fireEvent.pointerMove(document, { pointerId: 11, clientX: 160, clientY: 140 })
-    expect(container.style.left).toBe('372px')
-    expect(container.style.top).toBe('274px')
-    fireEvent.pointerUp(document, { pointerId: 11 })
+    const zoomButton = () => screen.getByTestId('zoom-percentage')
+    fireEvent.click(zoomButton())
+    const input = screen.getByTestId<HTMLInputElement>('zoom-input')
+    expect(input.value).toBe('100')
 
-    const stage = screen.getByTestId('image-viewer-stage')
-    fireEvent.pointerDown(stage, { button: 0, pointerId: 12, clientX: 200, clientY: 200 })
-    fireEvent.pointerMove(document, { pointerId: 12, clientX: 300, clientY: 300 })
-    expect(container.style.left).toBe('372px')
-    expect(container.style.top).toBe('274px')
-    fireEvent.pointerUp(document, { pointerId: 12 })
+    fireEvent.change(input, { target: { value: '250' } })
+    fireEvent.keyDown(input, { key: 'r' })
+    expect(mainImage().style.transform).toContain('rotate(0deg)')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(zoomButton().textContent).toBe('250%'))
+    expect(screen.queryByTestId('zoom-input')).toBeNull()
+
+    fireEvent.click(zoomButton())
+    const cancelInput = screen.getByTestId<HTMLInputElement>('zoom-input')
+    fireEvent.change(cancelInput, { target: { value: '50' } })
+    fireEvent.keyDown(cancelInput, { key: 'Escape' })
+    expect(screen.queryByTestId('zoom-input')).toBeNull()
+    expect(zoomButton().textContent).toBe('250%')
+
+    fireEvent.click(zoomButton())
+    const blurInput = screen.getByTestId<HTMLInputElement>('zoom-input')
+    fireEvent.change(blurInput, { target: { value: '0.2' } })
+    fireEvent.blur(blurInput)
+    await waitFor(() => expect(zoomButton().textContent).toBe('1%'))
   })
 
-  it('keeps the info sidebar but hides navigation when only one image exists', () => {
+  it('hides navigation and view switching when only one image exists', () => {
     renderViewer({ files: [FILE_A], initialPath: '/photos/a.png' })
 
-    expect(screen.getByTestId('image-sidebar')).not.toBeNull()
     expect(screen.getByTestId('image-position').textContent).toBe('01 / 01')
     expect(screen.queryByRole('button', { name: 'imageViewer.previous' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'imageViewer.next' })).toBeNull()
-  })
+    expect(screen.queryByRole('button', { name: 'imageViewer.showFilmstrip' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'imageViewer.galleryView' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'imageViewer.singleView' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'imageViewer.info.toggle' })).not.toBeNull()
 
-  it('shows decoded dimensions, aspect ratio and megapixels in the info panel', async () => {
-    renderViewer()
-    await loadMainImage(1920, 1080)
-
-    expect(screen.getByText('1920 × 1080')).not.toBeNull()
-    expect(screen.getByText('16:9')).not.toBeNull()
-    expect(screen.getByText('2.1 MP')).not.toBeNull()
+    fireEvent.keyDown(mainImage(), { key: 'g' })
+    expect(screen.queryByTestId('image-gallery')).toBeNull()
+    fireEvent.keyDown(mainImage(), { key: 'f' })
+    expect(screen.queryByTestId('image-filmstrip')).toBeNull()
   })
 
   it('deletes the current image after confirmation and moves to the next image', async () => {

@@ -5,7 +5,7 @@ import {
   IMAGE_THUMBNAIL_CONCURRENCY,
 } from '@shared/constants/image.js'
 import { imageVersionOf } from '@shared/utils/index.js'
-import { imageApi } from '../../../api/image.js'
+import { imageApi } from '../api/image.js'
 import { generateThumbnail } from './thumbnail-generator.js'
 
 export type ThumbnailSnapshot =
@@ -64,7 +64,7 @@ interface MemoryEntry {
 }
 
 /**
- * 缩略图调度 + 内存 LRU 缓存。
+ * 缩略图调度 + 内存 LRU 缓存，由文件列表/宫格与图片查看器共享。
  * 磁盘命中直接转 data URL；未命中则取原图生成、回写磁盘并写入内存。
  */
 export class ThumbnailService {
@@ -79,6 +79,7 @@ export class ThumbnailService {
   private readonly failed = new Set<string>()
   private readonly queued = new Set<string>()
   private readonly highPriority = new Set<string>()
+  private readonly demand = new Map<string, number>()
   private readonly inflight = new Map<string, AbortController>()
   private readonly listeners = new Set<() => void>()
   private queue: string[] = []
@@ -106,6 +107,7 @@ export class ThumbnailService {
 
   ensure(sessionId: string, file: FileInfo, highPriority: boolean): void {
     const key = thumbnailKeyOf(sessionId, file)
+    this.demand.set(key, (this.demand.get(key) ?? 0) + 1)
     if (this.failed.has(key)) return
 
     const cached = this.memory.get(key)
@@ -130,6 +132,43 @@ export class ThumbnailService {
     this.pump()
   }
 
+  /** 优先级变化不影响需求计数，只调整排队顺序。 */
+  setPriority(sessionId: string, file: FileInfo, highPriority: boolean): void {
+    const key = thumbnailKeyOf(sessionId, file)
+    if (highPriority) this.highPriority.add(key)
+    else this.highPriority.delete(key)
+  }
+
+  /**
+   * 卸载订阅时释放需求。需求归零后取消该键的排队与进行中任务；
+   * 已完成并进入 LRU 的缩略图保留，供再次显示时直接命中；
+   * 失败记录一并清掉，重新显示时允许再试一次。
+   */
+  release(sessionId: string, file: FileInfo): void {
+    const key = thumbnailKeyOf(sessionId, file)
+    const current = this.demand.get(key)
+    if (current === undefined) return
+    if (current > 1) {
+      this.demand.set(key, current - 1)
+      return
+    }
+    this.demand.delete(key)
+    this.highPriority.delete(key)
+    this.requested.delete(key)
+    this.queued.delete(key)
+    this.queue = this.queue.filter((queuedKey) => queuedKey !== key)
+    if (!this.memory.has(key)) {
+      const controller = this.inflight.get(key)
+      if (controller) {
+        this.inflight.delete(key)
+        controller.abort()
+      }
+      this.files.delete(key)
+      this.failed.delete(key)
+      this.snapshots.delete(key)
+    }
+  }
+
   /**
    * 取消当前所有任务并清空状态；不永久禁用服务，React StrictMode 重放 effect 后可重新入队。
    */
@@ -140,6 +179,7 @@ export class ThumbnailService {
     this.queue = []
     this.queued.clear()
     this.highPriority.clear()
+    this.demand.clear()
     this.memory.clear()
     this.totalBytes = 0
     this.listeners.clear()
@@ -233,9 +273,15 @@ export class ThumbnailService {
       this.memory.size > 1 &&
       (this.totalBytes > this.maxBytes || this.memory.size > this.maxEntries)
     ) {
-      const oldest = this.memory.keys().next()
-      if (oldest.done) break
-      const oldestKey = oldest.value
+      let oldestKey: string | undefined
+      for (const candidate of this.memory.keys()) {
+        if (!this.demand.has(candidate)) {
+          oldestKey = candidate
+          break
+        }
+      }
+      // 仍在界面上的缩略图不能被驱逐成永久加载态；都为需求项时允许暂时超出预算。
+      if (oldestKey === undefined) break
       const entry = this.memory.get(oldestKey)
       if (entry) this.totalBytes -= entry.bytes
       this.memory.delete(oldestKey)
@@ -253,4 +299,15 @@ export function createThumbnailService(): ThumbnailService {
     fetchBlob,
     encodeDataUrl: bytesToDataUrl,
   })
+}
+
+let sharedThumbnailService: ThumbnailService | undefined
+
+/**
+ * 文件列表/宫格与图片查看器共享的缩略图服务：卸载界面只释放需求与未完成任务，
+ * 已生成的 LRU 结果保留供再次显示命中；超出预算时优先淘汰当前无需求的旧条目。
+ */
+export function getSharedThumbnailService(): ThumbnailService {
+  sharedThumbnailService ??= createThumbnailService()
+  return sharedThumbnailService
 }

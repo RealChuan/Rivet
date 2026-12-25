@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { FileInfo } from '@shared/types/index.js'
 import {
   thumbnailKeyOf,
@@ -13,6 +13,7 @@ export function useThumbnail(
   highPriority: boolean,
 ): ThumbnailSnapshot {
   const key = thumbnailKeyOf(sessionId, file)
+  const priorityRef = useRef(highPriority)
   const snapshot = useSyncExternalStore(
     service.subscribe,
     () => service.getSnapshot(key),
@@ -20,8 +21,14 @@ export function useThumbnail(
   )
 
   useEffect(() => {
-    service.ensure(sessionId, file, highPriority)
+    priorityRef.current = highPriority
+    service.setPriority(sessionId, file, highPriority)
   }, [service, sessionId, file, highPriority])
+
+  useEffect(() => {
+    service.ensure(sessionId, file, priorityRef.current)
+    return () => service.release(sessionId, file)
+  }, [service, sessionId, file])
 
   return snapshot
 }

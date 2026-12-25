@@ -6,12 +6,15 @@ import { ERROR_CODE, FILE_TYPE, MAX_LIST_ENTRIES, TIMEOUTS } from '@shared/const
 import { EVENT_CHANNEL } from '@shared/contract/events.contract.js'
 import { createAppError, toAppError } from '@shared/domain/error.js'
 import {
+  type BatchOperationFailure,
   type ConnectionConfig,
   type ConnectRequest,
+  type CopyMoveItem,
   createErrorInfo,
   err,
   type ErrorInfo,
   type FileInfo,
+  type FolderStatsProgress,
   type HostKeyErrorDetail,
   type ListBucketsRequest,
   ok,
@@ -70,6 +73,29 @@ function isAbortError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   if (error.name === 'AbortError') return true
   return 'code' in error && error.code === ERROR_CODE.REQUEST_ABORTED
+}
+
+/** 文件夹统计进度推送的最小间隔；完成/取消终态不受此限制。 */
+const FOLDER_STATS_PROGRESS_THROTTLE_MS = 200
+
+async function runBatchItems<T>(
+  items: readonly T[],
+  signal: AbortSignal,
+  fallback: ErrorCode,
+  getPath: (item: T) => string,
+  run: (item: T) => Promise<void>,
+): Promise<BatchOperationFailure[]> {
+  const failures: BatchOperationFailure[] = []
+  for (const item of items) {
+    signal.throwIfAborted()
+    try {
+      await run(item)
+    } catch (error) {
+      if (signal.aborted || isAbortError(error)) throw error
+      failures.push({ path: getPath(item), error: toErrorInfo(error, fallback) })
+    }
+  }
+  return failures
 }
 
 /** 必须要有秘密才能认证的形态；私钥口令与 agent 允许为空。 */
@@ -622,7 +648,11 @@ export class ProtocolService {
     )
   }
 
-  async delete(sessionId: string, file: FileInfo, requestId?: string): Promise<Result<void>> {
+  async delete(
+    sessionId: string,
+    files: FileInfo[],
+    requestId?: string,
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -630,9 +660,14 @@ export class ProtocolService {
       ERROR_CODE.DELETE_ERROR,
       'delete',
       true,
-      async (provider, signal) => {
-        await provider.remove(sanitizeRemotePath(file.absolutePath), signal)
-      },
+      (provider, signal) =>
+        runBatchItems(
+          files,
+          signal,
+          ERROR_CODE.DELETE_ERROR,
+          (file) => file.absolutePath,
+          (file) => provider.remove(sanitizeRemotePath(file.absolutePath), signal),
+        ),
     )
   }
 
@@ -656,10 +691,9 @@ export class ProtocolService {
 
   async copy(
     sessionId: string,
-    file: FileInfo,
-    targetPath: string,
+    items: CopyMoveItem[],
     requestId?: string,
-  ): Promise<Result<void>> {
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -667,27 +701,32 @@ export class ProtocolService {
       ERROR_CODE.COPY_ERROR,
       'copy',
       true,
-      async (provider, signal) => {
-        await copyRemoteEntry(
-          provider,
-          {
-            path: sanitizeRemotePath(file.absolutePath),
-            kind: file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
-          },
-          sanitizeRemotePath(targetPath),
-          { signal, overwrite: true },
-        )
-      },
+      (provider, signal) =>
+        runBatchItems(
+          items,
+          signal,
+          ERROR_CODE.COPY_ERROR,
+          (item) => item.file.absolutePath,
+          (item) =>
+            copyRemoteEntry(
+              provider,
+              {
+                path: sanitizeRemotePath(item.file.absolutePath),
+                kind: item.file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
+              },
+              sanitizeRemotePath(item.targetPath),
+              { signal, overwrite: true },
+            ),
+        ),
     )
   }
 
   /** 仅 SFTP：显式走服务端 `cp -a`；命令不可用时返回 `NOT_SUPPORTED`。 */
   async copyFast(
     sessionId: string,
-    file: FileInfo,
-    targetPath: string,
+    items: CopyMoveItem[],
     requestId?: string,
-  ): Promise<Result<void>> {
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -695,15 +734,23 @@ export class ProtocolService {
       ERROR_CODE.COPY_ERROR,
       'copy-fast',
       true,
-      async (provider, signal) => {
-        if (!provider.copyFast) {
+      (provider, signal) => {
+        const copyFast = provider.copyFast?.bind(provider)
+        if (!copyFast) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support fast copy')
         }
-        await provider.copyFast(
-          sanitizeRemotePath(file.absolutePath),
-          sanitizeRemotePath(targetPath),
-          file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
+        return runBatchItems(
+          items,
           signal,
+          ERROR_CODE.COPY_ERROR,
+          (item) => item.file.absolutePath,
+          (item) =>
+            copyFast(
+              sanitizeRemotePath(item.file.absolutePath),
+              sanitizeRemotePath(item.targetPath),
+              item.file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
+              signal,
+            ),
         )
       },
     )
@@ -711,10 +758,9 @@ export class ProtocolService {
 
   async move(
     sessionId: string,
-    file: FileInfo,
-    targetPath: string,
+    items: CopyMoveItem[],
     requestId?: string,
-  ): Promise<Result<void>> {
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -722,13 +768,19 @@ export class ProtocolService {
       ERROR_CODE.MOVE_ERROR,
       'move',
       true,
-      async (provider, signal) => {
-        await provider.rename(
-          sanitizeRemotePath(file.absolutePath),
-          sanitizeRemotePath(targetPath),
+      (provider, signal) =>
+        runBatchItems(
+          items,
           signal,
-        )
-      },
+          ERROR_CODE.MOVE_ERROR,
+          (item) => item.file.absolutePath,
+          (item) =>
+            provider.rename(
+              sanitizeRemotePath(item.file.absolutePath),
+              sanitizeRemotePath(item.targetPath),
+              signal,
+            ),
+        ),
     )
   }
 
@@ -781,13 +833,46 @@ export class ProtocolService {
     this.options.requests.cancelByTag(tag)
 
     let operation: Promise<unknown> | undefined
+    let lastSentAt = 0
+    let pendingProgress: FolderStatsProgress | null = null
+    let flushTimer: NodeJS.Timeout | null = null
+    const clearFlushTimer = (): void => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer)
+        flushTimer = null
+      }
+    }
+    const sendProgress = (progress: FolderStatsProgress): void => {
+      lastSentAt = Date.now()
+      this.send(EVENT_CHANNEL.FOLDER_STATS_PROGRESS, { sessionId, ...progress })
+    }
+    const onProgress = (progress: FolderStatsProgress): void => {
+      if (progress.isComplete || progress.isCancelled) {
+        clearFlushTimer()
+        pendingProgress = null
+        sendProgress(progress)
+        return
+      }
+      const elapsed = Date.now() - lastSentAt
+      if (elapsed >= FOLDER_STATS_PROGRESS_THROTTLE_MS) {
+        clearFlushTimer()
+        pendingProgress = null
+        sendProgress(progress)
+        return
+      }
+      pendingProgress = progress
+      flushTimer ??= setTimeout(() => {
+        flushTimer = null
+        const next = pendingProgress
+        pendingProgress = null
+        if (next !== null) sendProgress(next)
+      }, FOLDER_STATS_PROGRESS_THROTTLE_MS - elapsed)
+    }
     try {
       await this.options.requests.run({ timeoutMs: null, tag }, (signal) => {
         operation = collectFolderStats(handle.provider, root, {
           signal,
-          onProgress: (progress) => {
-            this.send(EVENT_CHANNEL.FOLDER_STATS_PROGRESS, { sessionId, ...progress })
-          },
+          onProgress,
         })
         return operation
       })
@@ -799,6 +884,9 @@ export class ProtocolService {
         return ok(undefined)
       }
       return err(toErrorInfo(error, ERROR_CODE.LIST_ERROR))
+    } finally {
+      clearFlushTimer()
+      pendingProgress = null
     }
   }
 

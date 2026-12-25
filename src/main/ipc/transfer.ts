@@ -16,8 +16,8 @@ export function setupTransferIpcHandlers(): void {
       await transferService.cancel(taskId)
       return ok(undefined)
     },
-    'transfer.cancelAll': (sessionId) => {
-      transferService.cancelAll(sessionId)
+    'transfer.cancelAll': (sessionId, direction) => {
+      transferService.cancelAll(sessionId, direction)
       return ok(undefined)
     },
     'transfer.retry': async (taskId) => {

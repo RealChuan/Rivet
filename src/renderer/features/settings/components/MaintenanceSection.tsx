@@ -70,7 +70,7 @@ export const MaintenanceSection = () => {
 
   return (
     <div>
-      <p className="text-xs text-text-muted leading-relaxed">{t(($) => $.settings.cache.hint)}</p>
+      <p className="text-xs/relaxed text-text-muted">{t(($) => $.settings.cache.hint)}</p>
       <div className="mt-3 flex flex-col divide-y divide-border">
         <SettingsRow
           label={t(($) => $.settings.log.dir)}
@@ -82,7 +82,7 @@ export const MaintenanceSection = () => {
             onClick={() => void handleOpen()}
             data-testid="settings-open-log-dir"
           >
-            <FolderOpen className="w-3.5 h-3.5" />
+            <FolderOpen className="size-3.5" />
             {t(($) => $.settings.log.open)}
           </Button>
         </SettingsRow>

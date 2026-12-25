@@ -5,16 +5,9 @@ import {
   SORT_ORDER,
   type SortOrderWithDirection,
 } from '@shared/constants/index.js'
+import type { ColumnWidths } from '../hooks/use-column-resizing.js'
 import { cn } from '../../../utils/index.js'
 import { FILE_LIST_HEADER_ATTR } from '../utils/data-attributes.js'
-
-interface ColumnWidths {
-  name: number
-  permissions: number
-  owner: number
-  size: number
-  modifyTime: number
-}
 
 interface FileListHeaderProps {
   columnWidths: ColumnWidths
@@ -37,10 +30,7 @@ const SortIcon = ({ sortBy, sortOrder, column }: SortIconProps) => {
   if (sortBy !== column) return null
   return (
     <ChevronDown
-      className={cn(
-        'w-4 h-4 stroke-accent stroke-2',
-        sortOrder === SORT_ORDER.DESC && 'rotate-180',
-      )}
+      className={cn('size-4 stroke-accent stroke-2', sortOrder === SORT_ORDER.DESC && 'rotate-180')}
     />
   )
 }
@@ -161,6 +151,15 @@ export const FileListHeader = ({
           />
         </>
       )}
+      <ColumnHeader
+        column="kind"
+        label={t(($) => $.fileExplorerList.type)}
+        columnWidths={columnWidths}
+        sortBy={sortBy}
+        sortOrder={sortOrder}
+        onSort={onSort}
+        onResizeStart={onResizeStart}
+      />
       <ColumnHeader
         column="size"
         label={t(($) => $.fileExplorerList.size)}

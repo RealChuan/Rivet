@@ -700,8 +700,8 @@ describe('ProtocolService 请求包装', () => {
 
     await harness.service.mkdir('s1', '/new', 'req-mkdir')
     await harness.service.rename('s1', file, 'new.txt', 'req-rename')
-    await harness.service.delete('s1', file, 'req-delete')
-    await harness.service.move('s1', file, '/other/new.txt', 'req-move')
+    await harness.service.delete('s1', [file], 'req-delete')
+    await harness.service.move('s1', [{ file, targetPath: '/other/new.txt' }], 'req-move')
 
     expect(harness.mkdir).toHaveBeenCalledWith('/new', expect.objectContaining({ recursive: true }))
     expect(harness.rename).toHaveBeenCalledWith(
@@ -715,6 +715,34 @@ describe('ProtocolService 请求包装', () => {
       '/other/new.txt',
       expect.any(AbortSignal),
     )
+  })
+
+  it('批量 delete 汇总逐项失败并继续处理后续项', async () => {
+    const harness = makeHarness()
+    harness.registerSession()
+    const files: FileInfo[] = ['/a.txt', '/b.txt', '/c.txt'].map((path) => ({
+      name: path.slice(1),
+      type: FILE_TYPE.FILE,
+      size: 0,
+      modifyTime: 0,
+      absolutePath: path,
+      isHidden: false,
+    }))
+    harness.remove
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ProviderError(ERROR_CODE.PERMISSION_DENIED, 'denied'))
+      .mockResolvedValueOnce(undefined)
+
+    const response = await harness.service.delete('s1', files, 'req-delete')
+
+    expect(response.success).toBe(true)
+    if (!response.success) return
+    expect(response.value).toHaveLength(1)
+    expect(response.value[0]).toMatchObject({
+      path: '/b.txt',
+      error: { code: ERROR_CODE.PERMISSION_DENIED, message: 'denied' },
+    })
+    expect(harness.remove).toHaveBeenCalledTimes(3)
   })
 
   it('deleteFast 转调 provider.removeFast，缺少能力时返回 NOT_SUPPORTED', async () => {
@@ -753,7 +781,11 @@ describe('ProtocolService 请求包装', () => {
       isHidden: false,
     }
 
-    const response = await harness.service.copyFast('s1', file, '/other/cache', 'req-fast-copy')
+    const response = await harness.service.copyFast(
+      's1',
+      [{ file, targetPath: '/other/cache' }],
+      'req-fast-copy',
+    )
 
     expect(response.success).toBe(true)
     expect(harness.copyFast).toHaveBeenCalledWith(
@@ -766,8 +798,7 @@ describe('ProtocolService 请求包装', () => {
     delete harness.provider.copyFast
     const unsupported = await harness.service.copyFast(
       's1',
-      file,
-      '/other/cache',
+      [{ file, targetPath: '/other/cache' }],
       'req-fast-unsupported',
     )
     expect(unsupported.success).toBe(false)
@@ -846,7 +877,7 @@ describe('ProtocolService.copy', () => {
     const harness = makeHarness(provider)
     harness.registerSession()
 
-    const response = await harness.service.copy('s1', file, '/b.txt', 'req-copy')
+    const response = await harness.service.copy('s1', [{ file, targetPath: '/b.txt' }], 'req-copy')
 
     expect(response.success).toBe(true)
     expect(copy).toHaveBeenCalledWith('/a.txt', '/b.txt', expect.any(AbortSignal))
@@ -885,7 +916,7 @@ describe('ProtocolService.copy', () => {
     const harness = makeHarness(provider)
     harness.registerSession()
 
-    const response = await harness.service.copy('s1', file, '/b.txt', 'req-copy')
+    const response = await harness.service.copy('s1', [{ file, targetPath: '/b.txt' }], 'req-copy')
 
     expect(response.success).toBe(true)
     expect(openRead).toHaveBeenCalledWith('/a.txt', expect.any(Object))
@@ -956,6 +987,35 @@ describe('ProtocolService.calculateFolderStats', () => {
 
     expect(result.success).toBe(true)
     expect(statsEvents(send).at(-1)).toMatchObject({ isComplete: true })
+  })
+
+  it('统计中间进度按间隔合并，终态立即发送', async () => {
+    vi.useFakeTimers()
+    try {
+      const harness = makeHarness()
+      harness.registerSession()
+      const subdirs = Array.from({ length: 8 }, (_, index) => ({
+        name: `sub${index}`,
+        kind: 'directory' as const,
+        size: 0,
+        mtime: 0,
+        path: `/sub${index}`,
+      }))
+      harness.list.mockImplementation((path: string) =>
+        path === '/' ? entriesOf(...subdirs) : emptyEntries(),
+      )
+      const { send } = makeWindow()
+
+      const result = await harness.service.calculateFolderStats('s1', '/')
+
+      expect(result.success).toBe(true)
+      const events = statsEvents(send)
+      // 首个进度立即发送，中间目录合并，终态立即发送；不应逐个目录推送。
+      expect(events.length).toBeLessThan(subdirs.length + 1)
+      expect(events.at(-1)).toMatchObject({ isComplete: true, folderCount: 8 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('取消发送 isCancelled:true 并返回成功', async () => {

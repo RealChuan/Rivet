@@ -48,8 +48,8 @@ export const SortDropdown = ({ sortBy, sortOrder, onSort }: SortDropdownProps) =
           className="flex items-center gap-1 px-2.5 py-1 rounded-md text-xs text-text-muted hover:text-text border border-border bg-surface hover:bg-hover transition-colors cursor-default"
           aria-label={t(($) => $.transfer.action.sort)}
         >
-          <ListFilter className="w-3.5 h-3.5" />
-          <ChevronDown className="w-2.5 h-2.5" />
+          <ListFilter className="size-3.5" />
+          <ChevronDown className="size-2.5" />
         </button>
       </PopoverPrimitive.Trigger>
 

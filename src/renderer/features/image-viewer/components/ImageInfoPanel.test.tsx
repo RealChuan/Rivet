@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { FileInfo } from '@shared/types/index.js'
 import { ImageInfoPanel } from './ImageInfoPanel.js'
@@ -31,16 +31,7 @@ describe('ImageInfoPanel', () => {
     expect(screen.getByText('sRGB')).not.toBeNull()
     expect(screen.getByText('5 B')).not.toBeNull()
     expect(screen.getByText('imageViewer.info.modified')).not.toBeNull()
-  })
-
-  it('collapses and expands its details', () => {
-    render(<ImageInfoPanel file={FILE} dimensions={null} decoderInfo={null} />)
-
-    expect(screen.getByText('PNG')).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.info.toggle' }))
-    expect(screen.queryByText('PNG')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'imageViewer.info.toggle' }))
-    expect(screen.getByText('PNG')).not.toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('hides decoder-only rows while decoder info is unavailable', () => {
@@ -51,5 +42,26 @@ describe('ImageInfoPanel', () => {
     expect(screen.queryByText('imageViewer.info.animation')).toBeNull()
     expect(screen.queryByText('imageViewer.info.colorSpace')).toBeNull()
     expect(screen.getByText('1:1')).not.toBeNull()
+    expect(screen.queryByText('imageViewer.info.owner')).toBeNull()
+    expect(screen.queryByText('imageViewer.info.permissions')).toBeNull()
+  })
+
+  it('shows MIME type, path and SFTP metadata when available', () => {
+    render(
+      <ImageInfoPanel
+        file={{ ...FILE, owner: 'alice', mode: 0o640, absolutePath: '/photos/2026/holiday.png' }}
+        dimensions={{ width: 1920, height: 1080 }}
+        decoderInfo={null}
+      />,
+    )
+
+    expect(screen.getByText('image/png')).not.toBeNull()
+    expect(screen.getByText('imageViewer.info.mimeType')).not.toBeNull()
+    expect(screen.getByText('alice')).not.toBeNull()
+    expect(screen.getByText('imageViewer.info.owner')).not.toBeNull()
+    expect(screen.getByText('rw-r-----')).not.toBeNull()
+    expect(screen.getByText('imageViewer.info.permissions')).not.toBeNull()
+    expect(screen.getByText('imageViewer.info.path')).not.toBeNull()
+    expect(screen.getByText('/photos/2026/holiday.png')).not.toBeNull()
   })
 })

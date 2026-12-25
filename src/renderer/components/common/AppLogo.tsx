@@ -8,7 +8,7 @@
 export const AppLogo = () => {
   return (
     <div
-      className="w-5 h-5 rounded-md flex items-center justify-center shrink-0"
+      className="size-5 rounded-md flex items-center justify-center shrink-0"
       style={{ background: 'linear-gradient(135deg, #2563eb 0%, #7c3aed 100%)' }}
     >
       <svg width={12} height={12} viewBox="0 0 24 24" fill="none" aria-hidden="true">

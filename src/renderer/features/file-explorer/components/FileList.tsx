@@ -2,12 +2,15 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import type React from 'react'
 import type { RefObject } from 'react'
 import type { FileInfo } from '@shared/types/index.js'
+import type { ThumbnailService } from '../../../utils/thumbnail-service.js'
 import type { SelectionModel } from '../hooks/use-selection.js'
-import { computeTotalWidth } from '../hooks/use-column-resizing.js'
+import { computeTotalWidth, type ColumnWidths } from '../hooks/use-column-resizing.js'
 import { dropStateOf, type FileDragMove } from '../hooks/use-file-drag-move.js'
-import FileListItem, { type ColumnWidths } from './FileListItem.js'
+import FileListItem from './FileListItem.js'
 
 interface FileListProps {
+  sessionId: string
+  thumbnailService: ThumbnailService
   entries: FileInfo[]
   virtualRows: VirtualItem[]
   totalSize: number
@@ -31,6 +34,8 @@ interface FileListProps {
 }
 
 export const FileList = ({
+  sessionId,
+  thumbnailService,
   entries,
   virtualRows,
   totalSize,
@@ -77,6 +82,8 @@ export const FileList = ({
               }}
             >
               <FileListItem
+                sessionId={sessionId}
+                thumbnailService={thumbnailService}
                 file={file}
                 columnWidths={columnWidths}
                 isSelected={

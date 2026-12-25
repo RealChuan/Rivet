@@ -233,6 +233,7 @@
       "dropToUpload": "拖放以上传"
     },
     "fileExplorerList": {
+      "allTypes": "全部",
       "back": "后退",
       "clearFilter": "清空过滤",
       "dateModified": "修改日期",
@@ -262,8 +263,28 @@
       "size": "大小",
       "totalCount": "共 {{count}} 项",
       "truncated": "目录条目超过 {{limit}}，仅显示前 {{limit}} 项",
+      "type": "类型",
+      "typeFilter": "按类型筛选",
       "viewGrid": "宫格视图",
       "viewList": "列表视图"
+    },
+    "fileKind": {
+      "archive": "压缩包",
+      "audio": "音频",
+      "code": "代码",
+      "data": "数据",
+      "database": "数据库",
+      "directory": "文件夹",
+      "document": "文档",
+      "executable": "可执行文件",
+      "font": "字体",
+      "image": "图片",
+      "key": "密钥与证书",
+      "other": "其他",
+      "pdf": "PDF 文档",
+      "presentation": "演示文稿",
+      "spreadsheet": "表格",
+      "video": "视频"
     },
     "hostKey": {
       "algorithm": "密钥算法",
@@ -280,9 +301,12 @@
     "imageViewer": {
       "actualSize": "原始大小",
       "deleteConfirmMessage": "确定要删除 “{{name}}” 吗？此操作不可恢复。",
-      "description": "查看图片，支持缩放、旋转与同目录切换",
+      "description": "查看图片，支持缩放、旋转、相册与胶片条",
+      "dragDock": "拖动工具栏",
+      "editZoom": "编辑缩放比例",
       "fitToWindow": "适应窗口",
-      "hideSidebar": "隐藏右侧栏",
+      "galleryView": "相册视图",
+      "hideFilmstrip": "隐藏胶片条",
       "info": {
         "animation": "动画",
         "aspectRatio": "宽高比",
@@ -292,7 +316,11 @@
         "format": "格式",
         "frames": "{{count}} 帧",
         "megapixels": "像素数",
+        "mimeType": "MIME 类型",
         "modified": "修改时间",
+        "owner": "所有者",
+        "path": "路径",
+        "permissions": "权限",
         "static": "静态图",
         "title": "图片信息",
         "toggle": "展开或收起图片信息"
@@ -311,9 +339,11 @@
       "saveDisabledLoading": "图片完整显示后才可另存为",
       "saveUnavailable": "图片缓存不可用，暂时无法另存为",
       "saving": "保存中…",
-      "showSidebar": "显示右侧栏",
+      "showFilmstrip": "显示胶片条",
+      "singleView": "单图视图",
       "zoomIn": "放大",
-      "zoomOut": "缩小"
+      "zoomOut": "缩小",
+      "zoomPercentLabel": "缩放百分比"
     },
     "language": {
       "chinese": "中文",
@@ -529,13 +559,24 @@
     "transfer": {
       "action": {
         "cancel": "取消",
-        "cancelAll": "全部取消",
+        "cancelTasks": "取消任务…",
         "pause": "暂停",
         "remove": "移除",
         "resume": "继续",
         "retry": "重试",
         "sort": "排序",
         "viewErrorDetails": "查看错误详情"
+      },
+      "cancelDialog": {
+        "all": "全部任务",
+        "allHint": "所有连接的上传和下载",
+        "confirm": "取消所选任务",
+        "currentConnection": "当前连接",
+        "currentConnectionHint": "该连接的上传和下载",
+        "currentList": "当前列表",
+        "empty": "所选范围暂无任务",
+        "subtitle": "停止并移除所选范围内的所有任务",
+        "title": "取消传输任务"
       },
       "confirmClose": {
         "message": "仍有传输任务在进行。关闭窗口会取消这些任务。",

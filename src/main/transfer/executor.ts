@@ -35,6 +35,31 @@ function failureCode(direction: TransferDirection, error: unknown): ErrorCode {
   return toAppError(error, fallback).code
 }
 
+/** 让扫描等待与取消信号竞争：取消后立即返回，底层 RPC 的结果/错误丢弃。 */
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) {
+    promise.catch(() => undefined)
+    return Promise.reject(new Error('Transfer aborted'))
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      promise.catch(() => undefined)
+      reject(new Error('Transfer aborted'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
+}
+
 export interface FileTransferExecutorOptions {
   getProvider(sessionId: string): FileProvider | undefined
   localFs: LocalFs
@@ -252,6 +277,7 @@ export class FileTransferExecutor implements TransferExecutor {
     const startFile = async (op: FolderFileOp): Promise<void> => {
       // 窗口满时在这里等：扫描进度跟着传输进度走，内存不会随文件数线性增长。
       await admission.acquire(op.id, controller.signal)
+      controller.signal.throwIfAborted()
 
       task.totalFileCount = (task.totalFileCount ?? 0) + 1
       task.waitingFileCount = (task.waitingFileCount ?? 0) + 1
@@ -324,7 +350,7 @@ export class FileTransferExecutor implements TransferExecutor {
 
     const flushPendingFiles = async (): Promise<void> => {
       if (pendingFiles.length === 0) return
-      await Promise.all(pendingFiles.splice(0))
+      await Promise.allSettled(pendingFiles.splice(0))
     }
 
     // 子目录 mkdir 不参与扫描的关键路径：先发起，出队枚举该目录时再等。
@@ -344,7 +370,7 @@ export class FileTransferExecutor implements TransferExecutor {
     let index = 0
 
     const processDir = async (dir: FolderDir): Promise<void> => {
-      await (dir.created ?? createDir(dir.remote))
+      await raceAbort(dir.created ?? createDir(dir.remote), signal)
       const entries = await this.options.localFs.readdir(dir.local)
 
       for (const entry of entries) {
@@ -392,10 +418,12 @@ export class FileTransferExecutor implements TransferExecutor {
       }
     }
 
-    await drainDirQueue(queue, signal, processDir)
-
-    // 所有文件必须在 scanCompleted 之前登记，否则 totalFileCount 会在扫描结束后继续增长。
-    await flushPendingFiles()
+    try {
+      await drainDirQueue(queue, signal, processDir)
+    } finally {
+      // 所有文件必须在 scanCompleted 之前登记，否则 totalFileCount 会在扫描结束后继续增长。
+      await flushPendingFiles()
+    }
   }
 
   private async expandDownload(
@@ -440,7 +468,7 @@ export class FileTransferExecutor implements TransferExecutor {
     let index = 0
 
     const processDir = async (dir: FolderDir): Promise<void> => {
-      const entries = await (dir.listed ?? listDir(dir.remote))
+      const entries = await raceAbort(dir.listed ?? listDir(dir.remote), signal)
       for (const entry of entries) {
         signal.throwIfAborted()
         const safeName = assertSafeLocalFileName(entry.name)
@@ -648,6 +676,11 @@ export class FileTransferExecutor implements TransferExecutor {
         Writable.fromWeb(handle.stream),
         { signal },
       )
+      // 取消发生在提交前就不把临时文件换入目标；已开始的提交在后台完成。
+      if (signal.aborted) {
+        await handle.abort().catch(() => {})
+        return { kind: 'cancelled' }
+      }
       await handle.commit()
       return { kind: 'completed' }
     } catch (error) {

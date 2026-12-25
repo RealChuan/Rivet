@@ -234,6 +234,7 @@ export default interface Resources {
       "dropToUpload": "Drop to Upload"
     },
     "fileExplorerList": {
+      "allTypes": "All",
       "back": "Back",
       "clearFilter": "Clear filter",
       "dateModified": "Date Modified",
@@ -263,8 +264,28 @@ export default interface Resources {
       "size": "Size",
       "totalCount": "{{count}} item" | "{{count}} items",
       "truncated": "Directory has more than {{limit}} entries; showing the first {{limit}}.",
+      "type": "Type",
+      "typeFilter": "Filter by type",
       "viewGrid": "Grid view",
       "viewList": "List view"
+    },
+    "fileKind": {
+      "archive": "Archive",
+      "audio": "Audio",
+      "code": "Code",
+      "data": "Data",
+      "database": "Database",
+      "directory": "Folder",
+      "document": "Document",
+      "executable": "Executable",
+      "font": "Font",
+      "image": "Image",
+      "key": "Key & Cert",
+      "other": "Other",
+      "pdf": "PDF Document",
+      "presentation": "Presentation",
+      "spreadsheet": "Spreadsheet",
+      "video": "Video"
     },
     "hostKey": {
       "algorithm": "Key algorithm",
@@ -281,9 +302,12 @@ export default interface Resources {
     "imageViewer": {
       "actualSize": "Actual size",
       "deleteConfirmMessage": "Delete \"{{name}}\"? This cannot be undone.",
-      "description": "View images with zoom, rotation and folder navigation",
+      "description": "View images with zoom, rotation, gallery and filmstrip",
+      "dragDock": "Drag toolbar",
+      "editZoom": "Edit zoom percentage",
       "fitToWindow": "Fit to window",
-      "hideSidebar": "Hide sidebar",
+      "galleryView": "Gallery view",
+      "hideFilmstrip": "Hide filmstrip",
       "info": {
         "animation": "Animation",
         "aspectRatio": "Aspect ratio",
@@ -291,9 +315,13 @@ export default interface Resources {
         "dimensions": "Dimensions",
         "fileSize": "File size",
         "format": "Format",
-        "frames": "imageViewer.info.frames" | "imageViewer.info.frames",
+        "frames": "{{count}} frame" | "{{count}} frames",
         "megapixels": "Megapixels",
+        "mimeType": "MIME type",
         "modified": "Modified",
+        "owner": "Owner",
+        "path": "Path",
+        "permissions": "Permissions",
         "static": "Still image",
         "title": "Image info",
         "toggle": "Expand or collapse image info"
@@ -312,9 +340,11 @@ export default interface Resources {
       "saveUnavailable": "Image cache unavailable; cannot save as",
       "savedAs": "Saved as {{name}}",
       "saving": "Saving…",
-      "showSidebar": "Show sidebar",
+      "showFilmstrip": "Show filmstrip",
+      "singleView": "Single view",
       "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out"
+      "zoomOut": "Zoom out",
+      "zoomPercentLabel": "Zoom percentage"
     },
     "language": {
       "chinese": "中文",
@@ -530,13 +560,24 @@ export default interface Resources {
     "transfer": {
       "action": {
         "cancel": "Cancel",
-        "cancelAll": "Cancel All",
+        "cancelTasks": "Cancel tasks…",
         "pause": "Pause",
         "remove": "Remove",
         "resume": "Resume",
         "retry": "Retry",
         "sort": "Sort",
         "viewErrorDetails": "View Error Details"
+      },
+      "cancelDialog": {
+        "all": "All tasks",
+        "allHint": "Uploads and downloads for all connections",
+        "confirm": "Cancel selected tasks",
+        "currentConnection": "Current connection",
+        "currentConnectionHint": "Uploads and downloads for this connection",
+        "currentList": "Current list",
+        "empty": "No tasks in the selected scope",
+        "subtitle": "Stop and remove all tasks in the selected scope",
+        "title": "Cancel transfer tasks"
       },
       "confirmClose": {
         "message": "Transfers are still running. Closing the window will cancel them.",

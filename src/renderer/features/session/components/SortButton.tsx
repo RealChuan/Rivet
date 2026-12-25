@@ -22,11 +22,11 @@ export const SortButton = ({ sortOrder, onClick }: SortButtonProps) => {
       aria-label={t(($) => $.sortButton.sortConnections)}
     >
       {sortOrder === SORT_ORDER.ASC ? (
-        <ArrowUp className="w-4 h-4 stroke-current" aria-hidden="true" />
+        <ArrowUp className="size-4 stroke-current" aria-hidden="true" />
       ) : sortOrder === SORT_ORDER.DESC ? (
-        <ArrowDown className="w-4 h-4 stroke-current" aria-hidden="true" />
+        <ArrowDown className="size-4 stroke-current" aria-hidden="true" />
       ) : (
-        <ArrowUpDown className="w-4 h-4 stroke-current" aria-hidden="true" />
+        <ArrowUpDown className="size-4 stroke-current" aria-hidden="true" />
       )}
     </button>
   )

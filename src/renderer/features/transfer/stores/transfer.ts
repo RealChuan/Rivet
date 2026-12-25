@@ -62,18 +62,22 @@ export interface TransferState {
 
   handleTasksEnqueued: (tasks: TransferTask[]) => void
   handleProgress: (batch: TransferProgressData[]) => void
-  handleTaskCompleted: (data: {
-    taskId: string
-    transferredSize?: number | undefined
-    fileSize?: number | undefined
-  }) => void
-  handleTaskFailed: (data: {
-    taskId: string
-    errorMessage: string
-    errorCode?: ErrorCode | undefined
-  }) => void
-  handleTaskStatusChanged: (data: { taskId: string; status: OperationStatus }) => void
-  handleTaskRemoved: (data: { taskId: string }) => void
+  handleTasksCompleted: (
+    items: {
+      taskId: string
+      transferredSize?: number | undefined
+      fileSize?: number | undefined
+    }[],
+  ) => void
+  handleTasksFailed: (
+    items: {
+      taskId: string
+      errorMessage: string
+      errorCode?: ErrorCode | undefined
+    }[],
+  ) => void
+  handleTasksStatusChanged: (items: { taskId: string; status: OperationStatus }[]) => void
+  handleTasksRemoved: (taskIds: string[]) => void
 
   restoreActiveTasks: () => Promise<void>
   loadConcurrency: () => Promise<void>
@@ -89,6 +93,24 @@ function applyBatchToState(
   batch: TransferProgressData[],
 ): (state: TransferState) => TransferState | Partial<TransferState> {
   return (state) => applyProgressBatch(state, batch) ?? state
+}
+
+/** 批量移除任务：一次 set 完成，避免大批量取消时逐条事件触发多次重渲染。 */
+function removeTasksFromState(
+  state: TransferState,
+  taskIds: string[],
+): TransferState | Partial<TransferState> {
+  if (taskIds.length === 0) return state
+  const removed = new Set(taskIds)
+  const tasks = state.tasks.filter((task) => !removed.has(task.id))
+  if (tasks.length === state.tasks.length) return state
+  const taskProgress = new Map(state.taskProgress)
+  const activeOperations = new Map(state.activeOperations)
+  for (const taskId of removed) {
+    taskProgress.delete(taskId)
+    activeOperations.delete(taskId)
+  }
+  return { tasks, taskProgress, activeOperations }
 }
 
 export const useTransferStore = create<TransferState>((set, get) => ({
@@ -181,61 +203,67 @@ export const useTransferStore = create<TransferState>((set, get) => ({
     set(applyBatchToState(batch))
   },
 
-  handleTaskCompleted: (data) => {
-    const finished = get().tasks.find((t) => t.id === data.taskId)
-    set((state) => {
-      const tasks = state.tasks.filter((t) => t.id !== data.taskId)
-      const taskProgress = new Map(state.taskProgress)
-      taskProgress.delete(data.taskId)
-      const activeOperations = new Map(state.activeOperations)
-      activeOperations.delete(data.taskId)
-      return { tasks, taskProgress, activeOperations }
-    })
+  handleTasksCompleted: (items) => {
+    if (items.length === 0) return
+    const finishedById = new Map(get().tasks.map((task) => [task.id, task]))
+    const uploadSessionIds = new Set<string>()
+    for (const item of items) {
+      const task = finishedById.get(item.taskId)
+      if (task?.direction === TRANSFER_DIRECTION.UPLOAD) uploadSessionIds.add(task.sessionId)
+    }
+    set((state) =>
+      removeTasksFromState(
+        state,
+        items.map((item) => item.taskId),
+      ),
+    )
     // 上传会改变远端目录内容，完成后按会话失效列表缓存；下载不影响远端列表。
-    if (finished?.direction === TRANSFER_DIRECTION.UPLOAD) {
+    for (const sessionId of uploadSessionIds) {
       void queryClient
-        .invalidateQueries({ queryKey: queryKeys.session(finished.sessionId) })
+        .invalidateQueries({ queryKey: queryKeys.session(sessionId) })
         .catch((error: unknown) => {
-          logger.catch(error, {
-            action: 'invalidate-after-upload',
-            sessionId: finished.sessionId,
-          })
+          logger.catch(error, { action: 'invalidate-after-upload', sessionId })
         })
     }
   },
 
-  handleTaskFailed: (data) => {
-    set((state) => ({
-      tasks: state.tasks.map((task) =>
-        task.id === data.taskId
-          ? {
-              ...task,
-              status: OPERATION_STATUS.FAILED,
-              errorMessage: data.errorMessage,
-              errorCode: data.errorCode,
-            }
-          : task,
-      ),
-    }))
-  },
-
-  handleTaskStatusChanged: (data) => {
-    set((state) => ({
-      tasks: state.tasks.map((task) =>
-        task.id === data.taskId ? { ...task, status: data.status } : task,
-      ),
-    }))
-  },
-
-  handleTaskRemoved: (data) => {
+  handleTasksFailed: (items) => {
+    if (items.length === 0) return
+    const failedById = new Map(items.map((item) => [item.taskId, item]))
     set((state) => {
-      const tasks = state.tasks.filter((t) => t.id !== data.taskId)
-      const taskProgress = new Map(state.taskProgress)
-      taskProgress.delete(data.taskId)
-      const activeOperations = new Map(state.activeOperations)
-      activeOperations.delete(data.taskId)
-      return { tasks, taskProgress, activeOperations }
+      let changed = false
+      const tasks = state.tasks.map((task) => {
+        const failed = failedById.get(task.id)
+        if (!failed) return task
+        changed = true
+        return {
+          ...task,
+          status: OPERATION_STATUS.FAILED,
+          errorMessage: failed.errorMessage,
+          errorCode: failed.errorCode,
+        }
+      })
+      return changed ? { tasks } : state
     })
+  },
+
+  handleTasksStatusChanged: (items) => {
+    if (items.length === 0) return
+    const statusById = new Map(items.map((item) => [item.taskId, item.status]))
+    set((state) => {
+      let changed = false
+      const tasks = state.tasks.map((task) => {
+        const status = statusById.get(task.id)
+        if (status === undefined || status === task.status) return task
+        changed = true
+        return { ...task, status }
+      })
+      return changed ? { tasks } : state
+    })
+  },
+
+  handleTasksRemoved: (taskIds) => {
+    set((state) => removeTasksFromState(state, taskIds))
   },
 
   /** 只接回仍在排队/运行的任务；失败任务是上次运行的残留，不恢复。 */
@@ -304,10 +332,10 @@ export const useTransferStore = create<TransferState>((set, get) => ({
     const unsubs = [
       transferEvents.onTasksEnqueued((tasks) => get().handleTasksEnqueued(tasks)),
       transferEvents.onProgress((data) => get().handleProgress(data)),
-      transferEvents.onTaskCompleted((data) => get().handleTaskCompleted(data)),
-      transferEvents.onTaskFailed((data) => get().handleTaskFailed(data)),
-      transferEvents.onTaskStatusChanged((data) => get().handleTaskStatusChanged(data)),
-      transferEvents.onTaskRemoved((data) => get().handleTaskRemoved(data)),
+      transferEvents.onTasksCompleted((items) => get().handleTasksCompleted(items)),
+      transferEvents.onTasksFailed((items) => get().handleTasksFailed(items)),
+      transferEvents.onTasksStatusChanged((items) => get().handleTasksStatusChanged(items)),
+      transferEvents.onTasksRemoved((taskIds) => get().handleTasksRemoved(taskIds)),
     ]
     return () => unsubs.forEach((fn) => fn())
   },

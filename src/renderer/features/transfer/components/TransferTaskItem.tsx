@@ -79,7 +79,7 @@ const InlineOperationRow = ({ op, lng }: InlineOperationRowProps) => {
         <FileIcon
           type={isMkdir ? FILE_TYPE.DIRECTORY : FILE_TYPE.FILE}
           name={op.itemName}
-          className="w-3.5 h-3.5 shrink-0"
+          className="size-3.5 shrink-0"
         />
         <span className="truncate">{op.itemName}</span>
       </div>
@@ -215,14 +215,14 @@ export const TransferTaskItem = ({
             >
               <ChevronRight
                 className={cn(
-                  'w-3 h-3 shrink-0 text-text-muted transition-transform duration-150',
+                  'size-3 shrink-0 text-text-muted transition-transform duration-150',
                   isExpanded && 'rotate-90',
                 )}
               />
               <FileIcon
                 type={isFolder ? FILE_TYPE.DIRECTORY : FILE_TYPE.FILE}
                 name={task.itemName}
-                className="w-4 h-4 shrink-0"
+                className="size-4 shrink-0"
               />
               <span className="truncate text-sm" title={task.itemName}>
                 {task.itemName}
@@ -297,17 +297,17 @@ export const TransferTaskItem = ({
                   onClick={() => onPause?.(task.id)}
                   label={t(($) => $.transfer.action.pause)}
                 >
-                  <Pause className="w-4.5 h-4.5" />
+                  <Pause className="size-4.5" />
                 </IconButton>
               )}
               {isPaused && (
                 <button
                   type="button"
                   onClick={() => onResume?.(task.id)}
-                  className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center bg-transparent border-none text-text-muted hover:text-accent hover:bg-selected transition-colors focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
+                  className="size-6 shrink-0 rounded-md flex items-center justify-center bg-transparent border-none text-text-muted hover:text-accent hover:bg-selected transition-colors focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
                   aria-label={t(($) => $.transfer.action.resume)}
                 >
-                  <Play className="w-4 h-4" />
+                  <Play className="size-4" />
                 </button>
               )}
               {(isRunning || isWaiting || isPaused) && (
@@ -348,7 +348,7 @@ export const TransferTaskItem = ({
                 className={cn(menuItemClass, 'text-text-muted cursor-default')}
                 onSelect={() => setShowErrorDetail(true)}
               >
-                <Info className="w-3.5 h-3.5" />
+                <Info className="size-3.5" />
                 {t(($) => $.transfer.action.viewErrorDetails)}
               </ContextMenuPrimitive.Item>
             )}
@@ -396,17 +396,11 @@ export const TransferTaskItem = ({
         <div className="px-3 pb-2 pt-1">
           {isExpanded && (
             <>
-              <div
-                className="text-xs text-text-secondary truncate leading-5"
-                title={task.localPath}
-              >
+              <div className="text-xs/5 text-text-secondary truncate" title={task.localPath}>
                 <span className="text-text-muted mr-1.5">{t(($) => $.transfer.path.source)}: </span>
                 {task.localPath}
               </div>
-              <div
-                className="text-xs text-text-secondary truncate leading-5"
-                title={task.remotePath}
-              >
+              <div className="text-xs/5 text-text-secondary truncate" title={task.remotePath}>
                 <span className="text-text-muted mr-1.5">
                   {t(($) => $.transfer.path.destination)}:{' '}
                 </span>

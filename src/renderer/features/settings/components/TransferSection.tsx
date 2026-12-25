@@ -202,9 +202,7 @@ export const TransferSection = () => {
         </div>
       </div>
 
-      <p className="mt-3 text-xs text-text-muted leading-relaxed">
-        {t(($) => $.settings.transferNote)}
-      </p>
+      <p className="mt-3 text-xs/relaxed text-text-muted">{t(($) => $.settings.transferNote)}</p>
     </div>
   )
 }

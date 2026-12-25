@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { PLAYABLE_MEDIA_EXTENSIONS } from '../constants/media.js'
 import { FILE_TYPE } from '../constants/ui.js'
 import {
   isPlayableMediaFile,
@@ -30,15 +29,10 @@ describe('media utils', () => {
   it('classifies audio and video media kinds', () => {
     expect(playableMediaKindOf('movie.MKV')).toBe('video')
     expect(playableMediaKindOf('song.flac')).toBe('audio')
+    expect(playableMediaKindOf('clip.ts')).toBe('video')
     expect(playableMediaKindOf('archive.zip')).toBeUndefined()
     expect(playableMediaKindOfExtension('AC3')).toBe('audio')
     expect(playableMediaKindOfExtension('m2ts')).toBe('video')
-  })
-
-  it('exposes audio and video extensions', () => {
-    expect(PLAYABLE_MEDIA_EXTENSIONS).toContain('mp4')
-    expect(PLAYABLE_MEDIA_EXTENSIONS).toContain('mp3')
-    expect(PLAYABLE_MEDIA_EXTENSIONS).toContain('flac')
-    expect(PLAYABLE_MEDIA_EXTENSIONS).toContain('mkv')
+    expect(playableMediaKindOfExtension('3GP')).toBe('video')
   })
 })

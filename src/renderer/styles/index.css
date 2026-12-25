@@ -93,6 +93,7 @@
   --animate-status-pulse: status-pulse 2s ease-in-out infinite;
   --animate-progress-indeterminate: loading-bar 1.5s ease-in-out infinite;
   --animate-progress-shimmer: progress-shimmer 2s ease-in-out infinite;
+  --animate-viewer-enter: viewer-enter 0.18s ease-out;
 }
 
 /* ========== 阴影（运行期取值） ========== */
@@ -200,9 +201,13 @@
     letter-spacing: -0.01em;
   }
 
-  /* 覆盖 Radix Select 默认隐藏滚动条的行为 */
+  /*
+   * 覆盖 Radix Select 默认隐藏滚动条的行为。
+   * 必须用 auto 而不是 thin：Chromium 下 computed scrollbar-width 非 auto 时会忽略
+   * ::-webkit-scrollbar 伪元素，改为原生滚动条，导致与文件列表等区域的自定义滚动条不一致。
+   */
   [data-radix-select-viewport] {
-    scrollbar-width: thin !important;
+    scrollbar-width: auto !important;
     -ms-overflow-style: auto !important;
   }
   [data-radix-select-viewport]::-webkit-scrollbar {
@@ -380,6 +385,17 @@
   }
   100% {
     transform: translateX(100%);
+  }
+}
+
+@keyframes viewer-enter {
+  from {
+    opacity: 0.35;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 

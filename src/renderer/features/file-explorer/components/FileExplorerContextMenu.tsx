@@ -132,10 +132,10 @@ export const FileExplorerContextMenu = ({
         className={cn(itemClass, 'justify-between')}
       >
         <span className="flex items-center gap-2">
-          <Ellipsis className="w-3.5 h-3.5 stroke-current stroke-2" />
+          <Ellipsis className="size-3.5 stroke-current stroke-2" />
           {t(($) => $.file.action.more)}
         </span>
-        <ChevronRight className="w-3.5 h-3.5 stroke-current stroke-2" />
+        <ChevronRight className="size-3.5 stroke-current stroke-2" />
       </ContextMenuPrimitive.SubTrigger>
       <ContextMenuPrimitive.Portal>
         <ContextMenuPrimitive.SubContent className={menuContentClass}>
@@ -155,21 +155,21 @@ export const FileExplorerContextMenu = ({
               disabled={!canPaste}
               onSelect={() => onPaste()}
             >
-              <ClipboardPaste className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <ClipboardPaste className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.paste)}
             </ContextMenuPrimitive.Item>
             <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
             <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onCreateFolder()}>
-              <Plus className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <Plus className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.newFolder)}
             </ContextMenuPrimitive.Item>
             <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
             <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onUploadFiles()}>
-              <Upload className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <Upload className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.uploadFiles)}
             </ContextMenuPrimitive.Item>
             <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onUploadFolder()}>
-              <FolderUp className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <FolderUp className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.uploadFolder)}
             </ContextMenuPrimitive.Item>
             <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
@@ -178,7 +178,7 @@ export const FileExplorerContextMenu = ({
               className={itemClass}
               onSelect={() => onCopyPath([])}
             >
-              <ClipboardCopy className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <ClipboardCopy className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.copyPath)}
             </ContextMenuPrimitive.Item>
           </>
@@ -186,7 +186,7 @@ export const FileExplorerContextMenu = ({
           <>
             <div data-testid="context-primary-actions" className="flex items-stretch gap-0.5 pb-2">
               <ContextMenuPrimitive.Item className={primaryItemClass} onSelect={() => onCut(files)}>
-                <Scissors className="w-4 h-4 stroke-current stroke-2" />
+                <Scissors className="size-4 stroke-current stroke-2" />
                 <span>
                   {t(($) => $.file.action.cut)}
                   {files.length > 1 ? ` (${files.length})` : ''}
@@ -196,7 +196,7 @@ export const FileExplorerContextMenu = ({
                 className={primaryItemClass}
                 onSelect={() => onCopy(files)}
               >
-                <Copy className="w-4 h-4 stroke-current stroke-2" />
+                <Copy className="size-4 stroke-current stroke-2" />
                 <span>
                   {t(($) => $.file.action.copy)}
                   {files.length > 1 ? ` (${files.length})` : ''}
@@ -211,7 +211,7 @@ export const FileExplorerContextMenu = ({
                     if (file) onRename(file)
                   }}
                 >
-                  <Pencil className="w-4 h-4 stroke-current stroke-2" />
+                  <Pencil className="size-4 stroke-current stroke-2" />
                   <span>{t(($) => $.file.action.rename)}</span>
                 </ContextMenuPrimitive.Item>
               )}
@@ -220,7 +220,7 @@ export const FileExplorerContextMenu = ({
                 className={cn(primaryItemClass, 'text-danger data-highlighted:bg-danger-light')}
                 onSelect={() => onDelete(files)}
               >
-                <Trash className="w-4 h-4 stroke-current stroke-2" />
+                <Trash className="size-4 stroke-current stroke-2" />
                 <span>
                   {t(($) => $.common.action.delete)}
                   {files.length > 1 ? ` (${files.length})` : ''}
@@ -234,7 +234,7 @@ export const FileExplorerContextMenu = ({
                 className={itemClass}
                 onSelect={() => onViewImage(singleViewableImage)}
               >
-                <Eye className="w-3.5 h-3.5 stroke-current stroke-2" />
+                <Eye className="size-3.5 stroke-current stroke-2" />
                 {t(($) => $.imageViewer.open)}
               </ContextMenuPrimitive.Item>
             )}
@@ -244,12 +244,12 @@ export const FileExplorerContextMenu = ({
                 className={itemClass}
                 onSelect={() => onPlayWithMpv(singlePlayableMedia)}
               >
-                <Play className="w-3.5 h-3.5 stroke-current stroke-2" />
+                <Play className="size-3.5 stroke-current stroke-2" />
                 {t(($) => $.file.action.playWithMpv)}
               </ContextMenuPrimitive.Item>
             )}
             <ContextMenuPrimitive.Item className={itemClass} onSelect={() => onDownload(files)}>
-              <Download className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <Download className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.download)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
             <ContextMenuPrimitive.Item
@@ -257,7 +257,7 @@ export const FileExplorerContextMenu = ({
               className={itemClass}
               onSelect={() => onCopyTo(files)}
             >
-              <CopyPlus className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <CopyPlus className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.copyTo)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
             <ContextMenuPrimitive.Item
@@ -265,7 +265,7 @@ export const FileExplorerContextMenu = ({
               className={itemClass}
               onSelect={() => onMoveTo(files)}
             >
-              <FolderInput className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <FolderInput className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.moveTo)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
             <ContextMenuPrimitive.Separator className="h-px bg-border my-1" />
@@ -274,7 +274,7 @@ export const FileExplorerContextMenu = ({
               className={itemClass}
               onSelect={() => onCopyPath(files)}
             >
-              <ClipboardCopy className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <ClipboardCopy className="size-3.5 stroke-current stroke-2" />
               {t(($) => $.file.action.copyPath)} {files.length > 1 ? `(${files.length})` : ''}
             </ContextMenuPrimitive.Item>
             {singleItem && (
@@ -283,7 +283,7 @@ export const FileExplorerContextMenu = ({
                 className={itemClass}
                 onSelect={() => onProperties(singleItem)}
               >
-                <Info className="w-3.5 h-3.5 stroke-current stroke-2" />
+                <Info className="size-3.5 stroke-current stroke-2" />
                 {t(($) => $.file.action.properties)}
               </ContextMenuPrimitive.Item>
             )}
@@ -298,7 +298,7 @@ export const FileExplorerContextMenu = ({
                         className={itemClass}
                         onSelect={() => onCopyPlayAddress(singlePlayableMedia)}
                       >
-                        <ClipboardCopy className="w-3.5 h-3.5 stroke-current stroke-2" />
+                        <ClipboardCopy className="size-3.5 stroke-current stroke-2" />
                         {t(($) => $.file.action.copyPlayAddress)}
                       </ContextMenuPrimitive.Item>
                     )}
@@ -310,7 +310,7 @@ export const FileExplorerContextMenu = ({
                       >
                         <Star
                           className={cn(
-                            'w-3.5 h-3.5 stroke-current stroke-2',
+                            'size-3.5 stroke-current stroke-2',
                             bookmarked && 'fill-current text-accent',
                           )}
                         />
@@ -323,7 +323,7 @@ export const FileExplorerContextMenu = ({
                         className={itemClass}
                         onSelect={() => onShareLink(singleItem)}
                       >
-                        <Link2 className="w-3.5 h-3.5 stroke-current stroke-2" />
+                        <Link2 className="size-3.5 stroke-current stroke-2" />
                         {t(($) => $.file.action.shareLink)}
                       </ContextMenuPrimitive.Item>
                     )}
@@ -333,7 +333,7 @@ export const FileExplorerContextMenu = ({
                         className={itemClass}
                         onSelect={() => onPermissions(singleItem)}
                       >
-                        <Lock className="w-3.5 h-3.5 stroke-current stroke-2" />
+                        <Lock className="size-3.5 stroke-current stroke-2" />
                         {t(($) => $.file.action.permissions)}
                       </ContextMenuPrimitive.Item>
                     )}
@@ -345,7 +345,7 @@ export const FileExplorerContextMenu = ({
                           className={itemClass}
                           onSelect={() => onFastCopyTo(files)}
                         >
-                          <CopyPlus className="w-3.5 h-3.5 stroke-current stroke-2" />
+                          <CopyPlus className="size-3.5 stroke-current stroke-2" />
                           {t(($) => $.file.action.fastCopy)}{' '}
                           {files.length > 1 ? `(${files.length})` : ''}
                         </ContextMenuPrimitive.Item>
@@ -358,7 +358,7 @@ export const FileExplorerContextMenu = ({
                             )}
                             onSelect={() => onFastDelete(singleDirectory)}
                           >
-                            <Trash className="w-3.5 h-3.5 stroke-current stroke-2" />
+                            <Trash className="size-3.5 stroke-current stroke-2" />
                             {t(($) => $.file.action.fastDelete)}
                           </ContextMenuPrimitive.Item>
                         )}

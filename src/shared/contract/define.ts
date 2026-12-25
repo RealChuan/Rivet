@@ -76,7 +76,7 @@ export type SendApiOf<Prefix extends string, C extends Record<string, IpcDef>> =
 }
 
 /**
- * 事件契约 → 订阅方法集合：`transfer.taskRemoved` 派生 `onTaskRemoved`。
+ * 事件契约 → 订阅方法集合：`transfer.tasksRemoved` 派生 `onTasksRemoved`。
  * payload 为 `null` 的事件（如 hasActiveTasks）回调无参数。
  */
 export type EventApi<Prefix extends string, E extends Record<string, unknown>> = {

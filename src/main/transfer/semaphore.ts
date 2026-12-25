@@ -16,7 +16,7 @@ interface Waiter {
 export class TaskSemaphore {
   private capacity: number
   private readonly active = new Set<string>()
-  private waiters: Waiter[] = []
+  private readonly waiters = new Set<Waiter>()
 
   constructor(capacity: number) {
     this.capacity = Math.max(1, capacity)
@@ -27,7 +27,7 @@ export class TaskSemaphore {
   }
 
   get waitingKeys(): readonly string[] {
-    return this.waiters.map((waiter) => waiter.key)
+    return [...this.waiters].map((waiter) => waiter.key)
   }
 
   acquire(key: string, signal?: AbortSignal): Promise<void> {
@@ -49,15 +49,14 @@ export class TaskSemaphore {
         onAbort: undefined,
       }
 
+      this.waiters.add(waiter)
       if (signal) {
         waiter.onAbort = (): void => {
-          this.removeWaiter(waiter)
+          if (!this.removeWaiter(waiter)) return
           reject(new RequestError(ERROR_CODE.REQUEST_ABORTED))
         }
         signal.addEventListener('abort', waiter.onAbort, { once: true })
       }
-
-      this.waiters.push(waiter)
     })
   }
 
@@ -68,14 +67,13 @@ export class TaskSemaphore {
   }
 
   cancel(key: string): boolean {
-    const index = this.waiters.findIndex((waiter) => waiter.key === key)
-    if (index === -1) return false
-
-    const [waiter] = this.waiters.splice(index, 1)
-    if (!waiter) return false
-    this.cleanup(waiter)
-    waiter.reject(new RequestError(ERROR_CODE.REQUEST_ABORTED))
-    return true
+    for (const waiter of this.waiters) {
+      if (waiter.key !== key) continue
+      if (!this.removeWaiter(waiter)) return false
+      waiter.reject(new RequestError(ERROR_CODE.REQUEST_ABORTED))
+      return true
+    }
+    return false
   }
 
   setCapacity(value: number): void {
@@ -83,11 +81,10 @@ export class TaskSemaphore {
     this.drain()
   }
 
-  private removeWaiter(waiter: Waiter): void {
-    const index = this.waiters.indexOf(waiter)
-    if (index === -1) return
-    this.waiters.splice(index, 1)
+  private removeWaiter(waiter: Waiter): boolean {
+    if (!this.waiters.delete(waiter)) return false
     this.cleanup(waiter)
+    return true
   }
 
   private cleanup(waiter: Waiter): void {
@@ -97,9 +94,10 @@ export class TaskSemaphore {
   }
 
   private drain(): void {
-    while (this.active.size < this.capacity && this.waiters.length > 0) {
-      const waiter = this.waiters.shift()
-      if (!waiter) return
+    while (this.active.size < this.capacity && this.waiters.size > 0) {
+      const waiter = this.waiters.values().next().value
+      if (waiter === undefined) return
+      this.waiters.delete(waiter)
       this.cleanup(waiter)
       this.active.add(waiter.key)
       waiter.resolve()

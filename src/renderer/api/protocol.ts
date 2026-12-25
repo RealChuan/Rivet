@@ -1,5 +1,7 @@
 import type {
+  BatchOperationFailure,
   ConnectRequest,
+  CopyMoveItem,
   FileInfo,
   ListBucketsRequest,
   OperationResult,
@@ -88,9 +90,8 @@ export const protocolApi = {
     unwrap(await window.electronAPI.protocol.chmod(sessionId, file, mode))
   },
 
-  delete: async (sessionId: string, file: FileInfo): Promise<void> => {
-    unwrap(await window.electronAPI.protocol.delete(sessionId, file))
-  },
+  delete: async (sessionId: string, files: FileInfo[]): Promise<BatchOperationFailure[]> =>
+    unwrap(await window.electronAPI.protocol.delete(sessionId, files)),
 
   /** 仅 SFTP 目录：显式走服务端 `rm -rf`。 */
   deleteFast: async (sessionId: string, file: FileInfo): Promise<void> => {
@@ -100,18 +101,15 @@ export const protocolApi = {
   shareLink: async (sessionId: string, file: FileInfo, expiresInSeconds: number): Promise<string> =>
     unwrap(await window.electronAPI.protocol.shareLink(sessionId, file, expiresInSeconds)),
 
-  copy: async (sessionId: string, file: FileInfo, targetPath: string): Promise<void> => {
-    unwrap(await window.electronAPI.protocol.copy(sessionId, file, targetPath))
-  },
+  copy: async (sessionId: string, items: CopyMoveItem[]): Promise<BatchOperationFailure[]> =>
+    unwrap(await window.electronAPI.protocol.copy(sessionId, items)),
 
   /** 仅 SFTP：显式走服务端 `cp -a`。 */
-  copyFast: async (sessionId: string, file: FileInfo, targetPath: string): Promise<void> => {
-    unwrap(await window.electronAPI.protocol.copyFast(sessionId, file, targetPath))
-  },
+  copyFast: async (sessionId: string, items: CopyMoveItem[]): Promise<BatchOperationFailure[]> =>
+    unwrap(await window.electronAPI.protocol.copyFast(sessionId, items)),
 
-  move: async (sessionId: string, file: FileInfo, targetPath: string): Promise<void> => {
-    unwrap(await window.electronAPI.protocol.move(sessionId, file, targetPath))
-  },
+  move: async (sessionId: string, items: CopyMoveItem[]): Promise<BatchOperationFailure[]> =>
+    unwrap(await window.electronAPI.protocol.move(sessionId, items)),
 
   cancel: async (requestId: string): Promise<void> => {
     await window.electronAPI.protocol.cancel(requestId)

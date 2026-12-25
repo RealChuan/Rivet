@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionConfig, ConnectRequest, FileInfo } from '@shared/types/index.js'
+import { TRANSFER_DIRECTION } from '@shared/constants/index.js'
 import { appApi } from './app.js'
 import { clipboardApi } from './clipboard.js'
 import { configApi } from './config.js'
@@ -85,10 +86,10 @@ function createApiStub() {
       setLastDir: vi.fn(),
       onTasksEnqueued: vi.fn(),
       onProgress: vi.fn(),
-      onTaskCompleted: vi.fn(),
-      onTaskFailed: vi.fn(),
-      onTaskStatusChanged: vi.fn(),
-      onTaskRemoved: vi.fn(),
+      onTasksCompleted: vi.fn(),
+      onTasksFailed: vi.fn(),
+      onTasksStatusChanged: vi.fn(),
+      onTasksRemoved: vi.fn(),
     },
     dialog: { getPathForFile: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
     hostKey: { trust: vi.fn() },
@@ -222,6 +223,14 @@ describe('transferApi', () => {
 
     await expect(transferApi.getTasks()).resolves.toEqual([])
   })
+
+  it('cancelAll 透传会话与方向并解包', async () => {
+    api.transfer.cancelAll.mockResolvedValue({ success: true, value: undefined })
+
+    await transferApi.cancelAll('s1', TRANSFER_DIRECTION.UPLOAD)
+
+    expect(api.transfer.cancelAll).toHaveBeenCalledWith('s1', TRANSFER_DIRECTION.UPLOAD)
+  })
 })
 
 describe('dialogApi', () => {
@@ -320,12 +329,24 @@ describe('其他命名空间的薄契约', () => {
 
     await protocolApi.chmod('s1', FILE, 0o755)
     await expect(protocolApi.shareLink('s1', FILE, 3600)).resolves.toBe('https://signed')
-    await expect(protocolApi.copyFast('s1', FILE, '/dir/b')).rejects.toMatchObject({
+    await expect(
+      protocolApi.copyFast('s1', [{ file: FILE, targetPath: '/dir/b' }]),
+    ).rejects.toMatchObject({
       code: 'COPY_ERROR',
     })
 
     expect(api.protocol.chmod).toHaveBeenCalledWith('s1', FILE, 0o755)
     expect(api.protocol.shareLink).toHaveBeenCalledWith('s1', FILE, 3600)
+  })
+
+  it('protocolApi.delete 批量透传并返回逐项失败列表', async () => {
+    const failures = [
+      { path: FILE.absolutePath, error: { code: 'DELETE_ERROR', message: 'denied' } },
+    ]
+    api.protocol.delete.mockResolvedValue({ success: true, value: failures })
+
+    await expect(protocolApi.delete('s1', [FILE])).resolves.toEqual(failures)
+    expect(api.protocol.delete).toHaveBeenCalledWith('s1', [FILE])
   })
 })
 

@@ -331,14 +331,14 @@ export const ConnectionDialog = ({
     <GlassDialog open={open} onClose={requestClose} key={config?.id ?? 'new'}>
       <div data-testid="connection-dialog" className="flex items-center gap-3 mb-5">
         <div
-          className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+          className={`size-9 rounded-lg flex items-center justify-center ${
             isEditMode ? 'bg-success-light' : 'bg-accent-light'
           }`}
         >
           {isEditMode ? (
-            <Pencil className="w-4.5 h-4.5 stroke-status-connected stroke-2" />
+            <Pencil className="size-4.5 stroke-status-connected stroke-2" />
           ) : (
-            <Plus className="w-4.5 h-4.5 stroke-accent stroke-2" />
+            <Plus className="size-4.5 stroke-accent stroke-2" />
           )}
         </div>
         <div>
@@ -370,7 +370,7 @@ export const ConnectionDialog = ({
 
         {error && (
           <div className="flex items-center gap-1.5 px-3 py-2 bg-danger-light rounded-md text-danger text-xs">
-            <AlertCircle className="w-3.5 h-3.5 stroke-current stroke-2" />
+            <AlertCircle className="size-3.5 stroke-current stroke-2" />
             <span>{error}</span>
           </div>
         )}
@@ -427,7 +427,7 @@ export const ConnectionDialog = ({
           )}
           {!bucketsLoading && bucketError !== '' && (
             <div className="flex items-center gap-1.5 px-3 py-2 bg-danger-light rounded-md text-danger text-xs">
-              <AlertCircle className="w-3.5 h-3.5 stroke-current stroke-2" />
+              <AlertCircle className="size-3.5 stroke-current stroke-2" />
               <span>{bucketError}</span>
             </div>
           )}

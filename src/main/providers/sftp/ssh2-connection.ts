@@ -180,19 +180,44 @@ export class Ssh2SftpConnection implements SftpConnection {
   private call<T>(
     code: ErrorCode,
     invoke: (callback: (error?: Error | null, result?: T) => void) => void,
+    signal?: AbortSignal,
   ): Promise<T> {
+    if (signal?.aborted) {
+      return Promise.reject(new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'request aborted'))
+    }
     return new Promise<T>((resolve, reject) => {
-      invoke((error, result) => {
-        if (error) {
-          reject(
-            new ProviderError(mapSftpStatus(error, code), error.message, {
-              serverMessage: error.message,
-            }),
-          )
-          return
-        }
-        resolve(result as T)
-      })
+      let settled = false
+      const cleanup = (): void => {
+        signal?.removeEventListener('abort', onAbort)
+      }
+      const onAbort = (): void => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'request aborted'))
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      try {
+        invoke((error, result) => {
+          if (settled) return
+          settled = true
+          cleanup()
+          if (error) {
+            reject(
+              new ProviderError(mapSftpStatus(error, code), error.message, {
+                serverMessage: error.message,
+              }),
+            )
+            return
+          }
+          resolve(result as T)
+        })
+      } catch (error) {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
     })
   }
 
@@ -284,9 +309,13 @@ export class Ssh2SftpConnection implements SftpConnection {
 
   ping(signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    return this.call<void>(ERROR_CODE.PING_ERROR, (callback) => {
-      this.requireSftp().stat('/', (error) => callback(error))
-    })
+    return this.call<void>(
+      ERROR_CODE.PING_ERROR,
+      (callback) => {
+        this.requireSftp().stat('/', (error) => callback(error))
+      },
+      signal,
+    )
   }
 
   statvfs(path: string, signal?: AbortSignal): Promise<SftpStatVfs | null> {
@@ -401,82 +430,148 @@ export class Ssh2SftpConnection implements SftpConnection {
 
   async list(path: string, signal?: AbortSignal): Promise<RawSftpEntry[]> {
     signal?.throwIfAborted()
-    const entries = await this.call<Ssh2DirEntry[]>(ERROR_CODE.LIST_ERROR, (callback) => {
-      this.requireSftp().readdir(path, (error, result) => callback(error, result))
-    })
+    const entries = await this.call<Ssh2DirEntry[]>(
+      ERROR_CODE.LIST_ERROR,
+      (callback) => {
+        this.requireSftp().readdir(path, (error, result) => callback(error, result))
+      },
+      signal,
+    )
     return entries.map((entry) => toRaw(entry.filename, entry.attrs, entry.longname))
   }
 
   async stat(path: string, signal?: AbortSignal): Promise<RawSftpEntry> {
     signal?.throwIfAborted()
-    const attrs = await this.call<Ssh2Stats>(ERROR_CODE.LIST_ERROR, (callback) => {
-      this.requireSftp().stat(path, (error, result) => callback(error, result))
-    })
+    const attrs = await this.call<Ssh2Stats>(
+      ERROR_CODE.LIST_ERROR,
+      (callback) => {
+        this.requireSftp().stat(path, (error, result) => callback(error, result))
+      },
+      signal,
+    )
     return toRaw(pathBasename(path), attrs)
   }
 
   async lstat(path: string, signal?: AbortSignal): Promise<RawSftpEntry> {
     signal?.throwIfAborted()
-    const attrs = await this.call<Ssh2Stats>(ERROR_CODE.LIST_ERROR, (callback) => {
-      this.requireSftp().lstat(path, (error, result) => callback(error, result))
-    })
+    const attrs = await this.call<Ssh2Stats>(
+      ERROR_CODE.LIST_ERROR,
+      (callback) => {
+        this.requireSftp().lstat(path, (error, result) => callback(error, result))
+      },
+      signal,
+    )
     return toRaw(pathBasename(path), attrs)
   }
 
   async mkdir(path: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    await this.call<void>(ERROR_CODE.MKDIR_ERROR, (callback) => {
-      this.requireSftp().mkdir(path, callback)
-    })
+    await this.call<void>(
+      ERROR_CODE.MKDIR_ERROR,
+      (callback) => {
+        this.requireSftp().mkdir(path, callback)
+      },
+      signal,
+    )
   }
 
   async rmdir(path: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    await this.call<void>(ERROR_CODE.DELETE_ERROR, (callback) => {
-      this.requireSftp().rmdir(path, callback)
-    })
+    await this.call<void>(
+      ERROR_CODE.DELETE_ERROR,
+      (callback) => {
+        this.requireSftp().rmdir(path, callback)
+      },
+      signal,
+    )
   }
 
   async unlink(path: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    await this.call<void>(ERROR_CODE.DELETE_ERROR, (callback) => {
-      this.requireSftp().unlink(path, callback)
-    })
+    await this.call<void>(
+      ERROR_CODE.DELETE_ERROR,
+      (callback) => {
+        this.requireSftp().unlink(path, callback)
+      },
+      signal,
+    )
   }
 
   async rename(from: string, to: string, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    await this.call<void>(ERROR_CODE.RENAME_ERROR, (callback) => {
-      this.requireSftp().rename(from, to, callback)
-    })
+    await this.call<void>(
+      ERROR_CODE.RENAME_ERROR,
+      (callback) => {
+        this.requireSftp().rename(from, to, callback)
+      },
+      signal,
+    )
   }
 
   async chmod(path: string, mode: number, signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted()
-    await this.call<void>(ERROR_CODE.INVALID_STATE, (callback) => {
-      this.requireSftp().chmod(path, mode, callback)
-    })
+    await this.call<void>(
+      ERROR_CODE.INVALID_STATE,
+      (callback) => {
+        this.requireSftp().chmod(path, mode, callback)
+      },
+      signal,
+    )
   }
 
   async openRead(path: string, start: number, signal: AbortSignal): Promise<Readable> {
     signal.throwIfAborted()
     const sftp = this.requireSftp()
-    const handle = await this.call<Buffer>(ERROR_CODE.DOWNLOAD_ERROR, (callback) => {
-      sftp.open(path, SFTP_OPEN_FLAG.READ, 0, (error, opened) => callback(error, opened))
-    })
+    const handle = await this.call<Buffer>(
+      ERROR_CODE.DOWNLOAD_ERROR,
+      (callback) => {
+        sftp.open(path, SFTP_OPEN_FLAG.READ, 0, (error, opened) => {
+          if (error) {
+            callback(error)
+            return
+          }
+          if (signal.aborted) {
+            sftp.close(opened, () => {})
+            callback(new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'open aborted'))
+            return
+          }
+          callback(undefined, opened)
+        })
+      },
+      signal,
+    )
     const stream = createPipelinedReadStream(sftp, handle, start)
-    signal.addEventListener('abort', () => stream.destroy(), { once: true })
+    if (signal.aborted) stream.destroy()
+    else signal.addEventListener('abort', () => stream.destroy(), { once: true })
     return stream
   }
 
   async openWrite(path: string, flags: SftpOpenFlag, signal: AbortSignal): Promise<Writable> {
     signal.throwIfAborted()
     const sftp = this.requireSftp()
-    const handle = await this.call<Buffer>(ERROR_CODE.UPLOAD_ERROR, (callback) => {
-      sftp.open(path, flags, UPLOAD_FILE_MODE, (error, opened) => callback(error, opened))
-    })
+    const handle = await this.call<Buffer>(
+      ERROR_CODE.UPLOAD_ERROR,
+      (callback) => {
+        sftp.open(path, flags, UPLOAD_FILE_MODE, (error, opened) => {
+          if (error) {
+            callback(error)
+            return
+          }
+          if (signal.aborted) {
+            sftp.close(opened, () => {
+              if (flags === SFTP_OPEN_FLAG.EXCLUSIVE) sftp.unlink(path, () => {})
+            })
+            callback(new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'open aborted'))
+            return
+          }
+          callback(undefined, opened)
+        })
+      },
+      signal,
+    )
     const stream = createPipelinedWriteStream(sftp, handle)
-    signal.addEventListener('abort', () => stream.destroy(), { once: true })
+    if (signal.aborted) stream.destroy()
+    else signal.addEventListener('abort', () => stream.destroy(), { once: true })
     return stream
   }
 }

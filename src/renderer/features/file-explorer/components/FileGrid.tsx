@@ -2,11 +2,14 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import type React from 'react'
 import type { RefObject } from 'react'
 import type { FileInfo } from '@shared/types/index.js'
+import type { ThumbnailService } from '../../../utils/thumbnail-service.js'
 import type { SelectionModel } from '../hooks/use-selection.js'
 import { dropStateOf, type FileDragMove } from '../hooks/use-file-drag-move.js'
 import FileGridItem from './FileGridItem.js'
 
 interface FileGridProps {
+  sessionId: string
+  thumbnailService: ThumbnailService
   entries: FileInfo[]
   virtualRows: VirtualItem[]
   totalSize: number
@@ -29,6 +32,8 @@ interface FileGridProps {
 }
 
 export const FileGrid = ({
+  sessionId,
+  thumbnailService,
   entries,
   virtualRows,
   totalSize,
@@ -77,6 +82,8 @@ export const FileGrid = ({
               {rowEntries.map((file) => (
                 <FileGridItem
                   key={file.absolutePath}
+                  sessionId={sessionId}
+                  thumbnailService={thumbnailService}
                   file={file}
                   isSelected={
                     selection.isSelected(file.absolutePath) || dragSelection.has(file.absolutePath)

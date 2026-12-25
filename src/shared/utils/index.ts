@@ -1,4 +1,5 @@
 export * from './error.js'
+export * from './file-kind.js'
 export * from './format.js'
 export * from './generate-unique-filename.js'
 export * from './i18n.js'

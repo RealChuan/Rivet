@@ -42,17 +42,15 @@ export const electronAPI = {
       invoke('protocol.rename', sessionId, file, newName, requestId),
     chmod: (sessionId, file, mode, requestId) =>
       invoke('protocol.chmod', sessionId, file, mode, requestId),
-    delete: (sessionId, file, requestId) => invoke('protocol.delete', sessionId, file, requestId),
+    delete: (sessionId, files, requestId) => invoke('protocol.delete', sessionId, files, requestId),
     deleteFast: (sessionId, file, requestId) =>
       invoke('protocol.deleteFast', sessionId, file, requestId),
     shareLink: (sessionId, file, expiresInSeconds) =>
       invoke('protocol.shareLink', sessionId, file, expiresInSeconds),
-    copy: (sessionId, file, targetPath, requestId) =>
-      invoke('protocol.copy', sessionId, file, targetPath, requestId),
-    copyFast: (sessionId, file, targetPath, requestId) =>
-      invoke('protocol.copyFast', sessionId, file, targetPath, requestId),
-    move: (sessionId, file, targetPath, requestId) =>
-      invoke('protocol.move', sessionId, file, targetPath, requestId),
+    copy: (sessionId, items, requestId) => invoke('protocol.copy', sessionId, items, requestId),
+    copyFast: (sessionId, items, requestId) =>
+      invoke('protocol.copyFast', sessionId, items, requestId),
+    move: (sessionId, items, requestId) => invoke('protocol.move', sessionId, items, requestId),
     cancel: (requestId) => invoke('protocol.cancel', requestId),
     calculateFolderStats: (sessionId, path) =>
       invoke('protocol.calculateFolderStats', sessionId, path),
@@ -122,7 +120,7 @@ export const electronAPI = {
   transfer: {
     add: (tasks) => invoke('transfer.add', tasks),
     cancel: (taskId) => invoke('transfer.cancel', taskId),
-    cancelAll: (sessionId) => invoke('transfer.cancelAll', sessionId),
+    cancelAll: (sessionId, direction) => invoke('transfer.cancelAll', sessionId, direction),
     retry: (taskId) => invoke('transfer.retry', taskId),
     retryAll: (sessionId) => invoke('transfer.retryAll', sessionId),
     pause: (taskId) => invoke('transfer.pause', taskId),
@@ -141,9 +139,9 @@ export const electronAPI = {
     setLastDir: (key, dir) => invoke('transfer.setLastDir', key, dir),
     onTasksEnqueued: (callback) => subscribe('transfer.tasksEnqueued', callback),
     onProgress: (callback) => subscribe('transfer.progress', callback),
-    onTaskCompleted: (callback) => subscribe('transfer.taskCompleted', callback),
-    onTaskFailed: (callback) => subscribe('transfer.taskFailed', callback),
-    onTaskStatusChanged: (callback) => subscribe('transfer.taskStatusChanged', callback),
-    onTaskRemoved: (callback) => subscribe('transfer.taskRemoved', callback),
+    onTasksCompleted: (callback) => subscribe('transfer.tasksCompleted', callback),
+    onTasksFailed: (callback) => subscribe('transfer.tasksFailed', callback),
+    onTasksStatusChanged: (callback) => subscribe('transfer.tasksStatusChanged', callback),
+    onTasksRemoved: (callback) => subscribe('transfer.tasksRemoved', callback),
   },
 } satisfies ElectronAPI

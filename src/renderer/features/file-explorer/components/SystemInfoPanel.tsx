@@ -184,7 +184,7 @@ const StorageRow = ({ storage, currentMount }: StorageRowProps) => {
       <UsageBar usedBytes={storage.usedBytes} freeBytes={storage.freeBytes} />
 
       {hasHardwareLine && (
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-2xs leading-4 text-text-muted">
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 text-2xs/4 text-text-muted">
           {onlyMount !== undefined && (
             <span className="max-w-full truncate font-mono" title={onlyMount.device}>
               {onlyMount.device}
@@ -219,12 +219,9 @@ const StorageRow = ({ storage, currentMount }: StorageRowProps) => {
               >
                 <span
                   aria-hidden="true"
-                  className={`absolute left-0 top-0 w-px bg-border ${isLast ? 'h-[15px]' : 'bottom-0'}`}
+                  className={`absolute left-0 top-0 w-px bg-border ${isLast ? 'h-3.75' : 'bottom-0'}`}
                 />
-                <span
-                  aria-hidden="true"
-                  className="absolute left-0 top-[15px] h-px w-3 bg-border"
-                />
+                <span aria-hidden="true" className="absolute left-0 top-3.75 h-px w-3 bg-border" />
                 <div className="flex items-baseline gap-2">
                   <span
                     className="min-w-0 shrink truncate text-xs text-text"
@@ -241,7 +238,7 @@ const StorageRow = ({ storage, currentMount }: StorageRowProps) => {
                 </div>
                 {deviceLabel !== undefined && (
                   <div
-                    className="mt-0.5 truncate font-mono text-2xs leading-4 text-text-muted"
+                    className="mt-0.5 truncate font-mono text-2xs/4 text-text-muted"
                     title={mount.device}
                   >
                     {deviceLabel}
@@ -255,7 +252,7 @@ const StorageRow = ({ storage, currentMount }: StorageRowProps) => {
 
       {storage.serial !== undefined && (
         <div
-          className="mt-0.5 truncate font-mono text-2xs leading-4 text-text-muted"
+          className="mt-0.5 truncate font-mono text-2xs/4 text-text-muted"
           title={storage.serial}
         >
           {t(($) => $.systemInfo.diskSerial)} {storage.serial}
@@ -339,7 +336,7 @@ const SystemInfoBody = ({ sessionId, currentPath }: { sessionId: string; current
       title={t(($) => $.systemInfo.refresh)}
       className="rounded p-1 text-text-muted transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2 disabled:text-disabled"
     >
-      <RefreshCw className={cn('h-3.5 w-3.5', isRefreshing && 'animate-spin')} />
+      <RefreshCw className={cn('size-3.5', isRefreshing && 'animate-spin')} />
     </button>
   )
 
@@ -443,7 +440,7 @@ const SystemInfoBody = ({ sessionId, currentPath }: { sessionId: string; current
         <div className="truncate text-sm font-medium text-text" title={info.os}>
           {info.os ?? '—'}
         </div>
-        <div className="mt-1 flex flex-col gap-1 font-mono text-2xs leading-4 text-text-muted">
+        <div className="mt-1 flex flex-col gap-1 font-mono text-2xs/4 text-text-muted">
           {info.hostname !== undefined && <span className="break-all">{info.hostname}</span>}
           {kernelLine.length > 0 && <span className="break-all">{kernelLine}</span>}
           {connection.length > 0 && <span className="break-all">{connection}</span>}
@@ -476,7 +473,7 @@ const SystemInfoBody = ({ sessionId, currentPath }: { sessionId: string; current
               <div>
                 <InfoRow label={t(($) => $.systemInfo.cpu)} value={cpu} />
                 {info.cpuModel !== undefined && (
-                  <div className="mt-0.5 break-all font-mono text-2xs leading-4 text-text-muted">
+                  <div className="mt-0.5 break-all font-mono text-2xs/4 text-text-muted">
                     {info.cpuModel}
                   </div>
                 )}
@@ -544,7 +541,7 @@ export const SystemInfoPanel = ({ sessionId, currentPath }: SystemInfoPanelProps
           aria-label={t(($) => $.systemInfo.title)}
           className="flex min-h-6 items-center gap-1.5 rounded px-1.5 text-xs text-text-muted transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
         >
-          <Server className="h-3.5 w-3.5" />
+          <Server className="size-3.5" />
           <span>{t(($) => $.systemInfo.title)}</span>
         </button>
       </PopoverPrimitive.Trigger>
@@ -556,7 +553,7 @@ export const SystemInfoPanel = ({ sessionId, currentPath }: SystemInfoPanelProps
           sideOffset={8}
           collisionPadding={8}
           aria-label={t(($) => $.systemInfo.title)}
-          className="z-50 w-[26rem] max-h-[min(32rem,calc(100vh-4rem))] overflow-y-auto overscroll-contain rounded-md border border-glass-border bg-glass-bg p-3.5 text-xs shadow-dropdown animate-menu-in outline-none"
+          className="z-50 w-104 max-h-[min(32rem,calc(100vh-4rem))] overflow-y-auto overscroll-contain rounded-md border border-glass-border bg-glass-bg p-3.5 text-xs shadow-dropdown animate-menu-in outline-none"
         >
           <SystemInfoBody sessionId={sessionId} currentPath={currentPath} />
         </PopoverPrimitive.Content>

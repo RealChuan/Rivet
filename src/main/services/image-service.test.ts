@@ -77,6 +77,16 @@ describe('ImageService', () => {
     expect(Array.from((await service.getThumbnail('s-1', FILE)) ?? [])).toEqual([5, 6])
   })
 
+  it('ignores legacy thumbnail entries that predate the thumbnail spec marker', async () => {
+    const { service } = createService()
+    const legacyKey = imageCacheKey('conn-1', FILE.absolutePath, '100-5')
+    await cache.putThumbnail(legacyKey, new Uint8Array([1]))
+    expect(await service.getThumbnail('s-1', FILE)).toBeNull()
+
+    await service.putThumbnail('s-1', FILE, new Uint8Array([2]))
+    expect(Array.from((await service.getThumbnail('s-1', FILE)) ?? [])).toEqual([2])
+  })
+
   it('reports whether the active image original is cached', async () => {
     const { service } = createService()
     expect(await service.setActive('s-1', FILE)).toEqual({ cached: false })

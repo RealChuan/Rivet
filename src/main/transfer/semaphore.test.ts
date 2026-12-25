@@ -73,4 +73,26 @@ describe('TaskSemaphore', () => {
     semaphore.release('missing')
     expect(semaphore.activeCount).toBe(0)
   })
+
+  it('批量 abort 等待者后剩余队列保持原顺序', async () => {
+    const semaphore = new TaskSemaphore(1)
+    await semaphore.acquire('a')
+    const controllers = ['b', 'c', 'd'].map(() => new AbortController())
+    const [controllerB, controllerC, controllerD] = controllers
+    if (!controllerB || !controllerC || !controllerD) throw new Error('missing controller')
+    const second = semaphore.acquire('b', controllerB.signal)
+    const third = semaphore.acquire('c', controllerC.signal)
+    const fourth = semaphore.acquire('d', controllerD.signal)
+
+    controllerB.abort()
+    controllerC.abort()
+
+    await expect(second).rejects.toMatchObject({ code: 'REQUEST_ABORTED' })
+    await expect(third).rejects.toMatchObject({ code: 'REQUEST_ABORTED' })
+    expect(semaphore.waitingKeys).toEqual(['d'])
+
+    semaphore.release('a')
+    await fourth
+    expect(semaphore.activeCount).toBe(1)
+  })
 })

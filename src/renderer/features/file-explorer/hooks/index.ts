@@ -1,6 +1,7 @@
 export { useColumnResizing } from './use-column-resizing.js'
 export { useConnectionBookmarks } from './use-connection-bookmarks.js'
 export { useCopyPath } from './use-copy-path.js'
+export { useDirectoryFilter } from './use-directory-filter.js'
 export { useDirectoryInvalidation } from './use-directory-invalidation.js'
 export { useDirectoryList, useDirectoryLoading } from './use-directory-list.js'
 export { useDirectoryNavigation } from './use-directory-navigation.js'

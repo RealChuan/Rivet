@@ -58,8 +58,8 @@ export const SettingsDialog = ({ open, onClose }: SettingsDialogProps) => {
     >
       <div className="flex flex-col h-full min-h-0">
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-hover flex items-center justify-center shrink-0">
-            <Settings className="w-4 h-4 stroke-text-muted stroke-2" />
+          <div className="size-8 rounded-lg bg-hover flex items-center justify-center shrink-0">
+            <Settings className="size-4 stroke-text-muted stroke-2" />
           </div>
           <h2 className="text-base font-semibold text-text">{t(($) => $.settings.title)}</h2>
         </div>
@@ -90,7 +90,7 @@ export const SettingsDialog = ({ open, onClose }: SettingsDialogProps) => {
           <div className="w-px bg-border shrink-0" />
 
           {/* 给滚动条留位置，gutter 固定避免切换分区时横跳 */}
-          <div className="flex-1 min-w-0 overflow-y-auto pl-1 pr-3 [scrollbar-gutter:stable]">
+          <div className="flex-1 min-w-0 overflow-y-auto pl-1 pr-3 scrollbar-gutter-stable">
             {active === SETTINGS_SECTION.GENERAL && <GeneralSection />}
             {active === SETTINGS_SECTION.APPEARANCE && <AppearanceSection />}
             {active === SETTINGS_SECTION.TRANSFER && <TransferSection />}

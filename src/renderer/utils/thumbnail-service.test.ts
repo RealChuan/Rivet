@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { FileInfo } from '@shared/types/index.js'
 import {
   ThumbnailService,
+  getSharedThumbnailService,
   thumbnailKeyOf,
   type ThumbnailServiceOptions,
 } from './thumbnail-service.js'
@@ -157,7 +158,7 @@ describe('ThumbnailService', () => {
     })
   })
 
-  it('evicts least recently used thumbnails when over budget and refetches only for high priority', async () => {
+  it('evicts released thumbnails when over budget and keeps demanded ones', async () => {
     const getThumbnail = vi.fn<ThumbnailServiceOptions['getThumbnail']>(() =>
       Promise.resolve(new Uint8Array([8])),
     )
@@ -170,29 +171,56 @@ describe('ThumbnailService', () => {
     const a = imageFile('a.png')
     const b = imageFile('b.png')
     const c = imageFile('c.png')
+    const d = imageFile('d.png')
     const keyA = thumbnailKeyOf('s1', a)
+    const keyC = thumbnailKeyOf('s1', c)
 
     service.ensure('s1', a, false)
     await vi.waitFor(() => expect(service.getSnapshot(keyA).status).toBe('ready'))
+    service.release('s1', a)
     service.ensure('s1', b, false)
     await vi.waitFor(() =>
       expect(service.getSnapshot(thumbnailKeyOf('s1', b)).status).toBe('ready'),
     )
+    service.release('s1', b)
     service.ensure('s1', c, false)
-    await vi.waitFor(() =>
-      expect(service.getSnapshot(thumbnailKeyOf('s1', c)).status).toBe('ready'),
-    )
+    await vi.waitFor(() => expect(service.getSnapshot(keyC).status).toBe('ready'))
 
     expect(service.getSnapshot(keyA)).toEqual({ status: 'loading' })
+    expect(service.getSnapshot(keyC).status).toBe('ready')
     expect(getThumbnail).toHaveBeenCalledTimes(3)
+
+    service.ensure('s1', d, false)
+    await vi.waitFor(() =>
+      expect(service.getSnapshot(thumbnailKeyOf('s1', d)).status).toBe('ready'),
+    )
+    expect(service.getSnapshot(keyC).status).toBe('ready')
 
     service.ensure('s1', a, false)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(getThumbnail).toHaveBeenCalledTimes(3)
-
-    service.ensure('s1', a, true)
     await vi.waitFor(() => expect(service.getSnapshot(keyA).status).toBe('ready'))
-    expect(getThumbnail).toHaveBeenCalledTimes(4)
+    expect(getThumbnail).toHaveBeenCalledTimes(5)
+  })
+
+  it('keeps demanded thumbnails ready even when they exceed the budget', async () => {
+    const getThumbnail = vi.fn<ThumbnailServiceOptions['getThumbnail']>(() =>
+      Promise.resolve(new Uint8Array([9])),
+    )
+    const deps = createOptions({
+      getThumbnail,
+      encodeDataUrl: () => 'data:thumb,x',
+      maxBytes: 1,
+      maxEntries: 1,
+    })
+    const service = new ThumbnailService(deps.options)
+    const files = ['a.png', 'b.png', 'c.png'].map((name) => imageFile(name))
+
+    for (const file of files) service.ensure('s1', file, false)
+    await vi.waitFor(() => {
+      for (const file of files) {
+        expect(service.getSnapshot(thumbnailKeyOf('s1', file)).status).toBe('ready')
+      }
+    })
+    expect(getThumbnail).toHaveBeenCalledTimes(3)
   })
 
   it('aborts in-flight fetches and ignores results after dispose', async () => {
@@ -215,5 +243,100 @@ describe('ThumbnailService', () => {
     expect(capturedSignal?.aborted).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(service.getSnapshot(key)).toEqual({ status: 'loading' })
+  })
+
+  it('cancels in-flight work after release and requests again later', async () => {
+    const signals: AbortSignal[] = []
+    const fetchBlob = vi.fn<ThumbnailServiceOptions['fetchBlob']>((_url, signal) => {
+      signals.push(signal)
+      if (signals.length === 1) {
+        return new Promise<Blob>((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      }
+      return Promise.resolve(blobOf([4]))
+    })
+    const deps = createOptions({ fetchBlob })
+    const service = new ThumbnailService(deps.options)
+    const file = imageFile('e.png')
+    const key = thumbnailKeyOf('s1', file)
+
+    service.ensure('s1', file, false)
+    await vi.waitFor(() => expect(fetchBlob).toHaveBeenCalledTimes(1))
+    service.release('s1', file)
+    expect(signals[0]?.aborted).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(service.getSnapshot(key)).toEqual({ status: 'loading' })
+
+    service.ensure('s1', file, false)
+    await vi.waitFor(() => expect(service.getSnapshot(key).status).toBe('ready'))
+    expect(fetchBlob).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops queued work when released and keeps ready thumbnails cached', async () => {
+    const pending: Array<{ name: string; resolve: (value: Uint8Array | null) => void }> = []
+    const getThumbnail = vi.fn<ThumbnailServiceOptions['getThumbnail']>(
+      (_sessionId, file) =>
+        new Promise<Uint8Array | null>((resolve) => {
+          pending.push({ name: file.name, resolve })
+        }),
+    )
+    const deps = createOptions({
+      getThumbnail,
+      concurrency: 1,
+      encodeDataUrl: () => 'data:thumb,x',
+    })
+    const service = new ThumbnailService(deps.options)
+    const a = imageFile('a.png')
+    const b = imageFile('b.png')
+    const keyA = thumbnailKeyOf('s1', a)
+    const keyB = thumbnailKeyOf('s1', b)
+
+    service.ensure('s1', a, false)
+    service.ensure('s1', b, false)
+    expect(pending.map((entry) => entry.name)).toEqual(['a.png'])
+    service.release('s1', b)
+
+    pending[0]?.resolve(new Uint8Array([1]))
+    await vi.waitFor(() => expect(service.getSnapshot(keyA).status).toBe('ready'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(getThumbnail).toHaveBeenCalledTimes(1)
+    expect(service.getSnapshot(keyB)).toEqual({ status: 'loading' })
+
+    service.release('s1', a)
+    expect(service.getSnapshot(keyA)).toEqual({ status: 'ready', dataUrl: 'data:thumb,x' })
+    service.ensure('s1', a, false)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(getThumbnail).toHaveBeenCalledTimes(1)
+
+    service.ensure('s1', b, false)
+    await vi.waitFor(() => expect(getThumbnail).toHaveBeenCalledTimes(2))
+    pending[1]?.resolve(new Uint8Array([2]))
+    await vi.waitFor(() => expect(service.getSnapshot(keyB).status).toBe('ready'))
+  })
+
+  it('allows a failed thumbnail to be requested again after its demand is released', async () => {
+    let attempts = 0
+    const fetchBlob = vi.fn<ThumbnailServiceOptions['fetchBlob']>(() => {
+      attempts += 1
+      if (attempts === 1) return Promise.reject(new Error('offline'))
+      return Promise.resolve(blobOf([6]))
+    })
+    const deps = createOptions({ fetchBlob })
+    const service = new ThumbnailService(deps.options)
+    const file = imageFile('f.png')
+    const key = thumbnailKeyOf('s1', file)
+
+    service.ensure('s1', file, false)
+    await vi.waitFor(() => expect(service.getSnapshot(key)).toEqual({ status: 'failed' }))
+
+    service.release('s1', file)
+    service.ensure('s1', file, false)
+    await vi.waitFor(() => expect(service.getSnapshot(key).status).toBe('ready'))
+    expect(fetchBlob).toHaveBeenCalledTimes(2)
+  })
+
+  it('shares one default thumbnail service across viewer instances', () => {
+    expect(getSharedThumbnailService()).toBe(getSharedThumbnailService())
   })
 })

@@ -24,24 +24,28 @@ export const eventsContract = defineEvents({
   },
   'transfer.tasksEnqueued': { payload: z.array(z.custom<TransferTask>()) },
   'transfer.progress': { payload: z.array(z.custom<TransferProgressData>()) },
-  'transfer.taskCompleted': {
-    payload: z.object({
-      taskId: z.string(),
-      transferredSize: z.number().optional(),
-      fileSize: z.number().optional(),
-    }),
+  'transfer.tasksCompleted': {
+    payload: z.array(
+      z.object({
+        taskId: z.string(),
+        transferredSize: z.number().optional(),
+        fileSize: z.number().optional(),
+      }),
+    ),
   },
-  'transfer.taskFailed': {
-    payload: z.object({
-      taskId: z.string(),
-      errorMessage: z.string(),
-      errorCode: z.custom<ErrorCode>(isErrorCode).optional(),
-    }),
+  'transfer.tasksFailed': {
+    payload: z.array(
+      z.object({
+        taskId: z.string(),
+        errorMessage: z.string(),
+        errorCode: z.custom<ErrorCode>(isErrorCode).optional(),
+      }),
+    ),
   },
-  'transfer.taskStatusChanged': {
-    payload: z.object({ taskId: z.string(), status: z.custom<OperationStatus>() }),
+  'transfer.tasksStatusChanged': {
+    payload: z.array(z.object({ taskId: z.string(), status: z.custom<OperationStatus>() })),
   },
-  'transfer.taskRemoved': { payload: z.object({ taskId: z.string() }) },
+  'transfer.tasksRemoved': { payload: z.array(z.string()) },
   /** 终端输出：原始字节，避免 chunk 边界切裂多字节字符。 */
   'terminal.data': {
     payload: z.object({ terminalId: z.string(), data: z.custom<Uint8Array>() }),
@@ -64,10 +68,10 @@ export const EVENT_CHANNEL = {
   FOLDER_STATS_PROGRESS: 'protocol.folderStatsProgress',
   TASKS_ENQUEUED: 'transfer.tasksEnqueued',
   PROGRESS: 'transfer.progress',
-  TASK_COMPLETED: 'transfer.taskCompleted',
-  TASK_FAILED: 'transfer.taskFailed',
-  TASK_STATUS_CHANGED: 'transfer.taskStatusChanged',
-  TASK_REMOVED: 'transfer.taskRemoved',
+  TASKS_COMPLETED: 'transfer.tasksCompleted',
+  TASKS_FAILED: 'transfer.tasksFailed',
+  TASKS_STATUS_CHANGED: 'transfer.tasksStatusChanged',
+  TASKS_REMOVED: 'transfer.tasksRemoved',
   TERMINAL_DATA: 'terminal.data',
   TERMINAL_EXIT: 'terminal.exit',
   CLOSE_REQUESTED: 'app.closeRequested',

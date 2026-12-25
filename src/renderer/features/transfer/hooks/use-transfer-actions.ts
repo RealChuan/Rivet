@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FileType } from '@shared/constants/ui.js'
 import { TOAST_TYPE } from '@shared/constants/index.js'
-import { TRANSFER_DIRECTION } from '@shared/constants/transfer.js'
+import { TRANSFER_DIRECTION, type TransferDirection } from '@shared/constants/transfer.js'
 import { FILE_TYPE } from '@shared/constants/ui.js'
 import { transferApi } from '../../../api/transfer.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
@@ -35,7 +35,7 @@ interface UseTransferActionsReturn {
     localDir: string,
   ) => Promise<void>
   cancelTask: (taskId: string) => Promise<void>
-  cancelAll: (sessionId?: string) => Promise<void>
+  cancelAll: (sessionId?: string, direction?: TransferDirection) => Promise<void>
   retryTask: (taskId: string) => Promise<void>
   retryAll: (sessionId?: string) => Promise<void>
   pauseTask: (taskId: string) => Promise<void>
@@ -193,8 +193,8 @@ export function useTransferActions(): UseTransferActionsReturn {
     await transferApi.cancel(taskId)
   }
 
-  const cancelAll = async (sessionId?: string) => {
-    await transferApi.cancelAll(sessionId)
+  const cancelAll = async (sessionId?: string, direction?: TransferDirection) => {
+    await transferApi.cancelAll(sessionId, direction)
   }
 
   const retryTask = async (taskId: string) => {

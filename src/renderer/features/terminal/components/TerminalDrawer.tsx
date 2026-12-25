@@ -78,11 +78,7 @@ export const TerminalDrawer = ({ sessionId, cwd }: TerminalDrawerProps) => {
             testId="terminal-maximize"
             className="hover:bg-surface"
           >
-            {isMaximized ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
+            {isMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
           </IconButton>
 
           <IconButton
@@ -92,7 +88,7 @@ export const TerminalDrawer = ({ sessionId, cwd }: TerminalDrawerProps) => {
             label={t(($) => $.terminal.action.close)}
             testId="terminal-close"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="size-3.5" />
           </IconButton>
         </div>
       </div>

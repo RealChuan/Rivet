@@ -51,7 +51,7 @@ export const Checkbox = ({
       )}
     >
       <CheckboxPrimitive.Indicator>
-        <Check className="w-2.5 h-2.5 stroke-white stroke-3" />
+        <Check className="size-2.5 stroke-white stroke-3" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

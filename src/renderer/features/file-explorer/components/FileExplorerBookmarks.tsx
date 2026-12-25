@@ -33,9 +33,9 @@ export const FileExplorerBookmarks = ({ sessionId }: FileExplorerBookmarksProps)
         aria-label={t(($) => $.bookmarks.title)}
         aria-expanded={open}
         data-testid="bookmark-menu"
-        className="shrink-0 w-6 h-6 rounded-md flex items-center justify-center border-none bg-transparent text-text-muted hover:text-text hover:bg-hover transition-colors focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
+        className="shrink-0 size-6 rounded-md flex items-center justify-center border-none bg-transparent text-text-muted hover:text-text hover:bg-hover transition-colors focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
       >
-        <Bookmark className="w-3.5 h-3.5 stroke-current stroke-2" />
+        <Bookmark className="size-3.5 stroke-current stroke-2" />
       </button>
 
       {open && (
@@ -44,7 +44,7 @@ export const FileExplorerBookmarks = ({ sessionId }: FileExplorerBookmarksProps)
             <div className="px-2.5 py-2">
               <div className="text-sm text-text">{t(($) => $.bookmarks.empty)}</div>
               <div className="mt-1 text-xs text-text-muted flex items-start gap-1.5">
-                <Star className="w-3.5 h-3.5 stroke-current stroke-2 shrink-0 mt-0.5" />
+                <Star className="size-3.5 stroke-current stroke-2 shrink-0 mt-0.5" />
                 {t(($) => $.bookmarks.hint)}
               </div>
             </div>
@@ -69,7 +69,7 @@ export const FileExplorerBookmarks = ({ sessionId }: FileExplorerBookmarksProps)
                   onClick={() => toggleBookmark(path)}
                   label={t(($) => $.bookmarks.remove)}
                 >
-                  <X className="w-3.5 h-3.5 stroke-current stroke-2" />
+                  <X className="size-3.5 stroke-current stroke-2" />
                 </IconButton>
               </div>
             ))

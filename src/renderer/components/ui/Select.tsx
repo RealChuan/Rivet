@@ -28,15 +28,18 @@ export const Select = ({ value, onChange, options, className, testId, ariaLabel 
         {...(ariaLabel ? { 'aria-label': ariaLabel } : {})}
         className={cn(
           'w-full px-3 pr-8 py-2 bg-surface border border-border rounded-md',
-          'text-text text-left flex items-center justify-between relative',
+          'text-text text-left flex items-center justify-between gap-2 relative',
           'transition-colors duration-150 hover:border-text-muted focus-visible:outline-none',
           'focus-visible:ring-2 focus-visible:ring-ring text-xs box-border min-h-8.25 m-0',
           className,
         )}
       >
-        <SelectPrimitive.Value placeholder={t(($) => $.common.selectPlaceholder)} />
+        <SelectPrimitive.Value
+          placeholder={t(($) => $.common.selectPlaceholder)}
+          className="min-w-0 truncate"
+        />
         <SelectPrimitive.Icon asChild>
-          <ChevronDown className="w-3 h-3 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-150 group-data-[state=open]:rotate-180" />
+          <ChevronDown className="size-3 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-150 group-data-[state=open]:rotate-180" />
         </SelectPrimitive.Icon>
       </SelectPrimitive.Trigger>
 

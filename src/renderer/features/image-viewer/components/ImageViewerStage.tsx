@@ -32,6 +32,7 @@ interface ImageViewerStageProps {
   onZoomAt: (factor: number, anchor: ViewportPoint) => void
   onPanBy: (deltaX: number, deltaY: number) => void
   onToggleDoubleClick: () => void
+  onImageLoaded: (width: number, height: number) => void
 }
 
 interface DragState {
@@ -66,9 +67,11 @@ export const ImageViewerStage = ({
   onZoomAt,
   onPanBy,
   onToggleDoubleClick,
+  onImageLoaded,
 }: ImageViewerStageProps) => {
   const { t } = useTranslation()
   const dragRef = useRef<DragState | null>(null)
+  const pointerDownCountRef = useRef(0)
   const [isDragging, setIsDragging] = useState(false)
   const [lastLoadedUrl, setLastLoadedUrl] = useState<string | null>(null)
 
@@ -98,6 +101,7 @@ export const ImageViewerStage = ({
   const handleLoad = (event: React.SyntheticEvent<HTMLImageElement>): void => {
     setLastLoadedUrl(url)
     load.onLoad(event)
+    onImageLoaded(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
   }
 
   const endDrag = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -127,7 +131,6 @@ export const ImageViewerStage = ({
     <div
       ref={stageRef}
       data-testid="image-viewer-stage"
-      data-floating-dialog-no-drag
       tabIndex={-1}
       className="relative min-h-0 flex-1 select-none overflow-hidden outline-none"
       style={{
@@ -137,11 +140,16 @@ export const ImageViewerStage = ({
         cursor: canPan ? (isDragging ? 'grabbing' : 'grab') : 'default',
       }}
       onDoubleClick={(event) => {
-        if (load.status === 'loaded') onToggleDoubleClick()
+        // 从联系表双击图片进入单图时，第二次点击会落到刚挂载的舞台上；
+        // 只有两次 pointerdown 都发生在舞台内才算一次有效的舞台双击。
+        const hasStageDoubleClick = pointerDownCountRef.current >= 2
+        pointerDownCountRef.current = 0
+        if (hasStageDoubleClick && load.status === 'loaded') onToggleDoubleClick()
         event.stopPropagation()
       }}
       onPointerDown={(event) => {
         event.stopPropagation()
+        pointerDownCountRef.current += 1
         if (event.button !== 0 || !canPan) return
         dragRef.current = {
           pointerId: event.pointerId,
@@ -171,7 +179,7 @@ export const ImageViewerStage = ({
           alt=""
           aria-hidden="true"
           draggable={false}
-          className="pointer-events-none absolute left-1/2 top-1/2 max-h-none max-w-none -translate-x-1/2 -translate-y-1/2 opacity-45"
+          className="pointer-events-none absolute left-1/2 top-1/2 max-h-none max-w-none -translate-1/2 opacity-45"
         />
       )}
 
@@ -203,7 +211,7 @@ export const ImageViewerStage = ({
           </div>
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <div className="flex items-center gap-2 rounded-md border border-glass-border bg-glass-bg/90 px-2.5 py-1.5 text-xs text-text-muted shadow-sm backdrop-blur-sm">
-              <LoaderIcon className="h-3.5 w-3.5" />
+              <LoaderIcon className="size-3.5" />
               <span>{t(($) => $.imageViewer.loading)}</span>
             </div>
           </div>
@@ -212,7 +220,7 @@ export const ImageViewerStage = ({
 
       {load.status === 'error' && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center">
-          <ImageOff className="h-7 w-7 text-text-muted" aria-hidden="true" />
+          <ImageOff className="size-7 text-text-muted" aria-hidden="true" />
           <p className="text-xs text-text">
             {resolveErrorCodeMessage(t, ERROR_CODE.IMAGE_LOAD_FAILED)}
           </p>
@@ -238,7 +246,7 @@ export const ImageViewerStage = ({
             title={t(($) => $.imageViewer.previous)}
             className={`${NAV_BUTTON_CLASS} left-4`}
           >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -250,7 +258,7 @@ export const ImageViewerStage = ({
             title={t(($) => $.imageViewer.next)}
             className={`${NAV_BUTTON_CLASS} right-4`}
           >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            <ChevronRight className="size-4" aria-hidden="true" />
           </button>
         </>
       )}

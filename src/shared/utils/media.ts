@@ -1,23 +1,14 @@
+import type { PlayableMediaKind } from '../constants/file-kind.js'
 import type { FileInfo } from '../types/index.js'
-import { PLAYABLE_AUDIO_EXTENSIONS, PLAYABLE_VIDEO_EXTENSIONS } from '../constants/media.js'
 import { FILE_TYPE } from '../constants/ui.js'
-import { fileExtensionOf } from './path.js'
-
-export type PlayableMediaKind = 'audio' | 'video'
-
-const AUDIO_EXTENSION_SET = new Set(PLAYABLE_AUDIO_EXTENSIONS)
-const VIDEO_EXTENSION_SET = new Set(PLAYABLE_VIDEO_EXTENSIONS)
+import { fileFormatOf, fileFormatOfExtension } from './file-kind.js'
 
 export function playableMediaKindOfExtension(extension: string): PlayableMediaKind | undefined {
-  const normalized = extension.toLowerCase()
-  if (AUDIO_EXTENSION_SET.has(normalized)) return 'audio'
-  if (VIDEO_EXTENSION_SET.has(normalized)) return 'video'
-  return undefined
+  return fileFormatOfExtension(extension)?.playableMedia
 }
 
 export function playableMediaKindOf(name: string): PlayableMediaKind | undefined {
-  const extension = fileExtensionOf(name)
-  return extension === undefined ? undefined : playableMediaKindOfExtension(extension)
+  return fileFormatOf(name)?.playableMedia
 }
 
 export function isPlayableMediaName(name: string): boolean {

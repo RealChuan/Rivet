@@ -90,13 +90,13 @@ const FloatingDialogContent = ({
             aria-hidden="true"
             onPointerDown={handleResizePointerDown}
             className={cn(
-              'absolute right-1 bottom-1 w-4 h-4 flex items-end justify-end',
+              'absolute right-1 bottom-1 size-4 flex items-end justify-end',
               'cursor-nwse-resize text-text-muted/50 hover:text-text-muted transition-colors',
               isResizing && 'text-accent',
             )}
           >
             {/* 两道斜线贴合圆角，避免出现与容器圆角冲突的直角 */}
-            <svg viewBox="0 0 8 8" className="w-2.5 h-2.5" fill="none" stroke="currentColor">
+            <svg viewBox="0 0 8 8" className="size-2.5" fill="none" stroke="currentColor">
               <path d="M7 2.5 2.5 7" strokeWidth="1.2" strokeLinecap="round" />
               <path d="M7 5.25 5.25 7" strokeWidth="1.2" strokeLinecap="round" />
             </svg>

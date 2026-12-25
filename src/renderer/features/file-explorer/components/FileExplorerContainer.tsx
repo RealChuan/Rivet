@@ -15,11 +15,11 @@ export const FileExplorerContainer = () => {
         <div className="text-center p-8">
           <div
             className={`
-              w-16 h-16 mx-auto mb-4 rounded-xl
+              size-16 mx-auto mb-4 rounded-xl
               bg-hover border border-border flex items-center justify-center
             `}
           >
-            <Plug className="w-7 h-7 stroke-text-muted stroke-[1.5]" />
+            <Plug className="size-7 stroke-text-muted stroke-[1.5]" />
           </div>
           <h3 className="text-sm font-medium text-text mb-1.5">
             {t(($) => $.connection.noConnections)}
@@ -36,7 +36,7 @@ export const FileExplorerContainer = () => {
         <div
           key={session.sessionId}
           className={cn(
-            'absolute top-0 left-0 right-0 bottom-0',
+            'absolute inset-0',
             session.sessionId === activeSessionId ? 'flex' : 'hidden',
           )}
         >

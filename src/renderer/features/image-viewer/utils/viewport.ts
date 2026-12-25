@@ -1,7 +1,6 @@
 import {
   IMAGE_VIEW_FIT_PADDING,
-  IMAGE_VIEW_MAX_ZOOM,
-  IMAGE_VIEW_MIN_FIT_RATIO,
+  IMAGE_VIEW_MIN_SCALE,
   IMAGE_VIEW_ROTATION_STEP,
 } from '@shared/constants/image.js'
 
@@ -51,12 +50,15 @@ export function fitScale(viewport: ViewportSize, image: ViewportSize, rotation: 
   const availableWidth = viewport.width - IMAGE_VIEW_FIT_PADDING
   const availableHeight = viewport.height - IMAGE_VIEW_FIT_PADDING
   if (availableWidth <= 0 || availableHeight <= 0) return 1
-  return Math.min(1, availableWidth / dims.width, availableHeight / dims.height)
+  // 适应窗口：在保持宽高比的前提下把整张图片缩放到适配舞台可显示区域（小图也会放大）。
+  // 进入单图时的默认选择由查看器按 fit < 1 决定：大于页面用适应窗口，小于页面用原始大小。
+  return Math.min(availableWidth / dims.width, availableHeight / dims.height)
 }
 
-export function clampScale(scale: number, fit: number): number {
-  const min = fit * IMAGE_VIEW_MIN_FIT_RATIO
-  return Math.min(IMAGE_VIEW_MAX_ZOOM, Math.max(min, scale))
+/** 不限制最大放大倍数；仅以极小值兜底，避免缩放到 0 导致图片消失和除零。 */
+export function clampScale(scale: number): number {
+  if (!Number.isFinite(scale)) return 1
+  return Math.max(IMAGE_VIEW_MIN_SCALE, scale)
 }
 
 export function effectiveScale(transform: ViewportTransform, fit: number): number {
@@ -92,7 +94,7 @@ export function zoomAt(
   image: ViewportSize,
 ): ViewportTransform {
   const base = effectiveScale(transform, fit)
-  const target = clampScale(base * factor, fit)
+  const target = clampScale(base * factor)
   if (!Number.isFinite(target) || target === base) {
     return clampOffset(transform, fit, viewport, image)
   }

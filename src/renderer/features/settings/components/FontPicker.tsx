@@ -62,7 +62,7 @@ export const FontPicker = ({ value, onChange }: FontPickerProps) => {
           )}
         >
           <span className="truncate">{currentLabel}</span>
-          <ChevronDown className="w-3 h-3 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-150 group-data-[state=open]:rotate-180" />
+          <ChevronDown className="size-3 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-150 group-data-[state=open]:rotate-180" />
         </button>
       </PopoverPrimitive.Trigger>
 

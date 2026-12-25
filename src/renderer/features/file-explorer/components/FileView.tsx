@@ -12,10 +12,11 @@ import {
   PROTOCOL,
 } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
-import { isPlayableMediaFile, isViewableImageFile } from '@shared/utils/index.js'
+import { fileKindOf, isPlayableMediaFile, isViewableImageFile } from '@shared/utils/index.js'
 import { dialogApi } from '../../../api/dialog.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
+import { getSharedThumbnailService } from '../../../utils/thumbnail-service.js'
 import { useConnectionStore } from '../../session/stores/connection.js'
 import { useSessionStore } from '../../session/stores/session.js'
 import { useFileExplorerTransferActions } from '../contexts/transfer-actions.js'
@@ -38,6 +39,7 @@ import {
   useVirtualRows,
 } from '../hooks/index.js'
 import { FILE_DATA_SELECTOR, FILE_DATASET_KEY } from '../utils/data-attributes.js'
+import { EMPTY_DIRECTORY_FILTER, type DirectoryFilter } from '../utils/directory-filter.js'
 import {
   computeFileViewLayout,
   FILE_GRID_CELL_HEIGHT,
@@ -59,8 +61,8 @@ import {
 interface FileViewProps {
   sessionId: string
   currentPath: string
-  /** 当前目录的名称过滤词；空串表示不过滤 */
-  filterQuery?: string | undefined
+  /** 当前目录过滤条件；不传表示不过滤 */
+  filter?: DirectoryFilter | undefined
 }
 
 const ARROW_KEYS: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
@@ -80,7 +82,12 @@ function pageStep(
   return rows * (mode === FILE_VIEW_MODE.GRID ? columns : 1)
 }
 
-export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewProps) => {
+export const FileView = ({
+  sessionId,
+  currentPath,
+  filter = EMPTY_DIRECTORY_FILTER,
+}: FileViewProps) => {
+  const { query, kind } = filter
   const { t } = useTranslation()
   const sessions = useSessionStore((state) => state.sessions)
   const updateCurrentPath = useSessionStore((state) => state.updateCurrentPath)
@@ -93,6 +100,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
   const isS3 = connection?.protocol === PROTOCOL.S3
   const { startMixedUpload } = useFileExplorerTransferActions()
   const [isDragOver, setIsDragOver] = useState(false)
+  const thumbnailService = getSharedThumbnailService()
 
   /** 每个目录各自记住「加载更多」翻了几页，回来时不必从头再列。 */
   const [listPages, setListPages] = useState<Record<string, number>>({})
@@ -112,12 +120,15 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
     () => (showHiddenFiles ? files : files.filter((file) => !file.isHidden)),
     [files, showHiddenFiles],
   )
-  // 过滤插在隐藏文件之后、排序之前：条目数、截断提示、框选都只认可见项。
+  // 过滤插在隐藏文件之后、排序之前：名称与类型筛选叠加，条目数、截断提示、框选都只认可见项。
   const matchedFiles = useMemo(() => {
-    const query = filterQuery.trim().toLowerCase()
-    if (query === '') return visibleFiles
-    return visibleFiles.filter((file) => file.name.toLowerCase().includes(query))
-  }, [filterQuery, visibleFiles])
+    const normalizedQuery = query.trim().toLowerCase()
+    return visibleFiles.filter((file) => {
+      if (kind !== undefined && fileKindOf(file) !== kind) return false
+      if (normalizedQuery === '') return true
+      return file.name.toLowerCase().includes(normalizedQuery)
+    })
+  }, [kind, query, visibleFiles])
   const { sortBy, sortOrder, sortedFiles, handleSort } = useFileSort(matchedFiles)
   const selection = useSelection(sortedFiles)
   const dragMove = useFileDragMove(sessionId, selection)
@@ -165,13 +176,13 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
     if (!isLoading) resetColumnWidths()
   }, [isLoading, resetColumnWidths])
 
-  // 切 host / 切目录 / 改过滤词时清掉选择与滚动位置，避免复用残留状态。
+  // 切 host / 切目录 / 改过滤条件时清掉选择与滚动位置，避免复用残留状态。
   useEffect(() => {
     clearSelection()
     if (typeof scrollRef.current?.scrollTo === 'function') {
       scrollRef.current.scrollTo({ top: 0 })
     }
-  }, [sessionId, currentPath, filterQuery, clearSelection])
+  }, [sessionId, currentPath, query, kind, clearSelection])
 
   // 进入目录后把焦点交给列表容器，方向键不必先点一次；改过滤词时不抢输入框焦点。
   useEffect(() => {
@@ -396,7 +407,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
   }
 
   const truncated = files.length >= listLimit
-  const isFiltering = filterQuery.trim() !== ''
+  const isFiltering = query.trim() !== '' || kind !== undefined
   // 框选松手前 selection 还没写回，用实时覆盖数，否则拖动时计数会滞后。
   const selectedCount = hasStartedDrag ? dragSelection.size : selection.selectedPaths.size
   // 文件夹不递归：只报数量，大小只累加文件。
@@ -458,7 +469,7 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
             {isDragOver && (
               <div className="absolute inset-0 z-50 flex items-center justify-center bg-accent/5 border-2 border-dashed border-accent rounded pointer-events-none">
                 <div className="flex flex-col items-center gap-2 text-accent">
-                  <Upload className="w-8 h-8 stroke-current stroke-2" />
+                  <Upload className="size-8 stroke-current stroke-2" />
                   <span className="text-sm font-medium">{t(($) => $.file.dropToUpload)}</span>
                 </div>
               </div>
@@ -481,6 +492,8 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
                 <div className="flex-1 min-h-0 relative">
                   {mode === FILE_VIEW_MODE.GRID ? (
                     <FileGrid
+                      sessionId={sessionId}
+                      thumbnailService={thumbnailService}
                       entries={sortedFiles}
                       virtualRows={virtualRows}
                       totalSize={layout.totalSize}
@@ -499,6 +512,8 @@ export const FileView = ({ sessionId, currentPath, filterQuery = '' }: FileViewP
                     />
                   ) : (
                     <FileList
+                      sessionId={sessionId}
+                      thumbnailService={thumbnailService}
                       entries={sortedFiles}
                       virtualRows={virtualRows}
                       totalSize={layout.totalSize}

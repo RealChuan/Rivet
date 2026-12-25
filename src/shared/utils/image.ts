@@ -3,15 +3,13 @@ import {
   IMAGE_FORMAT_LABELS,
   IMAGE_PROTOCOL_HOST,
   IMAGE_PROTOCOL_SCHEME,
-  VIEWABLE_IMAGE_MIME_TYPES,
 } from '../constants/image.js'
 import { FILE_TYPE } from '../constants/ui.js'
+import { fileFormatOf } from './file-kind.js'
 import { fileExtensionOf } from './path.js'
 
 export function imageMimeTypeOf(name: string): string | undefined {
-  const extension = fileExtensionOf(name)
-  if (!extension) return undefined
-  return VIEWABLE_IMAGE_MIME_TYPES[extension]
+  return fileFormatOf(name)?.viewableImageMime
 }
 
 export function isViewableImageName(name: string): boolean {

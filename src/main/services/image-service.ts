@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import type { FileInfo } from '@shared/types/index.js'
 import { ERROR_CODE } from '@shared/constants/error-code.js'
+import { IMAGE_THUMBNAIL_CACHE_SPEC } from '@shared/constants/image.js'
 import { imageVersionOf } from '@shared/utils/index.js'
 import { imageCacheKey, type ImageCache } from '../protocol/image-cache.js'
 import { ProviderError } from '../providers/errors.js'
@@ -36,7 +37,7 @@ export class ImageService {
     this.options = options
   }
 
-  private resolveKey(sessionId: string, file: FileInfo): string {
+  private resolveSession(sessionId: string): ImageServiceSession {
     const handle = this.options.sessions.get(sessionId)
     if (!handle) {
       throw new ProviderError(ERROR_CODE.SESSION_NOT_FOUND, `Session not found: ${sessionId}`)
@@ -44,16 +45,31 @@ export class ImageService {
     if (handle.isClosing) {
       throw new ProviderError(ERROR_CODE.SESSION_CLOSING, `Session is closing: ${sessionId}`)
     }
+    return handle
+  }
+
+  private resolveKey(sessionId: string, file: FileInfo): string {
+    const handle = this.resolveSession(sessionId)
     return imageCacheKey(handle.config.id, file.absolutePath, imageVersionOf(file))
   }
 
+  /** 缩略图单独带规格标记，避免规格升级后继续命中旧尺寸缓存。 */
+  private resolveThumbnailKey(sessionId: string, file: FileInfo): string {
+    const handle = this.resolveSession(sessionId)
+    return imageCacheKey(
+      handle.config.id,
+      file.absolutePath,
+      `${imageVersionOf(file)}:thumb:${IMAGE_THUMBNAIL_CACHE_SPEC}`,
+    )
+  }
+
   async getThumbnail(sessionId: string, file: FileInfo): Promise<Uint8Array | null> {
-    const key = this.resolveKey(sessionId, file)
+    const key = this.resolveThumbnailKey(sessionId, file)
     return this.options.cache.getThumbnail(key)
   }
 
   async putThumbnail(sessionId: string, file: FileInfo, data: Uint8Array): Promise<void> {
-    const key = this.resolveKey(sessionId, file)
+    const key = this.resolveThumbnailKey(sessionId, file)
     await this.options.cache.putThumbnail(key, data)
   }
 

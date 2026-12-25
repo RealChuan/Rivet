@@ -11,6 +11,7 @@ export const SORT_FIELD = {
   NAME: 'name',
   PERMISSIONS: 'permissions',
   OWNER: 'owner',
+  KIND: 'kind',
   SIZE: 'size',
   MODIFY_TIME: 'modifyTime',
 } as const
