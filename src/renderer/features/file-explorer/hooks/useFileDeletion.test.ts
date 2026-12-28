@@ -96,11 +96,11 @@ describe('useFileDeletion', () => {
     expect(mockInvalidateSession).not.toHaveBeenCalled()
   })
 
-  it('should call delete for each file and show success toast when all succeed', async () => {
+  it('should batch delete files and show success toast when all succeed', async () => {
     mockDelete.mockResolvedValue({
       requestId: '1',
       success: true,
-      value: undefined,
+      value: [],
       error: undefined,
     })
 
@@ -111,23 +111,24 @@ describe('useFileDeletion', () => {
     })
 
     expect(deleted).toBe(true)
-    expect(mockDelete).toHaveBeenCalledWith('session-1', mockFile1)
-    expect(mockDelete).toHaveBeenCalledWith('session-1', mockFile2)
-    expect(mockDelete).toHaveBeenCalledTimes(2)
+    expect(mockDelete).toHaveBeenCalledWith('session-1', [mockFile1, mockFile2])
+    expect(mockDelete).toHaveBeenCalledTimes(1)
     expect(mockAddToast).toHaveBeenCalledWith({ type: 'success', message: 'toast.deleteSuccess' })
     expect(mockInvalidateSession).toHaveBeenCalledWith('session-1')
   })
 
   it('should continue on failure, report the name, and still refresh the cache', async () => {
-    const errorObj = { code: 'EPERM', message: 'Permission denied' }
-    mockDelete
-      .mockResolvedValueOnce({ requestId: '1', success: true, value: undefined, error: undefined })
-      .mockResolvedValueOnce({
-        requestId: '2',
-        success: false,
-        value: undefined,
-        error: errorObj,
-      })
+    mockDelete.mockResolvedValue({
+      requestId: '1',
+      success: true,
+      value: [
+        {
+          path: mockFile2.absolutePath,
+          error: { code: 'DELETE_ERROR', message: 'Permission denied' },
+        },
+      ],
+      error: undefined,
+    })
 
     const { result } = renderHook(() => useFileDeletion('session-1'))
     let deleted: unknown
@@ -136,7 +137,7 @@ describe('useFileDeletion', () => {
     })
 
     expect(deleted).toBe(false)
-    expect(mockDelete).toHaveBeenCalledTimes(2)
+    expect(mockDelete).toHaveBeenCalledTimes(1)
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
       message: 'toast.failureWithName',
@@ -147,9 +148,14 @@ describe('useFileDeletion', () => {
   it('should show Unknown error when formatErrorMessage returns empty', async () => {
     mockDelete.mockResolvedValue({
       requestId: '1',
-      success: false,
-      value: undefined,
-      error: '',
+      success: true,
+      value: [
+        {
+          path: mockFile1.absolutePath,
+          error: { code: 'DELETE_ERROR', message: '' },
+        },
+      ],
+      error: undefined,
     })
 
     const { result } = renderHook(() => useFileDeletion('session-1'))
@@ -214,7 +220,7 @@ describe('useFileDeletion', () => {
     mockDelete.mockResolvedValue({
       requestId: '1',
       success: true,
-      value: undefined,
+      value: [],
       error: undefined,
     })
 
@@ -225,7 +231,7 @@ describe('useFileDeletion', () => {
     })
 
     expect(deleted).toBe(true)
-    expect(mockDelete).toHaveBeenCalledWith('session-1', mockFile1)
+    expect(mockDelete).toHaveBeenCalledWith('session-1', [mockFile1])
     expect(mockAddToast).toHaveBeenCalledWith({ type: 'success', message: 'toast.deleteSuccess' })
     expect(mockInvalidateSession).toHaveBeenCalledWith('session-1')
   })

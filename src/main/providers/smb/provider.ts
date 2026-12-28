@@ -8,6 +8,7 @@ import { ERROR_CODE } from '@shared/constants/index.js'
 import { joinPaths, normalizePath, pathBasename } from '@shared/utils/index.js'
 import type { FileProvider, ReadHandle, WriteHandle } from '../types.js'
 import { remoteTempPath } from '../../utils/temp-path.js'
+import { createBackgroundQueue } from '../background-queue.js'
 import { ProviderError } from '../errors.js'
 import {
   createV9uSmbClient,
@@ -70,6 +71,54 @@ async function statIfExists(
     if (providerError.code === ERROR_CODE.NOT_FOUND) return undefined
     throw providerError
   }
+}
+
+type LateCreateResult<T> = { ok: true; value: T } | { ok: false; error: unknown }
+
+/**
+ * SMB2 客户端调用不支持中途取消：让调用方先返回，晚到的成功/失败交给 onLate 清理。
+ */
+function awaitAbortable<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  onLate: (result: LateCreateResult<T>) => void,
+): Promise<T> {
+  if (signal === undefined) return promise
+  if (signal.aborted) {
+    void promise.then(
+      (value) => onLate({ ok: true, value }),
+      (error: unknown) => onLate({ ok: false, error }),
+    )
+    return Promise.reject(new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'request aborted'))
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const onAbort = (): void => {
+      if (settled) return
+      settled = true
+      signal.removeEventListener('abort', onAbort)
+      void promise.then(
+        (value) => onLate({ ok: true, value }),
+        (error: unknown) => onLate({ ok: false, error }),
+      )
+      reject(new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'request aborted'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        if (settled) return
+        settled = true
+        signal.removeEventListener('abort', onAbort)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
 }
 
 type RemovalState = 'gone' | 'exists' | 'pending'
@@ -189,6 +238,7 @@ export function createSmbProvider(options: SmbProviderOptions): FileProvider {
   /** 所有活着的会话；断开时一并关掉，包括正被流占用的那些。 */
   const sessions = new Set<SmbClientPort>()
   const idle: SmbClientPort[] = []
+  const enqueueCleanup = createBackgroundQueue()
 
   function openSession(): SmbClientPort {
     if (credentialsInUse === null) {
@@ -375,11 +425,25 @@ export function createSmbProvider(options: SmbProviderOptions): FileProvider {
 
       let nodeStream: Readable
       try {
-        nodeStream = await client.createReadStream(
-          smbPath,
-          opts.start !== undefined ? { start: opts.start } : {},
+        nodeStream = await awaitAbortable(
+          client.createReadStream(smbPath, opts.start !== undefined ? { start: opts.start } : {}),
+          opts.signal,
+          (late) => {
+            if (!late.ok) {
+              disposeSession(client)
+              return
+            }
+            late.value.on('error', () => {})
+            late.value.destroy()
+            void finished(late.value)
+              .catch(() => {})
+              .finally(() => disposeSession(client))
+          },
         )
       } catch (error) {
+        if (opts.signal?.aborted) {
+          throw new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'download aborted')
+        }
         disposeSession(client)
         throw toProviderError(error, ERROR_CODE.DOWNLOAD_ERROR)
       }
@@ -404,6 +468,7 @@ export function createSmbProvider(options: SmbProviderOptions): FileProvider {
         nodeStream.destroy()
       }
       opts.signal?.addEventListener('abort', onAbort, { once: true })
+      if (opts.signal?.aborted) onAbort()
       const detach = (): void => {
         opts.signal?.removeEventListener('abort', onAbort)
       }
@@ -434,13 +499,40 @@ export function createSmbProvider(options: SmbProviderOptions): FileProvider {
       let existing: SmbStatLike | undefined
       let stage = 'stat-target'
       try {
-        existing = await statIfExists(client, targetPath, ERROR_CODE.UPLOAD_ERROR)
+        existing = await awaitAbortable(
+          statIfExists(client, targetPath, ERROR_CODE.UPLOAD_ERROR),
+          opts.signal,
+          () => disposeSession(client),
+        )
         if (existing !== undefined && !opts.overwrite) {
           throw new ProviderError(ERROR_CODE.ALREADY_EXISTS, `target exists: ${virtualPath}`)
         }
         stage = 'create-temp'
-        nodeStream = await client.createWriteStream(tempPath, { flags: 'wx' })
+        nodeStream = await awaitAbortable(
+          client.createWriteStream(tempPath, { flags: 'wx' }),
+          opts.signal,
+          (late) => {
+            if (!late.ok) {
+              disposeSession(client)
+              return
+            }
+            const lateStream = late.value
+            lateStream.on('error', () => {})
+            lateStream.destroy()
+            void finished(lateStream)
+              .catch(() => {})
+              .finally(() => {
+                enqueueCleanup(async () => {
+                  await client.unlink(tempPath).catch(() => {})
+                  disposeSession(client)
+                })
+              })
+          },
+        )
       } catch (error) {
+        if (opts.signal?.aborted) {
+          throw new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'upload aborted')
+        }
         disposeSession(client)
         const providerError = toProviderError(error, ERROR_CODE.UPLOAD_ERROR)
         throw new ProviderError(
@@ -458,13 +550,12 @@ export function createSmbProvider(options: SmbProviderOptions): FileProvider {
         nodeStream.destroy()
       }
       opts.signal?.addEventListener('abort', onAbort, { once: true })
+      if (opts.signal?.aborted) onAbort()
       const detach = (): void => {
         opts.signal?.removeEventListener('abort', onAbort)
       }
 
-      const removeTemp = async (): Promise<void> => {
-        await client.unlink(tempPath).catch(() => {})
-      }
+      const removeTemp = (): Promise<void> => client.unlink(tempPath).catch(() => {})
 
       return {
         stream: Writable.toWeb(nodeStream) as WritableStream<Uint8Array>,
@@ -491,8 +582,9 @@ export function createSmbProvider(options: SmbProviderOptions): FileProvider {
             }
             committed = true
           } catch (error) {
-            await removeTemp()
             const providerError = toProviderError(error, ERROR_CODE.UPLOAD_ERROR)
+            // 失败/取消后的临时文件清理与会话释放放后台，不阻塞任务移除。
+            void removeTemp().finally(() => disposeSession(client))
             throw new ProviderError(
               providerError.code,
               `commit: ${providerError.message}`,
@@ -501,18 +593,23 @@ export function createSmbProvider(options: SmbProviderOptions): FileProvider {
           } finally {
             detach()
             if (committed) parkSession(client)
-            else disposeSession(client)
           }
         },
 
-        abort: async () => {
+        abort: () => {
+          if (aborted) return Promise.resolve()
           aborted = true
           detach()
           nodeStream.destroy()
-          await finished(nodeStream).catch(() => {})
-          await removeTemp()
-          // 半途中断的写流不值得复用，换一条会话。
-          disposeSession(client)
+          void finished(nodeStream)
+            .catch(() => {})
+            .finally(() => {
+              enqueueCleanup(async () => {
+                await removeTemp()
+                disposeSession(client)
+              })
+            })
+          return Promise.resolve()
         },
       }
     },

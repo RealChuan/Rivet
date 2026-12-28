@@ -33,19 +33,19 @@ const dialogConfig: Record<
     bgClass: 'bg-danger-light',
     colorClass: 'text-danger',
     buttonVariant: 'danger',
-    icon: <AlertCircle className="w-5 h-5 stroke-danger stroke-2" />,
+    icon: <AlertCircle className="size-5 stroke-danger stroke-2" />,
   },
   warning: {
     bgClass: 'bg-warning-light',
     colorClass: 'text-warning',
     buttonVariant: 'warning',
-    icon: <TriangleAlert className="w-5 h-5 stroke-warning stroke-2" />,
+    icon: <TriangleAlert className="size-5 stroke-warning stroke-2" />,
   },
   info: {
     bgClass: 'bg-accent-light',
     colorClass: 'text-accent',
     buttonVariant: 'primary',
-    icon: <Info className="w-5 h-5 stroke-accent stroke-2" />,
+    icon: <Info className="size-5 stroke-accent stroke-2" />,
   },
 }
 
@@ -87,7 +87,7 @@ export const ConfirmationDialog = ({
     <GlassDialog open={open} onClose={() => void handleCancel()}>
       <div className="flex flex-col items-center text-center">
         <div
-          className={`w-12 h-12 rounded-full flex items-center justify-center mb-4 ${config.bgClass}`}
+          className={`size-12 rounded-full flex items-center justify-center mb-4 ${config.bgClass}`}
         >
           {config.icon}
         </div>

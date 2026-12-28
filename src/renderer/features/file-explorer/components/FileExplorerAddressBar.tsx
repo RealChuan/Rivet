@@ -110,7 +110,7 @@ export const FileExplorerAddressBar = ({ sessionId, currentPath }: FileExplorerA
             aria-label={t(($) => $.fileExplorerList.editAddress)}
             data-testid="address-input"
             spellCheck={false}
-            className="w-full h-full px-1.5 rounded-md border-none bg-transparent text-xs font-mono text-text focus:shadow-none"
+            className="size-full px-1.5 rounded-md border-none bg-transparent text-xs font-mono text-text focus:shadow-none"
           />
         </form>
       ) : (
@@ -127,12 +127,12 @@ export const FileExplorerAddressBar = ({ sessionId, currentPath }: FileExplorerA
             aria-label={t(($) => $.fileExplorerList.editAddress)}
             data-testid="edit-address"
             className={`
-              shrink-0 w-6 h-6 rounded-md flex items-center justify-center border-none bg-transparent
+              shrink-0 size-6 rounded-md flex items-center justify-center border-none bg-transparent
               text-text-muted hover:text-text hover:bg-hover transition-colors
               focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2
             `}
           >
-            <Pencil className="w-3.5 h-3.5 stroke-current stroke-2" />
+            <Pencil className="size-3.5 stroke-current stroke-2" />
           </button>
           <FileExplorerBookmarks sessionId={sessionId} />
         </>

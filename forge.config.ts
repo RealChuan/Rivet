@@ -24,14 +24,11 @@ const config: ForgeConfig = {
         file.startsWith('/node_modules')
       )
     },
-    // universal 构建会先分别打包 x64/arm64 切片再合并。FusesPlugin 只有在没有
-    // osxSign 配置时才会对 arm64 切片执行 codesign --deep，给切片凭空加上
-    // _CodeSignature/CodeResources，导致 @electron/universal 因两侧文件集合不同而失败。
-    // 声明 osxSign 后改由 packager 在拼接完成后统一签名；无证书时它会警告并继续。
+    // 不在切片阶段单独签名，避免给 arm64 切片追加 _CodeSignature 导致 universal 合并失败。
     osxSign: true,
-    // 两个切片共用同一份 node_modules，原生模块只有构建机那一种架构、字节相同且无法 lipo，
-    // 只能整体放行；ssh2 绑定加载失败会退回纯 JS，@oxc-parser 运行时不会加载。
+    // cpu-features 按架构生成不同 bin 路径需放行；其余原生模块字节相同且无法 lipo，整体保留。
     osxUniversal: {
+      singleArchFiles: '**/node_modules/cpu-features/bin/**',
       x64ArchFiles: '**/node_modules/**/*.node',
     },
   },

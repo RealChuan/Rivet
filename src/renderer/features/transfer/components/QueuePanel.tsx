@@ -1,23 +1,15 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { TransferTask } from '@shared/types/transfer.js'
-import {
-  QUEUE_PANEL_MODE,
-  OPERATION_STATUS,
-  TRANSFER_DIRECTION,
-  TRANSFER_SCOPE,
-} from '@shared/constants/transfer.js'
+import { QUEUE_PANEL_MODE, TRANSFER_DIRECTION, TRANSFER_SCOPE } from '@shared/constants/transfer.js'
 import { useUiStore } from '../../../stores/ui.js'
 import { useConnectionStore } from '../../session/stores/connection.js'
 import { useSessionStore } from '../../session/stores/session.js'
 import { useTransferActions } from '../hooks/use-transfer-actions.js'
 import { useTransferSort } from '../hooks/use-transfer-sort.js'
 import { useTransferStore } from '../stores/transfer.js'
+import { CancelTransferDialog, type CancelScope } from './CancelTransferDialog.js'
 import { QueuePanelHeader } from './QueuePanelHeader.js'
 import { TransferList } from './TransferList.js'
-
-const isActiveTask = (task: TransferTask): boolean =>
-  task.status === OPERATION_STATUS.RUNNING || task.status === OPERATION_STATUS.WAITING
 
 export const QueuePanel = () => {
   const { t } = useTranslation()
@@ -31,6 +23,7 @@ export const QueuePanel = () => {
   const sessions = useSessionStore((state) => state.sessions)
   const connections = useConnectionStore((state) => state.connections)
   const { cancelAll } = useTransferActions()
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
 
   const scopedTasks = useMemo(
     () =>
@@ -48,7 +41,10 @@ export const QueuePanel = () => {
     [scopedTasks],
   )
   const downloadCount = scopedTasks.length - uploadCount
-  const hasActiveTasks = useMemo(() => scopedTasks.some(isActiveTask), [scopedTasks])
+  const currentConnectionCount = useMemo(
+    () => tasks.filter((task) => task.sessionId === activeSessionId).length,
+    [tasks, activeSessionId],
+  )
 
   const { sortBy, sortOrder, setSort, sortedTasks } = useTransferSort(visibleTasks)
 
@@ -69,9 +65,29 @@ export const QueuePanel = () => {
     [tasks, scopedTasks, scope],
   )
 
-  const handleCancelAll = () => {
-    void cancelAll(scope === TRANSFER_SCOPE.ALL ? undefined : (activeSessionId ?? undefined))
+  const handleConfirmCancel = (target: CancelScope) => {
+    if (target === 'currentList') {
+      void cancelAll(
+        scope === TRANSFER_SCOPE.ALL ? undefined : (activeSessionId ?? undefined),
+        activeTab,
+      )
+    } else if (target === 'currentConnection') {
+      if (activeSessionId) void cancelAll(activeSessionId)
+    } else {
+      void cancelAll()
+    }
+    setCancelDialogOpen(false)
   }
+
+  const scopeLabel =
+    scope === TRANSFER_SCOPE.ALL
+      ? t(($) => $.transfer.queue.scopeAll)
+      : t(($) => $.transfer.queue.scopeCurrent)
+  const directionLabel =
+    activeTab === TRANSFER_DIRECTION.UPLOAD
+      ? t(($) => $.transfer.upload)
+      : t(($) => $.transfer.download)
+  const currentListHint = `${scopeLabel} · ${directionLabel}`
 
   const isCollapsed = mode === QUEUE_PANEL_MODE.COLLAPSED
 
@@ -86,11 +102,11 @@ export const QueuePanel = () => {
         scope={scope}
         sortBy={sortBy}
         sortOrder={sortOrder}
-        hasActiveTasks={hasActiveTasks}
+        hasTasks={scopedTasks.length > 0}
         onTabChange={setActiveTab}
         onScopeChange={setScope}
         onSort={setSort}
-        onCancelAll={handleCancelAll}
+        onCancelClick={() => setCancelDialogOpen(true)}
       />
 
       {!isCollapsed &&
@@ -118,6 +134,19 @@ export const QueuePanel = () => {
             resolveSessionName={resolveSessionName}
           />
         ))}
+
+      {cancelDialogOpen && (
+        <CancelTransferDialog
+          currentListHint={currentListHint}
+          counts={{
+            currentList: visibleTasks.length,
+            currentConnection: currentConnectionCount,
+            all: tasks.length,
+          }}
+          onClose={() => setCancelDialogOpen(false)}
+          onConfirm={handleConfirmCancel}
+        />
+      )}
     </div>
   )
 }

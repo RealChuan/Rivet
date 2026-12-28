@@ -1,13 +1,20 @@
 import { useState } from 'react'
 import {
+  FILE_KIND_ORDER,
   FILE_TYPE,
   type FileExplorerSortField,
+  type FileKind,
   SORT_FIELD,
   SORT_ORDER,
   type SortOrderWithDirection,
 } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
+import { fileKindOf } from '@shared/utils/index.js'
 import { toggleSortOrder } from '../../../utils/sort-utils.js'
+
+const FILE_KIND_RANK = new Map<FileKind, number>(
+  FILE_KIND_ORDER.map((kind, index) => [kind, index]),
+)
 
 export const useFileSort = (files: FileInfo[]) => {
   const [sortBy, setSortBy] = useState<FileExplorerSortField>(SORT_FIELD.NAME)
@@ -29,6 +36,12 @@ export const useFileSort = (files: FileInfo[]) => {
         case SORT_FIELD.OWNER:
           result = (a.owner ?? '').localeCompare(b.owner ?? '')
           break
+        case SORT_FIELD.KIND: {
+          const aRank = FILE_KIND_RANK.get(fileKindOf(a)) ?? FILE_KIND_ORDER.length
+          const bRank = FILE_KIND_RANK.get(fileKindOf(b)) ?? FILE_KIND_ORDER.length
+          result = aRank - bRank
+          break
+        }
         case SORT_FIELD.SIZE:
           result = (a.size ?? 0) - (b.size ?? 0)
           break

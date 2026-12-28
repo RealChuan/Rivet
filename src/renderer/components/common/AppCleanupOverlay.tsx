@@ -20,7 +20,7 @@ export const AppCleanupOverlay = () => {
       data-testid="cleanup-overlay"
       className="fixed inset-0 z-9999 flex flex-col items-center justify-center gap-3 bg-black/40 backdrop-blur-sm"
     >
-      <Loader2 className="w-6 h-6 animate-spin text-accent" />
+      <Loader2 className="size-6 animate-spin text-accent" />
       <p className="text-sm text-text">{t(($) => $.app.cleaningTemps)}</p>
     </div>
   )

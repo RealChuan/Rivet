@@ -4,6 +4,7 @@ import react from 'eslint-plugin-react'
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactCompiler from 'eslint-plugin-react-compiler'
 import perfectionist from 'eslint-plugin-perfectionist'
+import betterTailwindcss from 'eslint-plugin-better-tailwindcss'
 import globals from 'globals'
 
 export default [
@@ -104,6 +105,23 @@ export default [
       'no-undef': 'off',
       'no-unused-vars': 'off',
       'no-duplicate-imports': 'off',
+    },
+  },
+
+  {
+    files: ['src/renderer/**/*.{ts,tsx}'],
+    plugins: {
+      'better-tailwindcss': betterTailwindcss,
+    },
+    settings: {
+      'better-tailwindcss': {
+        entryPoint: 'src/renderer/styles/index.css',
+        rootFontSize: 16,
+      },
+    },
+    rules: {
+      'better-tailwindcss/enforce-canonical-classes': 'error',
+      'better-tailwindcss/no-unnecessary-whitespace': 'error',
     },
   },
 

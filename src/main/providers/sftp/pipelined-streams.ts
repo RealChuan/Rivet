@@ -60,7 +60,8 @@ class PipelinedReadStream extends Readable {
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
     this.chunks.clear()
-    this.closeHandle((closeError) => callback(error ?? closeError))
+    this.closeHandleInBackground()
+    callback(error)
   }
 
   private pump(): void {
@@ -128,13 +129,11 @@ class PipelinedReadStream extends Readable {
     if (this.eof && this.inflight === 0 && this.chunks.size === 0) this.push(null)
   }
 
-  private closeHandle(callback: (error?: Error | null) => void): void {
-    if (this.handleClosed) {
-      callback()
-      return
-    }
+  /** 取消/销毁时不等 SFTP CLOSE 响应：它排在所有在途 read 后面。 */
+  private closeHandleInBackground(): void {
+    if (this.handleClosed) return
     this.handleClosed = true
-    this.sftp.close(this.handle, (error) => callback(error ?? undefined))
+    this.sftp.close(this.handle, () => {})
   }
 }
 
@@ -169,6 +168,7 @@ class PipelinedWriteStream extends Writable {
     this.inflight += 1
     this.sftp.write(this.handle, chunk, 0, chunk.length, position, (error) => {
       this.inflight -= 1
+      if (this.destroyed) return
       if (error !== null && error !== undefined) {
         if (this.failure === undefined) {
           this.failure = error
@@ -200,7 +200,10 @@ class PipelinedWriteStream extends Writable {
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
-    this.closeHandle((closeError) => callback(error ?? closeError))
+    this.deferred = undefined
+    this.finalCallback = undefined
+    this.closeHandleInBackground()
+    callback(error)
   }
 
   private resumeWriter(): void {
@@ -213,7 +216,7 @@ class PipelinedWriteStream extends Writable {
 
   private finishIfDrained(): void {
     const finalCallback = this.finalCallback
-    if (this.inflight > 0 || finalCallback === undefined) return
+    if (this.destroyed || this.inflight > 0 || finalCallback === undefined) return
     this.finalCallback = undefined
     this.closeHandle(finalCallback)
   }
@@ -225,6 +228,13 @@ class PipelinedWriteStream extends Writable {
     }
     this.handleClosed = true
     this.sftp.close(this.handle, (error) => callback(error ?? undefined))
+  }
+
+  /** 取消/销毁时不等 SFTP CLOSE 响应：它排在所有在途 write 后面。 */
+  private closeHandleInBackground(): void {
+    if (this.handleClosed) return
+    this.handleClosed = true
+    this.sftp.close(this.handle, () => {})
   }
 }
 

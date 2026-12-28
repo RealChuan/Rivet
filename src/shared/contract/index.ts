@@ -3,6 +3,8 @@ import { clipboardContract } from './clipboard.contract.js'
 import { configContract } from './config.contract.js'
 import { dialogContract } from './dialog.contract.js'
 import { hostKeyContract } from './hostkey.contract.js'
+import { imageContract } from './image.contract.js'
+import { playerContract } from './player.contract.js'
 import { protocolContract } from './protocol.contract.js'
 import { systemContract } from './system.contract.js'
 import { terminalContract, terminalOneWayContract } from './terminal.contract.js'
@@ -18,6 +20,8 @@ export { defineContract, defineEvents } from './define.js'
 export { dialogContract } from './dialog.contract.js'
 export type { Events } from './events.contract.js'
 export { hostKeyContract } from './hostkey.contract.js'
+export { imageContract } from './image.contract.js'
+export { playerContract } from './player.contract.js'
 export { protocolContract } from './protocol.contract.js'
 export { systemContract } from './system.contract.js'
 export { terminalContract, terminalOneWayContract } from './terminal.contract.js'
@@ -35,6 +39,8 @@ export const invokeContract = {
   ...configContract,
   ...dialogContract,
   ...hostKeyContract,
+  ...imageContract,
+  ...playerContract,
   ...protocolContract,
   ...systemContract,
   ...terminalContract,
@@ -64,6 +70,8 @@ export type ElectronAPI = {
   config: ApiOf<'config', InvokeContract>
   dialog: ApiOf<'dialog', InvokeContract> & { getPathForFile: (file: File) => string }
   hostKey: ApiOf<'hostKey', InvokeContract>
+  image: ApiOf<'image', InvokeContract>
+  player: ApiOf<'player', InvokeContract> & EventApi<'player', Events>
   system: ApiOf<'system', InvokeContract>
   terminal: ApiOf<'terminal', InvokeContract> &
     SendApiOf<'terminal', OneWayContract> &
@@ -72,7 +80,7 @@ export type ElectronAPI = {
   window: ApiOf<'window', InvokeContract> &
     SendApiOf<'window', OneWayContract> &
     EventApi<'window', Events>
-  env: { windowChrome: WindowChromeMode }
+  env: { windowChrome: WindowChromeMode; platform: string }
 }
 
 declare global {

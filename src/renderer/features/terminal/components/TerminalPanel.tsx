@@ -184,8 +184,8 @@ export const TerminalPanel = ({ terminalId, sessionId, cwd, isActive }: Terminal
 
   // 内边距放在 xterm 父节点之外：FitAddon 只用父节点的 width/height 估算列数。
   return (
-    <div className="terminal-surface h-full w-full px-3 py-2" data-testid="terminal-panel">
-      <div ref={containerRef} className="h-full w-full overflow-hidden" />
+    <div className="terminal-surface size-full px-3 py-2" data-testid="terminal-panel">
+      <div ref={containerRef} className="size-full overflow-hidden" />
     </div>
   )
 }

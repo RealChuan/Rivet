@@ -369,7 +369,46 @@ describe('createSmbProvider', () => {
     await handle.abort()
 
     const tempPath = client.createWriteStream.mock.calls[0]?.[0]
-    expect(client.unlink).toHaveBeenCalledWith(tempPath)
+    await vi.waitFor(() => expect(client.unlink).toHaveBeenCalledWith(tempPath))
+  })
+
+  it('openWrite abort 不等待远端清理完成', async () => {
+    const { client, port } = makeClient()
+    client.unlink.mockImplementation(() => new Promise<void>(() => {}))
+    const provider = createSmbProvider({ config, createClient: () => port })
+    await provider.connect(credentials)
+
+    const handle = await provider.openWrite('/root/a.txt', {
+      overwrite: true,
+      signal: new AbortController().signal,
+    })
+
+    await expect(handle.abort()).resolves.toBeUndefined()
+  })
+
+  it('openWrite 在创建临时文件期间取消会立即失败并后台清理', async () => {
+    const { client, port } = makeClient()
+    let finishCreate: ((stream: Writable) => void) | undefined
+    client.createWriteStream.mockImplementation(
+      () =>
+        new Promise<Writable>((resolve) => {
+          finishCreate = resolve
+        }),
+    )
+    const provider = createSmbProvider({ config, createClient: () => port })
+    await provider.connect(credentials)
+    const controller = new AbortController()
+
+    const pending = provider.openWrite('/root/a.txt', {
+      overwrite: true,
+      signal: controller.signal,
+    })
+    await vi.waitFor(() => expect(client.createWriteStream).toHaveBeenCalled())
+    controller.abort()
+
+    await expect(pending).rejects.toMatchObject({ code: ERROR_CODE.REQUEST_ABORTED })
+    finishCreate?.(makeWritable())
+    await vi.waitFor(() => expect(client.unlink).toHaveBeenCalled())
   })
 
   it('openWrite 在 overwrite=false 且目标存在时拒绝', async () => {

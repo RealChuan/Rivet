@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, Maximize2, Minimize2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Maximize2, Minimize2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SortOrderWithDirection } from '@shared/constants/sort.js'
 import type { TransferSortField } from '@shared/constants/transfer.js'
@@ -28,11 +28,11 @@ interface QueuePanelHeaderProps {
   scope: TransferScope
   sortBy: TransferSortField
   sortOrder: SortOrderWithDirection
-  hasActiveTasks: boolean
+  hasTasks: boolean
   onTabChange: (direction: TransferDirection) => void
   onScopeChange: (scope: TransferScope) => void
   onSort: (field: TransferSortField, order: SortOrderWithDirection) => void
-  onCancelAll: () => void
+  onCancelClick: () => void
 }
 
 export const QueuePanelHeader = ({
@@ -44,11 +44,11 @@ export const QueuePanelHeader = ({
   scope,
   sortBy,
   sortOrder,
-  hasActiveTasks,
+  hasTasks,
   onTabChange,
   onScopeChange,
   onSort,
-  onCancelAll,
+  onCancelClick,
 }: QueuePanelHeaderProps) => {
   const { t } = useTranslation()
   const setQueuePanelMode = useUiStore((state) => state.setQueuePanelMode)
@@ -85,7 +85,7 @@ export const QueuePanelHeader = ({
           isCollapsed ? t(($) => $.transfer.queue.expand) : t(($) => $.transfer.queue.collapse)
         }
       >
-        {isCollapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        {isCollapsed ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
       </IconButton>
 
       {!isCollapsed && (
@@ -117,6 +117,15 @@ export const QueuePanelHeader = ({
 
       {!isCollapsed && (
         <>
+          {hasTasks && (
+            <button
+              type="button"
+              className="h-6 shrink-0 rounded-md px-2.5 text-xs text-danger border border-danger/40 bg-surface hover:bg-danger-light hover:border-danger/60 transition-colors cursor-default focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
+              onClick={onCancelClick}
+            >
+              {t(($) => $.transfer.action.cancelTasks)}
+            </button>
+          )}
           <Select
             testId="queue-scope"
             ariaLabel={t(($) => $.transfer.queue.scope)}
@@ -141,24 +150,8 @@ export const QueuePanelHeader = ({
           isMaximized ? t(($) => $.transfer.queue.restore) : t(($) => $.transfer.queue.maximize)
         }
       >
-        {isMaximized ? (
-          <Minimize2 className="w-3.5 h-3.5" />
-        ) : (
-          <Maximize2 className="w-3.5 h-3.5" />
-        )}
+        {isMaximized ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
       </IconButton>
-
-      {!isCollapsed && hasActiveTasks && (
-        <button
-          type="button"
-          className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-danger bg-transparent hover:bg-danger-light transition-colors cursor-default focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
-          onClick={onCancelAll}
-          aria-label={t(($) => $.transfer.action.cancelAll)}
-          title={t(($) => $.transfer.action.cancelAll)}
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      )}
     </div>
   )
 }

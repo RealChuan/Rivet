@@ -12,8 +12,8 @@ export const transferApi = {
     unwrap(await window.electronAPI.transfer.cancel(taskId))
   },
 
-  cancelAll: async (sessionId?: string): Promise<void> => {
-    unwrap(await window.electronAPI.transfer.cancelAll(sessionId))
+  cancelAll: async (sessionId?: string, direction?: TransferDirection): Promise<void> => {
+    unwrap(await window.electronAPI.transfer.cancelAll(sessionId, direction))
   },
 
   retry: async (taskId: string): Promise<void> => {
@@ -75,12 +75,12 @@ export const transferEvents = {
     window.electronAPI.transfer.onTasksEnqueued(callback),
   onProgress: (callback: Parameters<TransferEventApi['onProgress']>[0]) =>
     window.electronAPI.transfer.onProgress(callback),
-  onTaskCompleted: (callback: Parameters<TransferEventApi['onTaskCompleted']>[0]) =>
-    window.electronAPI.transfer.onTaskCompleted(callback),
-  onTaskFailed: (callback: Parameters<TransferEventApi['onTaskFailed']>[0]) =>
-    window.electronAPI.transfer.onTaskFailed(callback),
-  onTaskStatusChanged: (callback: Parameters<TransferEventApi['onTaskStatusChanged']>[0]) =>
-    window.electronAPI.transfer.onTaskStatusChanged(callback),
-  onTaskRemoved: (callback: Parameters<TransferEventApi['onTaskRemoved']>[0]) =>
-    window.electronAPI.transfer.onTaskRemoved(callback),
+  onTasksCompleted: (callback: Parameters<TransferEventApi['onTasksCompleted']>[0]) =>
+    window.electronAPI.transfer.onTasksCompleted(callback),
+  onTasksFailed: (callback: Parameters<TransferEventApi['onTasksFailed']>[0]) =>
+    window.electronAPI.transfer.onTasksFailed(callback),
+  onTasksStatusChanged: (callback: Parameters<TransferEventApi['onTasksStatusChanged']>[0]) =>
+    window.electronAPI.transfer.onTasksStatusChanged(callback),
+  onTasksRemoved: (callback: Parameters<TransferEventApi['onTasksRemoved']>[0]) =>
+    window.electronAPI.transfer.onTasksRemoved(callback),
 }

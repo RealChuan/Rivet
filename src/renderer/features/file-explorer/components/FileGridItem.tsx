@@ -2,7 +2,7 @@ import type React from 'react'
 import { Star } from 'lucide-react'
 import type { FileInfo } from '@shared/types/index.js'
 import { FILE_TYPE } from '@shared/constants/index.js'
-import { FileIcon } from '../../../components/common/index.js'
+import type { ThumbnailService } from '../../../utils/thumbnail-service.js'
 import { cn } from '../../../utils/index.js'
 import {
   FILE_DRAG_MIME,
@@ -11,8 +11,11 @@ import {
 } from '../hooks/use-file-drag-move.js'
 import { FILE_DRAG_SOURCE_ATTR, fileItemDataAttrs } from '../utils/data-attributes.js'
 import { FILE_GRID_GAP } from '../virtualization/layout.js'
+import { FileThumbnail } from './FileThumbnail.js'
 
 interface FileGridItemProps {
+  sessionId: string
+  thumbnailService: ThumbnailService
   file: FileInfo
   isSelected: boolean
   isCut: boolean
@@ -31,6 +34,8 @@ interface FileGridItemProps {
 }
 
 export const FileGridItem = ({
+  sessionId,
+  thumbnailService,
   file,
   isSelected,
   isCut,
@@ -86,17 +91,23 @@ export const FileGridItem = ({
     }}
   >
     <div draggable {...FILE_DRAG_SOURCE_ATTR}>
-      <FileIcon type={file.type} name={file.name} className="w-14 h-14" />
+      <FileThumbnail
+        sessionId={sessionId}
+        file={file}
+        thumbnailService={thumbnailService}
+        thumbnailClassName="size-14"
+        iconClassName="size-14"
+      />
     </div>
     <div className="flex items-center justify-center gap-1 w-full min-w-0">
-      <span className="text-xs leading-tight min-w-0 truncate" draggable {...FILE_DRAG_SOURCE_ATTR}>
+      <span className="text-xs/tight min-w-0 truncate" draggable {...FILE_DRAG_SOURCE_ATTR}>
         {file.name}
       </span>
       {isBookmarked && (
         <Star
           aria-hidden="true"
           data-testid="bookmark-star"
-          className="w-3 h-3 shrink-0 fill-current text-accent stroke-current stroke-2"
+          className="size-3 shrink-0 fill-current text-accent stroke-current stroke-2"
         />
       )}
     </div>

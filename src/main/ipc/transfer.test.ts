@@ -119,6 +119,16 @@ describe('transfer IPC handlers', () => {
     expect(transferService.cancel).toHaveBeenCalledWith('task-1')
   })
 
+  it('cancelAll 转发会话与方向', async () => {
+    const { setupTransferIpcHandlers } = await import('./transfer.js')
+    const { transferService } = await import('../services/transfer/index.js')
+    setupTransferIpcHandlers()
+
+    await getHandler('transfer.cancelAll')({}, 'session-1', TRANSFER_DIRECTION.DOWNLOAD)
+
+    expect(transferService.cancelAll).toHaveBeenCalledWith('session-1', TRANSFER_DIRECTION.DOWNLOAD)
+  })
+
   it('getTasks 转发 sessionId', async () => {
     const { setupTransferIpcHandlers } = await import('./transfer.js')
     const { transferService } = await import('../services/transfer/index.js')

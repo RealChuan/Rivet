@@ -1,14 +1,14 @@
 import { Plug } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSessionStore } from '../../session/stores/session.js'
 import { useTransferActions } from '../../transfer/hooks/use-transfer-actions.js'
 import { TransferActionsContext } from '../contexts/transfer-actions.js'
-import { useNavigationHistory } from '../hooks/index.js'
+import { useDirectoryFilter, useNavigationHistory } from '../hooks/index.js'
 import FileExplorerAddressBar from './FileExplorerAddressBar.js'
 import FileExplorerFilter from './FileExplorerFilter.js'
 import FileExplorerNavigation from './FileExplorerNavigation.js'
 import FileExplorerToolbar from './FileExplorerToolbar.js'
+import FileKindFilter from './FileKindFilter.js'
 import FileView from './FileView.js'
 
 interface FileExplorerAreaProps {
@@ -26,20 +26,14 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
     activeSession?.currentPath ?? '/',
   )
   const currentPath = activeSession?.currentPath ?? ''
-  // 过滤只对当前目录有意义：把路径一起存进来，切目录后渲染期自然读到空串，
-  // 不需要 effect + setState 的重置。
-  const [filterState, setFilterState] = useState({ path: currentPath, query: '' })
-  const filterQuery = filterState.path === currentPath ? filterState.query : ''
-  const setFilterQuery = (query: string) => {
-    setFilterState({ path: currentPath, query })
-  }
+  const { filter, setQuery, setKind } = useDirectoryFilter(`${sessionId}\u0000${currentPath}`)
 
   if (!activeSession?.isConnected) {
     return (
       <div className="flex-1 flex items-center justify-center bg-transparent">
         <div className="text-center p-8">
-          <div className="w-12 h-12 mx-auto mb-3 rounded-xl bg-hover border border-border flex items-center justify-center">
-            <Plug className="w-5 h-5 stroke-text-muted stroke-[1.5]" />
+          <div className="size-12 mx-auto mb-3 rounded-xl bg-hover border border-border flex items-center justify-center">
+            <Plug className="size-5 stroke-text-muted stroke-[1.5]" />
           </div>
           <p className="text-sm text-text-muted mb-1">
             {activeSession
@@ -71,7 +65,8 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
               sessionId={activeSession.sessionId}
               currentPath={activeSession.currentPath}
             />
-            <FileExplorerFilter value={filterQuery} onChange={setFilterQuery} />
+            <FileExplorerFilter value={filter.query} onChange={setQuery} />
+            <FileKindFilter value={filter.kind} onChange={setKind} />
           </div>
           <div className="flex items-center px-3 py-1.5 border-t border-border">
             <FileExplorerToolbar sessionId={activeSession.sessionId} />
@@ -81,7 +76,7 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
           <FileView
             sessionId={activeSession.sessionId}
             currentPath={activeSession.currentPath}
-            filterQuery={filterQuery}
+            filter={filter}
           />
         </div>
       </div>

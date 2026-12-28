@@ -3,6 +3,7 @@ import type { UiSettings } from '@shared/types/settings.js'
 import {
   CLOSE_BEHAVIOR,
   DEFAULT_THEME_VALUE,
+  DEFAULT_UI_FONT_FAMILY,
   FILE_VIEW_MODE,
   PROTOCOL,
   SORT_ORDER,
@@ -10,6 +11,7 @@ import {
   TERMINAL_FONT_SIZE,
   THEME,
   TRANSFER_CONFIG,
+  UI_FONT_SIZE,
 } from '@shared/constants/index.js'
 
 export const CURRENT_SCHEMA_VERSION = 1
@@ -36,6 +38,8 @@ export const uiSettingsSchema = z.object({
   showHiddenFiles: z.boolean(),
   closeBehavior: closeBehaviorSchema,
   terminalFontSize: z.number().int().min(TERMINAL_FONT_SIZE.MIN).max(TERMINAL_FONT_SIZE.MAX),
+  fontFamily: z.string().min(1),
+  minFontSize: z.number().int().min(UI_FONT_SIZE.MIN).max(UI_FONT_SIZE.MAX),
 })
 
 export const defaultUiSettings: UiSettings = {
@@ -44,6 +48,8 @@ export const defaultUiSettings: UiSettings = {
   showHiddenFiles: false,
   closeBehavior: CLOSE_BEHAVIOR.TRAY,
   terminalFontSize: TERMINAL_FONT_SIZE.DEFAULT,
+  fontFamily: DEFAULT_UI_FONT_FAMILY,
+  minFontSize: UI_FONT_SIZE.DEFAULT,
 }
 
 /** 书签：connectionId → 该连接下已加书签的远端目录。 */
@@ -85,6 +91,16 @@ export const transferSettingsSchema = z.object({
     .max(TRANSFER_CONFIG.MAX_SPEED_LIMIT),
 })
 
+const playerConfigSchema = z.object({
+  path: z.string(),
+  args: z.array(z.string()),
+})
+
+export const playerSettingsSchema = z.object({
+  mpv: playerConfigSchema,
+  vlc: playerConfigSchema,
+})
+
 export const connectionSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
@@ -110,6 +126,7 @@ export const settingsFileSchema = z.object({
   schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
   ui: uiSettingsSchema,
   transfer: transferSettingsSchema,
+  player: playerSettingsSchema,
   connectionSortOrder: sortOrderSchema,
   bookmarks: bookmarksSchema,
   lastPaths: lastPathsSchema,

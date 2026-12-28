@@ -19,6 +19,7 @@ export const useFileListState = () => {
   const [propertiesDialogFile, setPropertiesDialogFile] = useState<FileInfo | null>(null)
   const [permissionsDialogOpen, setPermissionsDialogOpen] = useState(false)
   const [permissionsDialogFile, setPermissionsDialogFile] = useState<FileInfo | null>(null)
+  const [imageViewerPath, setImageViewerPath] = useState<string | null>(null)
 
   const openDeleteDialog = (files: FileInfo[]) => {
     setFileToDelete(files)
@@ -68,6 +69,14 @@ export const useFileListState = () => {
     setPermissionsDialogFile(null)
   }
 
+  const openImageViewer = (file: FileInfo) => {
+    setImageViewerPath(file.absolutePath)
+  }
+
+  const closeImageViewer = () => {
+    setImageViewerPath(null)
+  }
+
   return {
     deleteDialogOpen,
     renameDialogOpen,
@@ -92,6 +101,9 @@ export const useFileListState = () => {
     permissionsDialogFile,
     openPermissionsDialog,
     closePermissionsDialog,
+    imageViewerPath,
+    openImageViewer,
+    closeImageViewer,
   }
 }
 

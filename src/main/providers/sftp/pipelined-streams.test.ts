@@ -175,4 +175,52 @@ describe('createPipelinedWriteStream', () => {
     await expect(finished(stream)).rejects.toThrow('boom')
     expect(close).toHaveBeenCalled()
   })
+
+  it('销毁时不等待 SFTP CLOSE 响应', async () => {
+    const close = vi.fn((_handle: Buffer, _callback: (error?: Error | null) => void) => {})
+    const port: SftpWritePort = {
+      close,
+      write: (
+        _handle: Buffer,
+        _buffer: Buffer,
+        _offset: number,
+        _length: number,
+        _position: number,
+        _callback: (error?: Error | null) => void,
+      ) => {},
+    }
+    const stream = createPipelinedWriteStream(port, HANDLE)
+    stream.on('error', () => {})
+    stream.write(Buffer.alloc(16))
+
+    stream.destroy(new Error('cancelled'))
+
+    await expect(finished(stream)).rejects.toThrow('cancelled')
+    expect(close).toHaveBeenCalled()
+  })
+
+  it('end 后销毁时不等待在途写入与 CLOSE 响应', async () => {
+    const close = vi.fn((_handle: Buffer, _callback: (error?: Error | null) => void) => {})
+    const port: SftpWritePort = {
+      close,
+      write: (
+        _handle: Buffer,
+        _buffer: Buffer,
+        _offset: number,
+        _length: number,
+        _position: number,
+        _callback: (error?: Error | null) => void,
+      ) => {},
+    }
+    const stream = createPipelinedWriteStream(port, HANDLE)
+    stream.on('error', () => {})
+    stream.write(Buffer.alloc(16))
+    stream.end()
+    const done = finished(stream)
+
+    stream.destroy(new Error('cancelled'))
+
+    await expect(done).rejects.toThrow('cancelled')
+    expect(close).toHaveBeenCalled()
+  })
 })

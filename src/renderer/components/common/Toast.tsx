@@ -27,22 +27,22 @@ interface GhostState {
 const toastConfig: Record<ToastType, ToastConfig> = {
   success: {
     bgClass: 'bg-toast-success',
-    icon: <Check className="w-4 h-4 stroke-white stroke-2" />,
+    icon: <Check className="size-4 stroke-white stroke-2" />,
     ariaType: 'background',
   },
   error: {
     bgClass: 'bg-toast-error',
-    icon: <AlertCircle className="w-4 h-4 stroke-white stroke-2" />,
+    icon: <AlertCircle className="size-4 stroke-white stroke-2" />,
     ariaType: 'foreground',
   },
   info: {
     bgClass: 'bg-toast-info',
-    icon: <Info className="w-4 h-4 stroke-white stroke-2" />,
+    icon: <Info className="size-4 stroke-white stroke-2" />,
     ariaType: 'background',
   },
   warning: {
     bgClass: 'bg-toast-warning',
-    icon: <TriangleAlert className="w-4 h-4 stroke-white stroke-2" />,
+    icon: <TriangleAlert className="size-4 stroke-white stroke-2" />,
     ariaType: 'foreground',
   },
 }
@@ -201,7 +201,7 @@ export const Toast = () => {
                   'focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2',
                 )}
               >
-                <X className="w-3.5 h-3.5 stroke-current stroke-2" />
+                <X className="size-3.5 stroke-current stroke-2" />
               </ToastPrimitive.Close>
             </li>
           </ToastPrimitive.Root>

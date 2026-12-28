@@ -602,6 +602,21 @@ describe('createSftpProvider', () => {
     expect(connection.unlink).toHaveBeenCalledWith(tempPath)
   })
 
+  it('openWrite 的 abort 不等待远端 unlink 完成', async () => {
+    const connection = makeConnection()
+    connection.unlink.mockImplementation(() => new Promise<void>(() => {}))
+    const controller = new AbortController()
+    const provider = createSftpProvider(connection)
+
+    const handle = await provider.openWrite('/dir/a.txt', {
+      overwrite: true,
+      signal: controller.signal,
+    })
+    controller.abort()
+    await expect(handle.abort()).resolves.toBeUndefined()
+    expect(connection.unlink).toHaveBeenCalled()
+  })
+
   it('overwrite 为 false 且目标存在时直接拒绝', async () => {
     const connection = makeConnection()
     connection.stats.set('/dir/a.txt', raw('a.txt', 'file', '/dir/a.txt'))

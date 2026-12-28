@@ -5,3 +5,9 @@ export function getWindowChrome(): WindowChromeMode {
   const value = window.electronAPI?.env?.windowChrome
   return isWindowChromeMode(value) ? value : 'custom'
 }
+
+/** preload 同步注入的运行平台；测试环境回退为空串，视为不匹配任何平台专属播放器。 */
+export function getPlatform(): string {
+  const value = window.electronAPI?.env?.platform
+  return typeof value === 'string' ? value : ''
+}

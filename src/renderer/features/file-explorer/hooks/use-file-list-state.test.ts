@@ -35,6 +35,17 @@ describe('useFileListState', () => {
     expect(result.current.fileToDelete).toBeNull()
   })
 
+  it('图片查看器记录路径并在关闭时清空', () => {
+    const { result } = renderHook(() => useFileListState())
+    const image: FileInfo = { ...file, name: 'photo.png', absolutePath: '/photo.png' }
+
+    act(() => result.current.openImageViewer(image))
+    expect(result.current.imageViewerPath).toBe('/photo.png')
+
+    act(() => result.current.closeImageViewer())
+    expect(result.current.imageViewerPath).toBeNull()
+  })
+
   it('右键菜单保存文件与是否空白区', () => {
     const { result } = renderHook(() => useFileListState())
 

@@ -1,6 +1,7 @@
 export { Button } from './Button.js'
 export { Checkbox } from './Checkbox.js'
 export { DialogCloseButton, DialogFooter, DialogHeader } from './DialogFrame.js'
+export { FloatingDialog } from './FloatingDialog.js'
 export { GlassDialog } from './GlassDialog.js'
 export { IconButton } from './IconButton.js'
 export { Input } from './Input.js'

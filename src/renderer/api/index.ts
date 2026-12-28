@@ -2,7 +2,7 @@ export { forwardAbort } from './abort.js'
 export { appApi } from './app.js'
 export { configApi } from './config.js'
 export { dialogApi } from './dialog.js'
-export { getWindowChrome } from './env.js'
+export { getWindowChrome, getPlatform } from './env.js'
 export { hostKeyApi } from './hostKey.js'
 export { protocolApi } from './protocol.js'
 export {

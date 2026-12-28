@@ -31,22 +31,22 @@ describe('subscribe', () => {
 
   it('回调收到经过 schema 解析的 payload', () => {
     const cb = vi.fn()
-    subscribe('transfer.taskRemoved', cb)
+    subscribe('transfer.tasksRemoved', cb)
 
     const [, listener] = renderer.on.mock.calls[0] ?? []
     if (!listener) throw new Error('listener not registered')
-    listener({}, { taskId: 't1', extra: true })
+    listener({}, ['t1'])
 
-    expect(cb).toHaveBeenCalledWith({ taskId: 't1' })
+    expect(cb).toHaveBeenCalledWith(['t1'])
   })
 
   it('非法 payload 不触发回调', () => {
     const cb = vi.fn()
-    subscribe('transfer.taskRemoved', cb)
+    subscribe('transfer.tasksRemoved', cb)
 
     const [, listener] = renderer.on.mock.calls[0] ?? []
     if (!listener) throw new Error('listener not registered')
-    listener({}, { taskId: 42 })
+    listener({}, [42])
 
     expect(cb).not.toHaveBeenCalled()
   })

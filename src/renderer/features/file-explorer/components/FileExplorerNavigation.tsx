@@ -27,7 +27,7 @@ export const FileExplorerNavigation = ({
         ariaLabel={t(($) => $.fileExplorerList.back)}
         testId="navigate-back"
       >
-        <ArrowLeft className="w-4 h-4 stroke-current stroke-2" />
+        <ArrowLeft className="size-4 stroke-current stroke-2" />
       </IconButton>
       <IconButton
         onClick={onForward}
@@ -37,7 +37,7 @@ export const FileExplorerNavigation = ({
         ariaLabel={t(($) => $.fileExplorerList.forward)}
         testId="navigate-forward"
       >
-        <ArrowRight className="w-4 h-4 stroke-current stroke-2" />
+        <ArrowRight className="size-4 stroke-current stroke-2" />
       </IconButton>
     </div>
   )

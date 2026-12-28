@@ -5,7 +5,9 @@ import { configContract } from './config.contract.js'
 import { dialogContract } from './dialog.contract.js'
 import { eventsContract } from './events.contract.js'
 import { hostKeyContract } from './hostkey.contract.js'
+import { imageContract } from './image.contract.js'
 import { invokeContract, oneWayContract } from './index.js'
+import { playerContract } from './player.contract.js'
 import { protocolContract } from './protocol.contract.js'
 import { systemContract } from './system.contract.js'
 import { terminalContract, terminalOneWayContract } from './terminal.contract.js'
@@ -36,6 +38,15 @@ describe('通道契约', () => {
 
   it('hostKey 契约', () => {
     expect(Object.keys(hostKeyContract)).toEqual(['hostKey.trust'])
+  })
+
+  it('image 契约', () => {
+    expect(Object.keys(imageContract)).toEqual([
+      'image.getThumbnail',
+      'image.putThumbnail',
+      'image.setActive',
+      'image.saveAs',
+    ])
   })
 
   it('protocol 契约', () => {
@@ -104,10 +115,14 @@ describe('通道契约', () => {
       'system.supportsGlass',
       'system.generateUuid',
       'system.getLogDir',
-      'system.getLogCacheSize',
-      'system.clearLogCache',
+      'system.getCacheSize',
+      'system.clearCache',
       'system.openLogDir',
     ])
+  })
+
+  it('player 契约', () => {
+    expect(Object.keys(playerContract)).toEqual(['player.play', 'player.getPlayAddress'])
   })
 
   it('请求契约恰好是所有请求域之并集，无重复无遗漏', () => {
@@ -117,6 +132,8 @@ describe('通道契约', () => {
       ...Object.keys(configContract),
       ...Object.keys(dialogContract),
       ...Object.keys(hostKeyContract),
+      ...Object.keys(imageContract),
+      ...Object.keys(playerContract),
       ...Object.keys(protocolContract),
       ...Object.keys(systemContract),
       ...Object.keys(terminalContract),
@@ -143,12 +160,13 @@ describe('通道契约', () => {
     expect(Object.keys(eventsContract)).toEqual([
       'protocol.sessionDisconnected',
       'protocol.folderStatsProgress',
+      'player.output',
       'transfer.tasksEnqueued',
       'transfer.progress',
-      'transfer.taskCompleted',
-      'transfer.taskFailed',
-      'transfer.taskStatusChanged',
-      'transfer.taskRemoved',
+      'transfer.tasksCompleted',
+      'transfer.tasksFailed',
+      'transfer.tasksStatusChanged',
+      'transfer.tasksRemoved',
       'terminal.data',
       'terminal.exit',
       'app.closeRequested',

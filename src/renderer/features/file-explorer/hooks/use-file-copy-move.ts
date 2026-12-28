@@ -8,9 +8,12 @@ import {
   ROOT_PATH,
   TOAST_TYPE,
 } from '@shared/constants/index.js'
+import { toAppError } from '@shared/domain/error.js'
 import {
   createErrorInfo,
   err,
+  type BatchOperationFailure,
+  type CopyMoveItem,
   type ErrorInfo,
   type FileInfo,
   isOk,
@@ -25,6 +28,7 @@ import {
   pathBasename,
 } from '@shared/utils/index.js'
 import { protocolApi } from '../../../api/protocol.js'
+import { isApiError } from '../../../api/result.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import { logger } from '../../../utils/index.js'
@@ -313,37 +317,46 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
         : op === FILE_OPERATION.COPY
           ? t(($) => $.toast.copyFailed)
           : t(($) => $.toast.moveFailed)
-      const failures: Array<{ file: FileInfo; error: unknown }> = []
-      let succeeded = 0
-
-      for (const { file, targetPath } of itemsToProcess) {
+      const items: CopyMoveItem[] = itemsToProcess.map(({ file, targetPath }) => ({
+        file,
+        targetPath,
+      }))
+      let failures: BatchOperationFailure[] = []
+      if (items.length > 0) {
         try {
-          if (op === FILE_OPERATION.COPY) {
-            if (fast) await protocolApi.copyFast(sessionId, file, targetPath)
-            else await protocolApi.copy(sessionId, file, targetPath)
-          } else {
-            await protocolApi.move(sessionId, file, targetPath)
-          }
-          succeeded += 1
+          failures =
+            op === FILE_OPERATION.COPY
+              ? fast
+                ? await protocolApi.copyFast(sessionId, items)
+                : await protocolApi.copy(sessionId, items)
+              : await protocolApi.move(sessionId, items)
         } catch (error) {
-          failures.push({ file, error })
+          const fallback =
+            op === FILE_OPERATION.COPY ? ERROR_CODE.COPY_ERROR : ERROR_CODE.MOVE_ERROR
+          const errorInfo = isApiError(error) ? error.appError : toAppError(error, fallback)
+          failures = items.map(({ file }) => ({ path: file.absolutePath, error: errorInfo }))
         }
       }
+      const succeeded = itemsToProcess.length - failures.length
 
       const [firstFailure] = failures
       if (firstFailure) {
+        const firstFile = itemsToProcess.find(
+          ({ file }) => file.absolutePath === firstFailure.path,
+        )?.file
+        const name = firstFile?.name ?? pathBasename(firstFailure.path)
         const reason = resolveErrorMessage(t, firstFailure.error)
         const message =
           failures.length === 1
             ? t(($) => $.toast.failureWithName, {
                 failed: failedPrefix,
-                name: firstFailure.file.name,
+                name,
                 message: reason,
               })
             : t(($) => $.toast.partialFailure, {
                 failed: failedPrefix,
                 count: failures.length,
-                name: firstFailure.file.name,
+                name,
                 message: reason,
               })
         addToast({ type: TOAST_TYPE.ERROR, message })

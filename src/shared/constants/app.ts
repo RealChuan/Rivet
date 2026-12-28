@@ -43,6 +43,7 @@ export const STORE_KEY = {
   CONNECTION_SORT_ORDER: 'connectionSortOrder',
   BOOKMARKS: 'bookmarks',
   LAST_PATHS: 'lastPaths',
+  PLAYER: 'player',
 } as const
 
 export type StoreKey = (typeof STORE_KEY)[keyof typeof STORE_KEY]

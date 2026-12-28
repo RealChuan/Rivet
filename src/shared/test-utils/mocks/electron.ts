@@ -17,6 +17,12 @@ export const ipcRenderer = {
   postMessage: vi.fn(),
 }
 
+export const protocol = {
+  registerSchemesAsPrivileged: vi.fn(),
+  handle: vi.fn(),
+  isProtocolHandled: vi.fn(() => Promise.resolve(false)),
+}
+
 // === Dialog ===
 export const dialog = {
   showMessageBox: vi.fn().mockResolvedValue({ response: 0 }),

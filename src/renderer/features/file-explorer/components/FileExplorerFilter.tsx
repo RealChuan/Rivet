@@ -17,7 +17,7 @@ export const FileExplorerFilter = ({ value, onChange }: FileExplorerFilterProps)
         focus-within:ring-2 focus-within:ring-ring
       `}
     >
-      <Search className="w-3.5 h-3.5 stroke-text-muted stroke-2 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <Search className="size-3.5 stroke-text-muted stroke-2 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -31,7 +31,7 @@ export const FileExplorerFilter = ({ value, onChange }: FileExplorerFilterProps)
         aria-label={t(($) => $.fileExplorerList.filterPlaceholder)}
         data-testid="file-filter"
         className={`
-          w-full h-full pl-7 pr-7 rounded-md border-none bg-transparent
+          size-full px-7 rounded-md border-none bg-transparent
           text-xs text-text placeholder:text-text-muted focus:shadow-none
         `}
       />
@@ -41,12 +41,12 @@ export const FileExplorerFilter = ({ value, onChange }: FileExplorerFilterProps)
           onClick={() => onChange('')}
           aria-label={t(($) => $.fileExplorerList.clearFilter)}
           className={`
-            absolute right-1 top-1/2 -translate-y-1/2 w-5 h-5 rounded flex items-center justify-center
+            absolute right-1 top-1/2 -translate-y-1/2 size-5 rounded flex items-center justify-center
             border-none bg-transparent text-text-muted hover:text-text hover:bg-hover transition-colors
             focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2
           `}
         >
-          <X className="w-3 h-3 stroke-current stroke-2" />
+          <X className="size-3 stroke-current stroke-2" />
         </button>
       )}
     </div>

@@ -3,11 +3,14 @@ import {
   CLOSE_BEHAVIOR,
   DEFAULT_LANGUAGE,
   DEFAULT_THEME_VALUE,
+  DEFAULT_UI_FONT_FAMILY,
   STORE_KEY,
   SUPPORTED_LANGUAGE,
+  TERMINAL_FONT_SIZE,
   THEME,
   TIMEOUTS,
   TOAST_TYPE,
+  UI_FONT_SIZE,
 } from '@shared/constants/index.js'
 import { QUEUE_PANEL_MODE } from '@shared/constants/transfer.js'
 import { useUiStore } from './ui.js'
@@ -32,6 +35,9 @@ describe('useUiStore', () => {
       locale: DEFAULT_LANGUAGE,
       showHiddenFiles: false,
       closeBehavior: CLOSE_BEHAVIOR.TRAY,
+      terminalFontSize: TERMINAL_FONT_SIZE.DEFAULT,
+      fontFamily: DEFAULT_UI_FONT_FAMILY,
+      minFontSize: UI_FONT_SIZE.DEFAULT,
       connectionPanelWidth: 260,
       queuePanelMode: QUEUE_PANEL_MODE.EXPANDED,
       queuePanelHeight: 260,
@@ -91,6 +97,8 @@ describe('useUiStore', () => {
         showHiddenFiles: false,
         closeBehavior: CLOSE_BEHAVIOR.TRAY,
         terminalFontSize: 14,
+        fontFamily: DEFAULT_UI_FONT_FAMILY,
+        minFontSize: UI_FONT_SIZE.DEFAULT,
       })
     })
 
@@ -104,6 +112,8 @@ describe('useUiStore', () => {
         showHiddenFiles: false,
         closeBehavior: CLOSE_BEHAVIOR.TRAY,
         terminalFontSize: 14,
+        fontFamily: DEFAULT_UI_FONT_FAMILY,
+        minFontSize: UI_FONT_SIZE.DEFAULT,
       })
     })
   })
@@ -124,6 +134,8 @@ describe('useUiStore', () => {
         showHiddenFiles: false,
         closeBehavior: CLOSE_BEHAVIOR.TRAY,
         terminalFontSize: 14,
+        fontFamily: DEFAULT_UI_FONT_FAMILY,
+        minFontSize: UI_FONT_SIZE.DEFAULT,
       })
     })
 
@@ -137,6 +149,8 @@ describe('useUiStore', () => {
         showHiddenFiles: false,
         closeBehavior: CLOSE_BEHAVIOR.TRAY,
         terminalFontSize: 14,
+        fontFamily: DEFAULT_UI_FONT_FAMILY,
+        minFontSize: UI_FONT_SIZE.DEFAULT,
       })
     })
   })
@@ -153,6 +167,8 @@ describe('useUiStore', () => {
         showHiddenFiles: true,
         closeBehavior: CLOSE_BEHAVIOR.TRAY,
         terminalFontSize: 14,
+        fontFamily: DEFAULT_UI_FONT_FAMILY,
+        minFontSize: UI_FONT_SIZE.DEFAULT,
       })
     })
   })
@@ -169,6 +185,8 @@ describe('useUiStore', () => {
         showHiddenFiles: false,
         closeBehavior: CLOSE_BEHAVIOR.QUIT,
         terminalFontSize: 14,
+        fontFamily: DEFAULT_UI_FONT_FAMILY,
+        minFontSize: UI_FONT_SIZE.DEFAULT,
       })
     })
   })
@@ -186,6 +204,40 @@ describe('useUiStore', () => {
       expect(mockConfigSet).toHaveBeenLastCalledWith(
         STORE_KEY.UI,
         expect.objectContaining({ terminalFontSize: 16 }),
+      )
+    })
+  })
+
+  describe('setFontFamily', () => {
+    it('updates state and persists all ui fields', () => {
+      useUiStore.getState().setFontFamily('Microsoft YaHei')
+
+      expect(useUiStore.getState().fontFamily).toBe('Microsoft YaHei')
+      expect(mockConfigSet).toHaveBeenCalledWith(STORE_KEY.UI, {
+        appearance: DEFAULT_THEME_VALUE,
+        locale: DEFAULT_LANGUAGE,
+        showHiddenFiles: false,
+        closeBehavior: CLOSE_BEHAVIOR.TRAY,
+        terminalFontSize: 14,
+        fontFamily: 'Microsoft YaHei',
+        minFontSize: UI_FONT_SIZE.DEFAULT,
+      })
+    })
+  })
+
+  describe('setMinFontSize', () => {
+    it('clamps to the supported range and persists', () => {
+      useUiStore.getState().setMinFontSize(99)
+      expect(useUiStore.getState().minFontSize).toBe(UI_FONT_SIZE.MAX)
+
+      useUiStore.getState().setMinFontSize(1)
+      expect(useUiStore.getState().minFontSize).toBe(UI_FONT_SIZE.MIN)
+
+      useUiStore.getState().setMinFontSize(16)
+      expect(useUiStore.getState().minFontSize).toBe(16)
+      expect(mockConfigSet).toHaveBeenLastCalledWith(
+        STORE_KEY.UI,
+        expect.objectContaining({ minFontSize: 16 }),
       )
     })
   })
@@ -241,10 +293,14 @@ describe('useUiStore', () => {
       useUiStore.getState().initialize({
         appearance: THEME.DARK,
         locale: SUPPORTED_LANGUAGE.ZH_CN,
+        fontFamily: 'SimSun',
+        minFontSize: 15,
       })
 
       expect(useUiStore.getState().appearance).toBe(THEME.DARK)
       expect(useUiStore.getState().locale).toBe(SUPPORTED_LANGUAGE.ZH_CN)
+      expect(useUiStore.getState().fontFamily).toBe('SimSun')
+      expect(useUiStore.getState().minFontSize).toBe(15)
     })
 
     it('should set initialized to true', () => {

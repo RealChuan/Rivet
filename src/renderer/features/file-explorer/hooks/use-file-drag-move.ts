@@ -1,9 +1,15 @@
 import { type DragEvent as ReactDragEvent, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FILE_TYPE, TOAST_TYPE } from '@shared/constants/index.js'
-import { type FileInfo } from '@shared/types/index.js'
-import { getParentPath, joinPaths } from '@shared/utils/index.js'
+import { ERROR_CODE, FILE_TYPE, TOAST_TYPE } from '@shared/constants/index.js'
+import { toAppError } from '@shared/domain/error.js'
+import {
+  type BatchOperationFailure,
+  type CopyMoveItem,
+  type FileInfo,
+} from '@shared/types/index.js'
+import { getParentPath, joinPaths, pathBasename } from '@shared/utils/index.js'
 import { protocolApi } from '../../../api/protocol.js'
+import { isApiError } from '../../../api/result.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import { useSessionStore } from '../../session/stores/session.js'
@@ -135,31 +141,38 @@ export function useFileDragMove(sessionId: string, selection: SelectionModel): F
 
           setOperating(sessionId, true)
           started = true
-          const failures: Array<{ file: FileInfo; error: unknown }> = []
-          for (const file of candidates) {
-            try {
-              await protocolApi.move(sessionId, file, joinPaths(targetDir, file.name))
-              succeeded += 1
-            } catch (error) {
-              failures.push({ file, error })
-            }
+          const items: CopyMoveItem[] = candidates.map((file) => ({
+            file,
+            targetPath: joinPaths(targetDir, file.name),
+          }))
+          let failures: BatchOperationFailure[]
+          try {
+            failures = await protocolApi.move(sessionId, items)
+          } catch (error) {
+            const errorInfo = isApiError(error)
+              ? error.appError
+              : toAppError(error, ERROR_CODE.MOVE_ERROR)
+            failures = candidates.map((file) => ({ path: file.absolutePath, error: errorInfo }))
           }
+          succeeded = candidates.length - failures.length
 
           const [firstFailure] = failures
           if (firstFailure) {
+            const firstFile = candidates.find((file) => file.absolutePath === firstFailure.path)
+            const name = firstFile?.name ?? pathBasename(firstFailure.path)
             const reason = resolveErrorMessage(t, firstFailure.error)
             const failed = t(($) => $.toast.moveFailed)
             const message =
               failures.length === 1
                 ? t(($) => $.toast.failureWithName, {
                     failed,
-                    name: firstFailure.file.name,
+                    name,
                     message: reason,
                   })
                 : t(($) => $.toast.partialFailure, {
                     failed,
                     count: failures.length,
-                    name: firstFailure.file.name,
+                    name,
                     message: reason,
                   })
             addToast({ type: TOAST_TYPE.ERROR, message })

@@ -63,13 +63,13 @@ export const ConnectionItem = ({
 
   const protocolIcon =
     connection.protocol === PROTOCOL.SFTP ? (
-      <Terminal className="w-3.5 h-3.5 stroke-current" />
+      <Terminal className="size-3.5 stroke-current" />
     ) : connection.protocol === PROTOCOL.SMB ? (
-      <Server className="w-3.5 h-3.5 stroke-current" />
+      <Server className="size-3.5 stroke-current" />
     ) : connection.protocol === PROTOCOL.S3 ? (
-      <Cloud className="w-3.5 h-3.5 stroke-current" />
+      <Cloud className="size-3.5 stroke-current" />
     ) : (
-      <Globe className="w-3.5 h-3.5 stroke-current" />
+      <Globe className="size-3.5 stroke-current" />
     )
 
   return (
@@ -103,11 +103,11 @@ export const ConnectionItem = ({
               <span className="absolute -inset-0.5 rounded-full bg-status-connected/20 animate-status-pulse" />
             )}
             {isConnecting || isLoading ? (
-              <LoaderIcon className="w-3.5 h-3.5 animate-spin stroke-current" />
+              <LoaderIcon className="size-3.5 animate-spin stroke-current" />
             ) : isConnected ? (
               protocolIcon
             ) : (
-              <Plug className="w-3.5 h-3.5 stroke-current" />
+              <Plug className="size-3.5 stroke-current" />
             )}
           </div>
           {/* 定宽槽：徽标宽度随协议名长短变化，不留出固定列宽，名称与 host 的左边缘会逐行漂移。 */}
@@ -142,7 +142,7 @@ export const ConnectionItem = ({
         </div>
         {connection.askPasswordOnConnect && (
           <KeyRound
-            className="w-3.5 h-3.5 shrink-0 text-status-disconnected"
+            className="size-3.5 shrink-0 text-status-disconnected"
             data-testid="connection-needs-password"
             aria-label={t(($) => $.connectionDialog.askPasswordOnConnect)}
           />
@@ -160,7 +160,7 @@ export const ConnectionItem = ({
               className="p-1 rounded shrink-0 text-text-muted bg-transparent border-none hover:bg-hover transition-colors focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2"
               aria-label={t(($) => $.connection.moreActions)}
             >
-              <EllipsisVertical className="w-3.5 h-3.5 fill-current" />
+              <EllipsisVertical className="size-3.5 fill-current" />
             </button>
           </DropdownMenuPrimitive.Trigger>
 
@@ -182,7 +182,7 @@ export const ConnectionItem = ({
                   data-testid="connection-cancel-connect"
                   onSelect={onCancelConnect}
                 >
-                  <XCircle className="w-3.5 h-3.5 stroke-current" />
+                  <XCircle className="size-3.5 stroke-current" />
                   {t(($) => $.connection.cancelConnect)}
                 </DropdownMenuPrimitive.Item>
               ) : isConnected ? (
@@ -190,7 +190,7 @@ export const ConnectionItem = ({
                   className={cn(MENU_ITEM_CLASS, 'text-text-muted')}
                   onSelect={onDisconnect}
                 >
-                  <LogOut className="w-3.5 h-3.5 stroke-current" />
+                  <LogOut className="size-3.5 stroke-current" />
                   {t(($) => $.connection.disconnect)}
                 </DropdownMenuPrimitive.Item>
               ) : (
@@ -198,7 +198,7 @@ export const ConnectionItem = ({
                   className={cn(MENU_ITEM_CLASS, 'text-status-connected')}
                   onSelect={onReconnect}
                 >
-                  <Plug className="w-3.5 h-3.5 stroke-current" />
+                  <Plug className="size-3.5 stroke-current" />
                   {t(($) => $.connection.connect)}
                 </DropdownMenuPrimitive.Item>
               )}
@@ -206,7 +206,7 @@ export const ConnectionItem = ({
               <DropdownMenuPrimitive.Separator className="h-px bg-border my-1" />
 
               <DropdownMenuPrimitive.Item className={MENU_ITEM_CLASS} onSelect={onEdit}>
-                <Pencil className="w-3.5 h-3.5 stroke-current" />
+                <Pencil className="size-3.5 stroke-current" />
                 {t(($) => $.connection.edit)}
               </DropdownMenuPrimitive.Item>
 
@@ -216,7 +216,7 @@ export const ConnectionItem = ({
                 className={cn(MENU_ITEM_CLASS, 'text-danger')}
                 onSelect={onDelete}
               >
-                <Trash className="w-3.5 h-3.5 stroke-current" />
+                <Trash className="size-3.5 stroke-current" />
                 {t(($) => $.common.action.delete)}
               </DropdownMenuPrimitive.Item>
             </DropdownMenuPrimitive.Content>

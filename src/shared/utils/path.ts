@@ -60,3 +60,18 @@ export const isSubPath = (parent: string, child: string): boolean => {
   if (normalizedParent === '/') return normalizedChild !== '/'
   return normalizedChild.startsWith(normalizedParent + '/')
 }
+
+/** 取最后一个 `.` 后的扩展名并小写；以 `.` 开头或无扩展名返回 undefined。 */
+export function fileExtensionOf(name: string): string | undefined {
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0) return undefined
+  return name.slice(dot + 1).toLowerCase()
+}
+
+/** URL 路径逐段编码；`%` 也会被编码，保留 `/` 分隔。 */
+export function encodeUrlPath(path: string): string {
+  return path
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/')
+}

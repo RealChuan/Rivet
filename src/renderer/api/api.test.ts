@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectionConfig, ConnectRequest, FileInfo } from '@shared/types/index.js'
+import { TRANSFER_DIRECTION } from '@shared/constants/index.js'
 import { appApi } from './app.js'
 import { clipboardApi } from './clipboard.js'
 import { configApi } from './config.js'
 import { dialogApi } from './dialog.js'
 import { hostKeyApi } from './hostKey.js'
+import { playerApi } from './player.js'
 import { protocolApi } from './protocol.js'
 import { ApiError } from './result.js'
 import { systemApi } from './system.js'
@@ -84,21 +86,28 @@ function createApiStub() {
       setLastDir: vi.fn(),
       onTasksEnqueued: vi.fn(),
       onProgress: vi.fn(),
-      onTaskCompleted: vi.fn(),
-      onTaskFailed: vi.fn(),
-      onTaskStatusChanged: vi.fn(),
-      onTaskRemoved: vi.fn(),
+      onTasksCompleted: vi.fn(),
+      onTasksFailed: vi.fn(),
+      onTasksStatusChanged: vi.fn(),
+      onTasksRemoved: vi.fn(),
     },
     dialog: { getPathForFile: vi.fn(), showOpenDialog: vi.fn(), showSaveDialog: vi.fn() },
     hostKey: { trust: vi.fn() },
+    player: { play: vi.fn(), getPlayAddress: vi.fn(), onOutput: vi.fn() },
+    image: {
+      getThumbnail: vi.fn(),
+      putThumbnail: vi.fn(),
+      setActive: vi.fn(),
+      saveAs: vi.fn(),
+    },
     system: {
       getTempDir: vi.fn(),
       getDownloadDir: vi.fn(),
       supportsGlass: vi.fn(),
       generateUuid: vi.fn(),
       getLogDir: vi.fn(),
-      getLogCacheSize: vi.fn(),
-      clearLogCache: vi.fn(),
+      getCacheSize: vi.fn(),
+      clearCache: vi.fn(),
       openLogDir: vi.fn(),
     },
     terminal: {
@@ -116,7 +125,7 @@ function createApiStub() {
       close: vi.fn(),
       onStateChanged: vi.fn(),
     },
-    env: { windowChrome: 'wco' },
+    env: { windowChrome: 'wco', platform: 'win32' },
   }
 }
 
@@ -213,6 +222,14 @@ describe('transferApi', () => {
     api.transfer.getTasks.mockResolvedValue({ success: true, value: [], error: null })
 
     await expect(transferApi.getTasks()).resolves.toEqual([])
+  })
+
+  it('cancelAll 透传会话与方向并解包', async () => {
+    api.transfer.cancelAll.mockResolvedValue({ success: true, value: undefined })
+
+    await transferApi.cancelAll('s1', TRANSFER_DIRECTION.UPLOAD)
+
+    expect(api.transfer.cancelAll).toHaveBeenCalledWith('s1', TRANSFER_DIRECTION.UPLOAD)
   })
 })
 
@@ -312,11 +329,53 @@ describe('其他命名空间的薄契约', () => {
 
     await protocolApi.chmod('s1', FILE, 0o755)
     await expect(protocolApi.shareLink('s1', FILE, 3600)).resolves.toBe('https://signed')
-    await expect(protocolApi.copyFast('s1', FILE, '/dir/b')).rejects.toMatchObject({
+    await expect(
+      protocolApi.copyFast('s1', [{ file: FILE, targetPath: '/dir/b' }]),
+    ).rejects.toMatchObject({
       code: 'COPY_ERROR',
     })
 
     expect(api.protocol.chmod).toHaveBeenCalledWith('s1', FILE, 0o755)
     expect(api.protocol.shareLink).toHaveBeenCalledWith('s1', FILE, 3600)
+  })
+
+  it('protocolApi.delete 批量透传并返回逐项失败列表', async () => {
+    const failures = [
+      { path: FILE.absolutePath, error: { code: 'DELETE_ERROR', message: 'denied' } },
+    ]
+    api.protocol.delete.mockResolvedValue({ success: true, value: failures })
+
+    await expect(protocolApi.delete('s1', [FILE])).resolves.toEqual(failures)
+    expect(api.protocol.delete).toHaveBeenCalledWith('s1', [FILE])
+  })
+})
+
+describe('playerApi', () => {
+  it('play 成功时解包 void', async () => {
+    api.player.play.mockResolvedValue({ success: true, value: undefined, error: null })
+
+    await expect(playerApi.play('vlc', 's1', ['/a.mp4'], '/a.mp4')).resolves.toBeUndefined()
+    expect(api.player.play).toHaveBeenCalledWith('vlc', 's1', ['/a.mp4'], '/a.mp4')
+  })
+
+  it('getPlayAddress 返回地址失败时抛 ApiError', async () => {
+    api.player.getPlayAddress.mockResolvedValue({
+      success: false,
+      value: null,
+      error: { code: 'INVALID_CONFIG', message: 'bad config' },
+    })
+
+    await expect(playerApi.getPlayAddress('s1', '/a.mp4')).rejects.toBeInstanceOf(ApiError)
+  })
+
+  it('onOutput 订阅播放器输出事件', () => {
+    const unsubscribe = vi.fn()
+    api.player.onOutput.mockReturnValue(unsubscribe)
+    const callback = vi.fn()
+
+    const result = playerApi.onOutput(callback)
+
+    expect(api.player.onOutput).toHaveBeenCalledWith(callback)
+    expect(result).toBe(unsubscribe)
   })
 })

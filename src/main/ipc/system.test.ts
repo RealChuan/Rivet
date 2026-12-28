@@ -6,9 +6,12 @@ vi.mock('../utils/index.js', () => ({
   getDownloadDir: vi.fn().mockReturnValue({ success: true, value: '/downloads', error: null }),
   supportsGlassEffect: vi.fn().mockReturnValue(true),
   getLogDir: vi.fn().mockReturnValue({ success: true, value: '/logs', error: null }),
-  getLogCacheSize: vi.fn().mockReturnValue({ success: true, value: 0, error: null }),
-  clearLogCache: vi.fn().mockReturnValue({ success: true, value: 0, error: null }),
   openLogDir: vi.fn().mockResolvedValue({ success: true, value: undefined, error: null }),
+}))
+
+vi.mock('../services/cache-service.js', () => ({
+  getCacheSize: vi.fn().mockResolvedValue({ success: true, value: 0, error: null }),
+  clearCache: vi.fn().mockResolvedValue({ success: true, value: 0, error: null }),
 }))
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>
@@ -35,8 +38,8 @@ describe('system IPC handlers', () => {
       'system.supportsGlass',
       'system.generateUuid',
       'system.getLogDir',
-      'system.getLogCacheSize',
-      'system.clearLogCache',
+      'system.getCacheSize',
+      'system.clearCache',
       'system.openLogDir',
     ])
   })

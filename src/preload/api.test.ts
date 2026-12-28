@@ -37,6 +37,19 @@ describe('preload electronAPI', () => {
     expect(typeof off).toBe('function')
   })
 
+  it('transfer.cancelAll 透传会话与方向', async () => {
+    await electronAPI.transfer.cancelAll('s1', 'upload')
+
+    expect(vi.mocked(ipcRenderer.invoke)).toHaveBeenCalledWith('transfer.cancelAll', 's1', 'upload')
+  })
+
+  it('transfer.tasksRemoved 事件订阅注册 listener', () => {
+    const off = electronAPI.transfer.onTasksRemoved(vi.fn())
+
+    expect(vi.mocked(ipcRenderer.on).mock.calls.at(-1)?.[0]).toBe('transfer.tasksRemoved')
+    expect(typeof off).toBe('function')
+  })
+
   it('getPathForFile 直接调用 webUtils，不经过 IPC', () => {
     const file = new File(['x'], 'a.txt')
 

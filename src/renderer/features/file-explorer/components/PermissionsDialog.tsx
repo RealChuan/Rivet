@@ -74,7 +74,7 @@ const PermissionsDialogContent = ({ file, onClose, onApply }: PermissionsDialogC
   return (
     <div className="flex flex-col">
       <DialogHeader
-        icon={<Lock className="w-4.5 h-4.5 stroke-accent stroke-2" />}
+        icon={<Lock className="size-4.5 stroke-accent stroke-2" />}
         iconClassName="bg-accent/10"
         title={t(($) => $.permissions.title)}
         subtitle={file.name}

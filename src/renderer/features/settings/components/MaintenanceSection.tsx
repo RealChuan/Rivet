@@ -9,14 +9,14 @@ import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import SettingsRow from './SettingsRow.js'
 
-interface LogCacheSnapshot {
+interface CacheSnapshot {
   dir: string
   bytes: number
 }
 
 const ACTION_CLASS = 'px-3 py-1.5 text-xs'
 
-/** 维护分区：日志位置 + 缓存（旧日志）大小与清理。 */
+/** 维护分区：日志位置 + 全部本地缓存大小与一键清理。 */
 export const MaintenanceSection = () => {
   const { t, i18n } = useTranslation()
   const addToast = useUiStore((state) => state.addToast)
@@ -24,8 +24,8 @@ export const MaintenanceSection = () => {
   const [cacheBytes, setCacheBytes] = useState<number | null>(null)
   const [isClearing, setIsClearing] = useState(false)
 
-  const load = useCallback(async (): Promise<LogCacheSnapshot> => {
-    const [dir, bytes] = await Promise.all([systemApi.getLogDir(), systemApi.getLogCacheSize()])
+  const load = useCallback(async (): Promise<CacheSnapshot> => {
+    const [dir, bytes] = await Promise.all([systemApi.getLogDir(), systemApi.getCacheSize()])
     return { dir, bytes }
   }, [])
 
@@ -51,7 +51,7 @@ export const MaintenanceSection = () => {
   const handleClear = async () => {
     setIsClearing(true)
     try {
-      const freed = await systemApi.clearLogCache()
+      const freed = await systemApi.clearCache()
       addToast({
         type: TOAST_TYPE.SUCCESS,
         message: t(($) => $.settings.cache.clearSuccess, {
@@ -70,7 +70,7 @@ export const MaintenanceSection = () => {
 
   return (
     <div>
-      <p className="text-xs text-text-muted leading-relaxed">{t(($) => $.settings.cache.hint)}</p>
+      <p className="text-xs/relaxed text-text-muted">{t(($) => $.settings.cache.hint)}</p>
       <div className="mt-3 flex flex-col divide-y divide-border">
         <SettingsRow
           label={t(($) => $.settings.log.dir)}
@@ -82,7 +82,7 @@ export const MaintenanceSection = () => {
             onClick={() => void handleOpen()}
             data-testid="settings-open-log-dir"
           >
-            <FolderOpen className="w-3.5 h-3.5" />
+            <FolderOpen className="size-3.5" />
             {t(($) => $.settings.log.open)}
           </Button>
         </SettingsRow>

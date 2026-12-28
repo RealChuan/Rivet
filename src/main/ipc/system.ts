@@ -1,9 +1,8 @@
 import crypto from 'node:crypto'
 import { systemContract } from '@shared/contract/system.contract.js'
+import { clearCache, getCacheSize } from '../services/cache-service.js'
 import {
-  clearLogCache,
   getDownloadDir,
-  getLogCacheSize,
   getLogDir,
   getTempDir,
   openLogDir,
@@ -18,8 +17,8 @@ export function setupSystemIpcHandlers(): void {
     'system.supportsGlass': () => supportsGlassEffect(),
     'system.generateUuid': () => crypto.randomUUID(),
     'system.getLogDir': () => getLogDir(),
-    'system.getLogCacheSize': () => getLogCacheSize(),
-    'system.clearLogCache': () => clearLogCache(),
+    'system.getCacheSize': () => getCacheSize(),
+    'system.clearCache': () => clearCache(),
     'system.openLogDir': () => openLogDir(),
   })
 }

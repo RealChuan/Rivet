@@ -31,6 +31,7 @@ const defaultColumnWidths = {
   name: 300,
   permissions: 100,
   owner: 100,
+  kind: 100,
   size: 100,
   modifyTime: 150,
 }
@@ -50,6 +51,7 @@ describe('FileListHeader', () => {
     expect(screen.getByText('fileExplorerList.name')).not.toBeNull()
     expect(screen.getByText('fileExplorerList.permissions')).not.toBeNull()
     expect(screen.getByText('fileExplorerList.owner')).not.toBeNull()
+    expect(screen.getByText('fileExplorerList.type')).not.toBeNull()
     expect(screen.getByText('fileExplorerList.size')).not.toBeNull()
     expect(screen.getByText('fileExplorerList.dateModified')).not.toBeNull()
   })
@@ -94,6 +96,16 @@ describe('FileListHeader', () => {
     if (!nameButton) throw new Error('Name button not found')
     fireEvent.click(nameButton)
     expect(onSort).toHaveBeenCalledWith('name')
+  })
+
+  it('should call onSort with kind column', () => {
+    const onSort = vi.fn()
+    render(<FileListHeader {...defaultProps} onSort={onSort} />)
+    const buttons = screen.getAllByRole('button')
+    const kindButton = buttons.find((b) => b.textContent?.includes('fileExplorerList.type'))
+    if (!kindButton) throw new Error('Kind button not found')
+    fireEvent.click(kindButton)
+    expect(onSort).toHaveBeenCalledWith('kind')
   })
 
   it('should call onSort with size column', () => {

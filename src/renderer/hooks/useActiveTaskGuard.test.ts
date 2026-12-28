@@ -99,7 +99,7 @@ describe('useActiveTaskGuard', () => {
 
     await act(async () => result.current.handleConfirm())
 
-    expect(mockCancelAll).toHaveBeenCalledWith('sess-1')
+    expect(mockCancelAll).toHaveBeenCalledWith('sess-1', undefined)
     expect(action).toHaveBeenCalledTimes(1)
     expect(mockConfirmClose).not.toHaveBeenCalled()
     expect(result.current.confirmOpen).toBe(false)
@@ -121,7 +121,7 @@ describe('useActiveTaskGuard', () => {
 
     await act(async () => result.current.handleConfirm())
 
-    expect(mockCancelAll).toHaveBeenCalledWith(undefined)
+    expect(mockCancelAll).toHaveBeenCalledWith(undefined, undefined)
     expect(mockConfirmClose).toHaveBeenCalledTimes(1)
     expect(result.current.confirmOpen).toBe(false)
   })
@@ -164,7 +164,7 @@ describe('useActiveTaskGuard', () => {
   it('handleConfirm 无任何 pending 时也安全返回', async () => {
     const { result } = renderHook(() => useActiveTaskGuard())
     await act(async () => result.current.handleConfirm())
-    expect(mockCancelAll).toHaveBeenCalledWith(undefined)
+    expect(mockCancelAll).toHaveBeenCalledWith(undefined, undefined)
     expect(mockConfirmClose).not.toHaveBeenCalled()
   })
 

@@ -41,6 +41,43 @@ describe('config-facade', () => {
     expect(setConfigurationValue(STORE_KEY.LAST_PATHS, { c1: 1 }).success).toBe(false)
   })
 
+  it('reads default player settings and rejects invalid player values', () => {
+    expect(getConfigurationValue(STORE_KEY.PLAYER)).toEqual({
+      success: true,
+      value: {
+        mpv: { path: '', args: [] },
+        vlc: { path: '', args: [] },
+      },
+      error: null,
+    })
+    expect(setConfigurationValue(STORE_KEY.PLAYER, { mpv: { path: 1, args: [] } }).success).toBe(
+      false,
+    )
+    expect(
+      setConfigurationValue(STORE_KEY.PLAYER, {
+        mpv: { path: '', args: 'bad' },
+        vlc: { path: '', args: [] },
+      }).success,
+    ).toBe(false)
+  })
+
+  it('round-trips normalized player settings', () => {
+    expect(
+      setConfigurationValue(STORE_KEY.PLAYER, {
+        mpv: { path: ' /usr/bin/mpv ', args: [' --hwdec=auto-safe ', '', '  '] },
+        vlc: { path: ' /usr/bin/vlc ', args: [' --no-video-title-show '] },
+      }).success,
+    ).toBe(true)
+    expect(getConfigurationValue(STORE_KEY.PLAYER)).toEqual({
+      success: true,
+      value: {
+        mpv: { path: '/usr/bin/mpv', args: ['--hwdec=auto-safe'] },
+        vlc: { path: '/usr/bin/vlc', args: ['--no-video-title-show'] },
+      },
+      error: null,
+    })
+  })
+
   it('round-trips the last path per connection', () => {
     expect(setConfigurationValue(STORE_KEY.LAST_PATHS, { c1: '/home/user/work' }).success).toBe(
       true,

@@ -3,26 +3,22 @@ import { Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { FILE_TYPE } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
-import { formatDate, formatFileSize } from '@shared/utils/index.js'
-import { FileIcon } from '../../../components/common/index.js'
+import { fileKindOf, formatDate, formatFileSize } from '@shared/utils/index.js'
+import type { ThumbnailService } from '../../../utils/thumbnail-service.js'
 import { cn } from '../../../utils/index.js'
-import { computeTotalWidth } from '../hooks/use-column-resizing.js'
+import { computeTotalWidth, type ColumnWidths } from '../hooks/use-column-resizing.js'
 import {
   FILE_DRAG_MIME,
   type FileDragMove,
   type FileDropState,
 } from '../hooks/use-file-drag-move.js'
 import { FILE_DRAG_SOURCE_ATTR, fileItemDataAttrs } from '../utils/data-attributes.js'
-
-export interface ColumnWidths {
-  name: number
-  permissions: number
-  owner: number
-  size: number
-  modifyTime: number
-}
+import { fileKindLabelOf } from '../utils/file-kind-label.js'
+import { FileThumbnail } from './FileThumbnail.js'
 
 interface FileListItemProps {
+  sessionId: string
+  thumbnailService: ThumbnailService
   file: FileInfo
   columnWidths: ColumnWidths
   isSelected: boolean
@@ -46,6 +42,8 @@ interface FileListItemProps {
 }
 
 export const FileListItem = ({
+  sessionId,
+  thumbnailService,
   file,
   columnWidths,
   isSelected,
@@ -65,10 +63,11 @@ export const FileListItem = ({
   onContextMenu,
   onFocus,
 }: FileListItemProps) => {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const lng = i18n.language
   const totalWidth = computeTotalWidth(columnWidths, isSftp)
   const isDirectory = file.type === FILE_TYPE.DIRECTORY
+  const kindLabel = fileKindLabelOf(t, fileKindOf(file))
 
   const sizeContent = file.type === FILE_TYPE.FILE ? formatFileSize(file.size ?? 0, lng) : '-'
   const modifyTimeContent = formatDate(file.modifyTime ?? 0, lng)
@@ -129,15 +128,21 @@ export const FileListItem = ({
         draggable
         {...FILE_DRAG_SOURCE_ATTR}
       >
-        <div className="px-2.5">
-          <FileIcon type={file.type} name={file.name} />
+        <div className="flex w-9 shrink-0 items-center justify-center">
+          <FileThumbnail
+            sessionId={sessionId}
+            file={file}
+            thumbnailService={thumbnailService}
+            thumbnailClassName="size-6"
+            iconClassName="size-4"
+          />
         </div>
-        <span className="text-sm overflow-hidden text-ellipsis whitespace-nowrap">{file.name}</span>
+        <span className="text-sm truncate">{file.name}</span>
         {isBookmarked && (
           <Star
             aria-hidden="true"
             data-testid="bookmark-star"
-            className="w-3 h-3 shrink-0 fill-current text-accent stroke-current stroke-2"
+            className="size-3 shrink-0 fill-current text-accent stroke-current stroke-2"
           />
         )}
       </div>
@@ -162,6 +167,14 @@ export const FileListItem = ({
           <div className="w-1.5" />
         </>
       )}
+      <div
+        className="px-2.5 text-xs text-text-muted h-full flex items-center whitespace-nowrap overflow-hidden"
+        style={{ width: columnWidths.kind }}
+        title={kindLabel}
+      >
+        <span className="truncate">{kindLabel}</span>
+      </div>
+      <div className="w-1.5" />
       <div
         className="px-2.5 text-xs text-text-muted h-full flex items-center"
         style={{ width: columnWidths.size }}

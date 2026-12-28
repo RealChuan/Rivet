@@ -19,18 +19,18 @@ export function setupProtocolIpcHandlers(): void {
       protocolService.rename(sessionId, file, newName, requestId),
     'protocol.chmod': (sessionId, file, mode, requestId) =>
       protocolService.chmod(sessionId, file, mode, requestId),
-    'protocol.delete': (sessionId, file, requestId) =>
-      protocolService.delete(sessionId, file, requestId),
+    'protocol.delete': (sessionId, files, requestId) =>
+      protocolService.delete(sessionId, files, requestId),
     'protocol.deleteFast': (sessionId, file, requestId) =>
       protocolService.deleteFast(sessionId, file, requestId),
     'protocol.shareLink': (sessionId, file, expiresInSeconds) =>
       protocolService.shareLink(sessionId, file, expiresInSeconds),
-    'protocol.copy': (sessionId, file, targetPath, requestId) =>
-      protocolService.copy(sessionId, file, targetPath, requestId),
-    'protocol.copyFast': (sessionId, file, targetPath, requestId) =>
-      protocolService.copyFast(sessionId, file, targetPath, requestId),
-    'protocol.move': (sessionId, file, targetPath, requestId) =>
-      protocolService.move(sessionId, file, targetPath, requestId),
+    'protocol.copy': (sessionId, items, requestId) =>
+      protocolService.copy(sessionId, items, requestId),
+    'protocol.copyFast': (sessionId, items, requestId) =>
+      protocolService.copyFast(sessionId, items, requestId),
+    'protocol.move': (sessionId, items, requestId) =>
+      protocolService.move(sessionId, items, requestId),
     'protocol.cancel': (requestId) => {
       protocolService.cancel(requestId)
     },

@@ -105,7 +105,7 @@ export function TitleBar({
             aria-label={t(($) => $.settings.open)}
             className="w-8 h-7 rounded flex items-center justify-center text-text-muted hover:text-text hover:bg-hover transition-colors border-none bg-transparent"
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Settings className="size-3.5" />
           </button>
         )}
 
@@ -138,11 +138,11 @@ export function TitleBar({
           className="w-8 h-7 rounded flex items-center justify-center text-text-muted hover:text-text hover:bg-hover transition-colors border-none bg-transparent"
         >
           {theme === THEME.LIGHT ? (
-            <Sun className="w-3.5 h-3.5" />
+            <Sun className="size-3.5" />
           ) : theme === THEME.DARK ? (
-            <Moon className="w-3.5 h-3.5" />
+            <Moon className="size-3.5" />
           ) : (
-            <Monitor className="w-3.5 h-3.5" />
+            <Monitor className="size-3.5" />
           )}
         </button>
 
@@ -154,7 +154,7 @@ export function TitleBar({
               onClick={() => windowApi.minimize()}
               className="w-11 h-full flex items-center justify-center text-text-muted hover:bg-hover transition-colors border-none bg-transparent"
             >
-              <Minus className="w-4 h-4" />
+              <Minus className="size-4" />
             </button>
             <button
               type="button"
@@ -164,7 +164,7 @@ export function TitleBar({
               onClick={() => windowApi.toggleMaximize()}
               className="w-11 h-full flex items-center justify-center text-text-muted hover:bg-hover transition-colors border-none bg-transparent"
             >
-              {isMaximized ? <Copy className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />}
+              {isMaximized ? <Copy className="size-3.5" /> : <Square className="size-3.5" />}
             </button>
             <button
               type="button"
@@ -172,7 +172,7 @@ export function TitleBar({
               onClick={() => windowApi.close()}
               className="w-11 h-full flex items-center justify-center text-text-muted hover:bg-danger hover:text-white transition-colors border-none bg-transparent"
             >
-              <X className="w-4 h-4" />
+              <X className="size-4" />
             </button>
           </>
         )}

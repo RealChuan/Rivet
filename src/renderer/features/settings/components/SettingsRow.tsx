@@ -21,7 +21,7 @@ export const SettingsRow = ({
       {description ? (
         <div
           {...(descriptionTestId ? { 'data-testid': descriptionTestId } : {})}
-          className="mt-1 text-xs text-text-muted leading-relaxed break-words"
+          className="mt-1 text-xs/relaxed text-text-muted wrap-break-word"
         >
           {description}
         </div>

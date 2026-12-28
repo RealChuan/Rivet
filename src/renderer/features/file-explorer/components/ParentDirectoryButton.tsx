@@ -24,7 +24,7 @@ export const ParentDirectoryButton = ({ currentPath, onNavigate }: ParentDirecto
         focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2
       `}
     >
-      <ChevronLeft className="w-3.5 h-3.5 stroke-current stroke-2" />
+      <ChevronLeft className="size-3.5 stroke-current stroke-2" />
       {t(($) => $.fileExplorerList.parentDirectory)}
     </button>
   )

@@ -6,12 +6,15 @@ import { ERROR_CODE, FILE_TYPE, MAX_LIST_ENTRIES, TIMEOUTS } from '@shared/const
 import { EVENT_CHANNEL } from '@shared/contract/events.contract.js'
 import { createAppError, toAppError } from '@shared/domain/error.js'
 import {
+  type BatchOperationFailure,
   type ConnectionConfig,
   type ConnectRequest,
+  type CopyMoveItem,
   createErrorInfo,
   err,
   type ErrorInfo,
   type FileInfo,
+  type FolderStatsProgress,
   type HostKeyErrorDetail,
   type ListBucketsRequest,
   ok,
@@ -19,7 +22,7 @@ import {
   type Result,
   type SystemInfo,
 } from '@shared/types/index.js'
-import { getParentPath, joinPaths, sanitizePath } from '@shared/utils/index.js'
+import { getParentPath, joinPaths } from '@shared/utils/index.js'
 import type { FileProvider } from '../providers/types.js'
 import { sendToMainWindow, type EventChannel } from '../app/main-window.js'
 import { requestRegistry, type RequestRegistry } from '../ipc/request-registry.js'
@@ -41,6 +44,7 @@ import {
 } from '../stores/connections-repository.js'
 import { getKnownHost } from '../stores/known-hosts.js'
 import { generateSessionId, logger } from '../utils/index.js'
+import { sanitizeRemotePath } from '../utils/remote-path.js'
 import { toFileInfo } from './entry-mapper.js'
 import { calculateFolderStats as collectFolderStats } from './folder-stats.js'
 import { copyRemoteEntry } from './remote-copy.js'
@@ -65,55 +69,39 @@ type HostKeyCapture =
   | { status: 'mismatch'; detail: HostKeyErrorDetail }
   | { status: 'error'; error: ErrorInfo }
 
-function sanitize(path: string): string {
-  try {
-    return sanitizePath(path)
-  } catch (error) {
-    throw new ProviderError(
-      ERROR_CODE.PATH_TRAVERSAL,
-      error instanceof Error ? error.message : String(error),
-    )
-  }
-}
-
 function isAbortError(error: unknown): boolean {
   if (!(error instanceof Error)) return false
   if (error.name === 'AbortError') return true
   return 'code' in error && error.code === ERROR_CODE.REQUEST_ABORTED
 }
 
+/** 文件夹统计进度推送的最小间隔；完成/取消终态不受此限制。 */
+const FOLDER_STATS_PROGRESS_THROTTLE_MS = 200
+
+async function runBatchItems<T>(
+  items: readonly T[],
+  signal: AbortSignal,
+  fallback: ErrorCode,
+  getPath: (item: T) => string,
+  run: (item: T) => Promise<void>,
+): Promise<BatchOperationFailure[]> {
+  const failures: BatchOperationFailure[] = []
+  for (const item of items) {
+    signal.throwIfAborted()
+    try {
+      await run(item)
+    } catch (error) {
+      if (signal.aborted || isAbortError(error)) throw error
+      failures.push({ path: getPath(item), error: toErrorInfo(error, fallback) })
+    }
+  }
+  return failures
+}
+
 /** 必须要有秘密才能认证的形态；私钥口令与 agent 允许为空。 */
 function requiresSecret(config: Pick<ConnectionConfig, 'authKind'>): boolean {
   const kind = config.authKind ?? 'password'
   return kind === 'password' || kind === 'accessKey'
-}
-
-/**
- * 已存秘密只允许用于「同一条连接、同一个目标」。主机、协议、端口、用户名、
- * 认证方式、TLS 校验等任一变化都必须重新输入，防止渲染层引导主进程把密码发往别处。
- */
-function credentialTargetKey(config: ConnectionConfig): string {
-  return JSON.stringify([
-    config.protocol,
-    config.host,
-    config.port,
-    config.username,
-    config.authKind ?? 'password',
-    config.privateKeyPath ?? null,
-    config.scheme ?? null,
-    config.rejectUnauthorized ?? null,
-    config.share ?? null,
-    config.domain ?? null,
-    config.region ?? null,
-    config.pathStyle ?? null,
-  ])
-}
-
-function sameCredentialTarget(
-  stored: ConnectionConfig | undefined,
-  requested: ConnectionConfig,
-): boolean {
-  return stored !== undefined && credentialTargetKey(stored) === credentialTargetKey(requested)
 }
 
 /**
@@ -218,32 +206,33 @@ export class ProtocolService {
         { requestId, timeoutMs: TIMEOUTS.CONNECT },
         async (signal) => {
           const storedConfig = this.options.getConnection(config.id)
-          const storedTargetMatches = sameCredentialTarget(storedConfig, config)
           const provided =
             providedSecret !== undefined && providedSecret.length > 0 ? providedSecret : undefined
           let secret = provided
+          let storedSecret: string | undefined
 
-          if (secret === undefined) {
-            if (storedTargetMatches) {
-              const stored = await this.options.getConnectionSecret(config.id)
-              if (!stored.success) {
-                if (requiresSecret(config)) {
-                  throw new ProviderError(
-                    stored.error.code,
-                    stored.error.message,
-                    stored.error.detail,
-                  )
-                }
-              } else {
-                secret = stored.value
+          // 用户没有手动输入密码时，只要该连接之前记录过密码就复用，
+          // 不因协议或目标字段的编辑而要求重输。
+          if (secret === undefined && storedConfig !== undefined) {
+            const stored = await this.options.getConnectionSecret(config.id)
+            if (!stored.success) {
+              if (requiresSecret(config)) {
+                throw new ProviderError(
+                  stored.error.code,
+                  stored.error.message,
+                  stored.error.detail,
+                )
               }
+            } else {
+              storedSecret = stored.value
+              secret = storedSecret
             }
-            if (secret === undefined && requiresSecret(config)) {
-              throw new ProviderError(
-                ERROR_CODE.AUTH_ERROR,
-                'Credentials are required for this connection target',
-              )
-            }
+          }
+          if (secret === undefined && requiresSecret(config)) {
+            throw new ProviderError(
+              ERROR_CODE.AUTH_ERROR,
+              'Credentials are required for this connection',
+            )
           }
 
           const credentials = this.buildCredentials(config, secret)
@@ -314,7 +303,7 @@ export class ProtocolService {
           if (saveSecret && secret && provided !== undefined) {
             await this.options.saveConnectionSecret(config.id, secret)
           }
-          if (saveSecret === false && (provided !== undefined || storedTargetMatches)) {
+          if (saveSecret === false && (provided !== undefined || storedSecret !== undefined)) {
             this.options.deleteConnectionSecret(config.id)
           }
 
@@ -478,14 +467,14 @@ export class ProtocolService {
   async listBuckets(request: ListBucketsRequest): Promise<Result<string[]>> {
     // id 只用于日志与已知主机检索，草稿连接给一个占位值即可。
     const config = this.toConnectionConfig(request.connection, request.connectionId)
-    const storedConfig = request.connectionId
-      ? this.options.getConnection(request.connectionId)
-      : undefined
-    const storedTargetMatches = sameCredentialTarget(storedConfig, config)
     const provided =
       request.secret !== undefined && request.secret.length > 0 ? request.secret : undefined
     let secret = provided
-    if (secret === undefined && request.connectionId && storedTargetMatches) {
+    if (
+      secret === undefined &&
+      request.connectionId &&
+      this.options.getConnection(request.connectionId) !== undefined
+    ) {
       const stored = await this.options.getConnectionSecret(request.connectionId)
       if (stored.success) secret = stored.value
     }
@@ -523,7 +512,7 @@ export class ProtocolService {
       'list',
       false,
       async (provider, signal) => {
-        const path = sanitize(remotePath)
+        const path = sanitizeRemotePath(remotePath)
         const entries: FileInfo[] = []
 
         for await (const entry of provider.list(path, { signal })) {
@@ -548,7 +537,8 @@ export class ProtocolService {
       ERROR_CODE.LIST_ERROR,
       'stat',
       false,
-      async (provider, signal) => toFileInfo(await provider.stat(sanitize(remotePath), signal)),
+      async (provider, signal) =>
+        toFileInfo(await provider.stat(sanitizeRemotePath(remotePath), signal)),
     )
   }
 
@@ -561,7 +551,7 @@ export class ProtocolService {
       'mkdir',
       true,
       async (provider, signal) => {
-        await provider.mkdir(sanitize(remotePath), { recursive: true, signal })
+        await provider.mkdir(sanitizeRemotePath(remotePath), { recursive: true, signal })
       },
     )
   }
@@ -580,8 +570,8 @@ export class ProtocolService {
       'rename',
       true,
       async (provider, signal) => {
-        const from = sanitize(file.absolutePath)
-        const to = sanitize(joinPaths(getParentPath(from), newName))
+        const from = sanitizeRemotePath(file.absolutePath)
+        const to = sanitizeRemotePath(joinPaths(getParentPath(from), newName))
         await provider.rename(from, to, signal)
       },
     )
@@ -605,7 +595,7 @@ export class ProtocolService {
         if (!provider.chmod) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support chmod')
         }
-        await provider.chmod(sanitize(file.absolutePath), mode, signal)
+        await provider.chmod(sanitizeRemotePath(file.absolutePath), mode, signal)
       },
     )
   }
@@ -626,12 +616,16 @@ export class ProtocolService {
         if (!provider.presign) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support share link')
         }
-        return provider.presign(sanitize(file.absolutePath), { expiresInSeconds })
+        return provider.presign(sanitizeRemotePath(file.absolutePath), { expiresInSeconds })
       },
     )
   }
 
-  async delete(sessionId: string, file: FileInfo, requestId?: string): Promise<Result<void>> {
+  async delete(
+    sessionId: string,
+    files: FileInfo[],
+    requestId?: string,
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -639,9 +633,14 @@ export class ProtocolService {
       ERROR_CODE.DELETE_ERROR,
       'delete',
       true,
-      async (provider, signal) => {
-        await provider.remove(sanitize(file.absolutePath), signal)
-      },
+      (provider, signal) =>
+        runBatchItems(
+          files,
+          signal,
+          ERROR_CODE.DELETE_ERROR,
+          (file) => file.absolutePath,
+          (file) => provider.remove(sanitizeRemotePath(file.absolutePath), signal),
+        ),
     )
   }
 
@@ -658,17 +657,16 @@ export class ProtocolService {
         if (!provider.removeFast) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support fast delete')
         }
-        await provider.removeFast(sanitize(file.absolutePath), signal)
+        await provider.removeFast(sanitizeRemotePath(file.absolutePath), signal)
       },
     )
   }
 
   async copy(
     sessionId: string,
-    file: FileInfo,
-    targetPath: string,
+    items: CopyMoveItem[],
     requestId?: string,
-  ): Promise<Result<void>> {
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -676,27 +674,32 @@ export class ProtocolService {
       ERROR_CODE.COPY_ERROR,
       'copy',
       true,
-      async (provider, signal) => {
-        await copyRemoteEntry(
-          provider,
-          {
-            path: sanitize(file.absolutePath),
-            kind: file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
-          },
-          sanitize(targetPath),
-          { signal, overwrite: true },
-        )
-      },
+      (provider, signal) =>
+        runBatchItems(
+          items,
+          signal,
+          ERROR_CODE.COPY_ERROR,
+          (item) => item.file.absolutePath,
+          (item) =>
+            copyRemoteEntry(
+              provider,
+              {
+                path: sanitizeRemotePath(item.file.absolutePath),
+                kind: item.file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
+              },
+              sanitizeRemotePath(item.targetPath),
+              { signal, overwrite: true },
+            ),
+        ),
     )
   }
 
   /** 仅 SFTP：显式走服务端 `cp -a`；命令不可用时返回 `NOT_SUPPORTED`。 */
   async copyFast(
     sessionId: string,
-    file: FileInfo,
-    targetPath: string,
+    items: CopyMoveItem[],
     requestId?: string,
-  ): Promise<Result<void>> {
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -704,15 +707,23 @@ export class ProtocolService {
       ERROR_CODE.COPY_ERROR,
       'copy-fast',
       true,
-      async (provider, signal) => {
-        if (!provider.copyFast) {
+      (provider, signal) => {
+        const copyFast = provider.copyFast?.bind(provider)
+        if (!copyFast) {
           throw new ProviderError(ERROR_CODE.NOT_SUPPORTED, 'Provider does not support fast copy')
         }
-        await provider.copyFast(
-          sanitize(file.absolutePath),
-          sanitize(targetPath),
-          file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
+        return runBatchItems(
+          items,
           signal,
+          ERROR_CODE.COPY_ERROR,
+          (item) => item.file.absolutePath,
+          (item) =>
+            copyFast(
+              sanitizeRemotePath(item.file.absolutePath),
+              sanitizeRemotePath(item.targetPath),
+              item.file.type === FILE_TYPE.DIRECTORY ? 'directory' : 'file',
+              signal,
+            ),
         )
       },
     )
@@ -720,10 +731,9 @@ export class ProtocolService {
 
   async move(
     sessionId: string,
-    file: FileInfo,
-    targetPath: string,
+    items: CopyMoveItem[],
     requestId?: string,
-  ): Promise<Result<void>> {
+  ): Promise<Result<BatchOperationFailure[]>> {
     return this.runSessionRequest(
       sessionId,
       requestId,
@@ -731,9 +741,19 @@ export class ProtocolService {
       ERROR_CODE.MOVE_ERROR,
       'move',
       true,
-      async (provider, signal) => {
-        await provider.rename(sanitize(file.absolutePath), sanitize(targetPath), signal)
-      },
+      (provider, signal) =>
+        runBatchItems(
+          items,
+          signal,
+          ERROR_CODE.MOVE_ERROR,
+          (item) => item.file.absolutePath,
+          (item) =>
+            provider.rename(
+              sanitizeRemotePath(item.file.absolutePath),
+              sanitizeRemotePath(item.targetPath),
+              signal,
+            ),
+        ),
     )
   }
 
@@ -781,18 +801,51 @@ export class ProtocolService {
       return err(createErrorInfo(ERROR_CODE.SESSION_NOT_FOUND, `Session not found: ${sessionId}`))
     }
 
-    const root = sanitize(path)
+    const root = sanitizeRemotePath(path)
     const tag = `stats:${sessionId}`
     this.options.requests.cancelByTag(tag)
 
     let operation: Promise<unknown> | undefined
+    let lastSentAt = 0
+    let pendingProgress: FolderStatsProgress | null = null
+    let flushTimer: NodeJS.Timeout | null = null
+    const clearFlushTimer = (): void => {
+      if (flushTimer !== null) {
+        clearTimeout(flushTimer)
+        flushTimer = null
+      }
+    }
+    const sendProgress = (progress: FolderStatsProgress): void => {
+      lastSentAt = Date.now()
+      this.send(EVENT_CHANNEL.FOLDER_STATS_PROGRESS, { sessionId, ...progress })
+    }
+    const onProgress = (progress: FolderStatsProgress): void => {
+      if (progress.isComplete || progress.isCancelled) {
+        clearFlushTimer()
+        pendingProgress = null
+        sendProgress(progress)
+        return
+      }
+      const elapsed = Date.now() - lastSentAt
+      if (elapsed >= FOLDER_STATS_PROGRESS_THROTTLE_MS) {
+        clearFlushTimer()
+        pendingProgress = null
+        sendProgress(progress)
+        return
+      }
+      pendingProgress = progress
+      flushTimer ??= setTimeout(() => {
+        flushTimer = null
+        const next = pendingProgress
+        pendingProgress = null
+        if (next !== null) sendProgress(next)
+      }, FOLDER_STATS_PROGRESS_THROTTLE_MS - elapsed)
+    }
     try {
       await this.options.requests.run({ timeoutMs: null, tag }, (signal) => {
         operation = collectFolderStats(handle.provider, root, {
           signal,
-          onProgress: (progress) => {
-            this.send(EVENT_CHANNEL.FOLDER_STATS_PROGRESS, { sessionId, ...progress })
-          },
+          onProgress,
         })
         return operation
       })
@@ -804,6 +857,9 @@ export class ProtocolService {
         return ok(undefined)
       }
       return err(toErrorInfo(error, ERROR_CODE.LIST_ERROR))
+    } finally {
+      clearFlushTimer()
+      pendingProgress = null
     }
   }
 

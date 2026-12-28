@@ -36,7 +36,7 @@ export const TerminalTabs = ({ sessionId, cwd }: TerminalTabsProps) => {
             >
               <button
                 type="button"
-                className="flex max-w-40 min-w-0 cursor-default items-center pl-3 pr-3 focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2"
+                className="flex max-w-40 min-w-0 cursor-default items-center px-3 focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2"
                 onClick={() => setActiveTab(sessionId, tab.terminalId)}
                 aria-pressed={isActive}
                 data-testid={`terminal-tab-${tab.index}`}
@@ -47,13 +47,13 @@ export const TerminalTabs = ({ sessionId, cwd }: TerminalTabsProps) => {
               </button>
               <button
                 type="button"
-                className="my-auto mr-1.5 flex h-5 w-5 shrink-0 cursor-default items-center justify-center rounded-md text-text-muted transition-colors hover:bg-danger hover:text-white focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2"
+                className="my-auto mr-1.5 flex size-5 shrink-0 cursor-default items-center justify-center rounded-md text-text-muted transition-colors hover:bg-danger hover:text-white focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2"
                 onClick={() => removeTab(sessionId, tab.terminalId)}
                 aria-label={t(($) => $.terminal.tab.close)}
                 title={t(($) => $.terminal.tab.close)}
                 data-testid={`terminal-tab-close-${tab.index}`}
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="size-3.5" />
               </button>
             </div>
           )
@@ -68,7 +68,7 @@ export const TerminalTabs = ({ sessionId, cwd }: TerminalTabsProps) => {
           testId="terminal-tab-new"
           className="hover:bg-surface"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="size-3.5" />
         </IconButton>
       </div>
     </div>

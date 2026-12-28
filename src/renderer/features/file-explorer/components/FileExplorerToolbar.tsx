@@ -139,7 +139,7 @@ export const FileExplorerToolbar = ({ sessionId }: FileExplorerToolbarProps) => 
             {t(($) => $.file.action.upload)}
             <ChevronDown
               className={cn(
-                'w-3 h-3 stroke-current stroke-2 opacity-60 transition-transform duration-150',
+                'size-3 stroke-current stroke-2 opacity-60 transition-transform duration-150',
                 showUploadMenu && 'rotate-180',
               )}
             />
@@ -154,7 +154,7 @@ export const FileExplorerToolbar = ({ sessionId }: FileExplorerToolbarProps) => 
                   void openFilePicker()
                 }}
               >
-                <Upload className="w-3.5 h-3.5 stroke-current stroke-2" />
+                <Upload className="size-3.5 stroke-current stroke-2" />
                 {t(($) => $.file.action.uploadFiles)}
               </button>
               <button
@@ -165,7 +165,7 @@ export const FileExplorerToolbar = ({ sessionId }: FileExplorerToolbarProps) => 
                   void openFolderPicker()
                 }}
               >
-                <FolderUp className="w-3.5 h-3.5 stroke-current stroke-2" />
+                <FolderUp className="size-3.5 stroke-current stroke-2" />
                 {t(($) => $.file.action.uploadFolder)}
               </button>
             </div>

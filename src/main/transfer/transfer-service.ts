@@ -160,28 +160,31 @@ export class TransferService {
     return Promise.resolve()
   }
 
-  private cancelSync(taskId: string): void {
+  private cancelSync(taskId: string, batch?: TransferTask[]): void {
     const task = this.tasks.get(taskId)
     if (!task) return
 
+    if (task.status === OPERATION_STATUS.CANCELLED) {
+      this.controllers.get(taskId)?.abort()
+      return
+    }
+
     if (task.status === OPERATION_STATUS.FAILED) {
-      this.removeTaskWithEvent(task)
+      this.removeCanceledTask(task, batch)
       return
     }
 
     if (task.status === OPERATION_STATUS.PAUSED) {
-      this.removeTaskWithEvent(task)
+      this.removeCanceledTask(task, batch)
       return
     }
 
     if (task.status === OPERATION_STATUS.WAITING) {
       task.status = OPERATION_STATUS.CANCELLED
       const controller = this.controllers.get(taskId)
-      if (controller) {
-        controller.abort()
-      } else {
-        this.removeTaskWithEvent(task)
-      }
+      controller?.abort()
+      // 还没开始执行的任务直接同步移除，不等待信号量拒绝后的微任务。
+      this.removeCanceledTask(task, batch)
       return
     }
 
@@ -191,9 +194,44 @@ export class TransferService {
     }
   }
 
-  cancelAll(sessionId?: string): void {
-    for (const task of this.getTasks(sessionId)) {
-      this.cancelSync(task.id)
+  cancelAll(sessionId?: string, direction?: TransferDirection): void {
+    const tasks = this.getTasks(sessionId).filter(
+      (task) => !direction || task.direction === direction,
+    )
+    const isDirectory = (task: TransferTask): boolean => task.itemType === FILE_TYPE.DIRECTORY
+    const batch: TransferTask[] = []
+
+    // 1. 先处理文件夹任务：停止扫描和继续派生新子操作。
+    for (const task of tasks) {
+      if (!isDirectory(task)) continue
+      this.cancelSync(task.id, batch)
+    }
+
+    // 2. 清空排队、失败、暂停任务，合并成一条事件通知渲染层。
+    for (const task of tasks) {
+      if (isDirectory(task)) continue
+      if (
+        task.status === OPERATION_STATUS.WAITING ||
+        task.status === OPERATION_STATUS.FAILED ||
+        task.status === OPERATION_STATUS.PAUSED
+      ) {
+        this.cancelSync(task.id, batch)
+      }
+    }
+    if (batch.length > 0) {
+      this.emit(
+        EVENT_CHANNEL.TASKS_REMOVED,
+        batch.map((task) => task.id),
+      )
+    }
+
+    // 3. 最后中止运行中的普通任务；文件夹任务已在第一步中止。
+    for (const task of tasks) {
+      if (isDirectory(task)) continue
+      if (task.status === OPERATION_STATUS.RUNNING) {
+        task.status = OPERATION_STATUS.CANCELLED
+        this.controllers.get(task.id)?.abort()
+      }
     }
   }
 
@@ -222,7 +260,7 @@ export class TransferService {
 
   /** 任务状态变化（暂停/继续）不在 progress 快照里，单独发一条，渲染层据此改按钮。 */
   private emitStatus(task: TransferTask): void {
-    this.emit(EVENT_CHANNEL.TASK_STATUS_CHANGED, { taskId: task.id, status: task.status })
+    this.emit(EVENT_CHANNEL.TASKS_STATUS_CHANGED, [{ taskId: task.id, status: task.status }])
   }
 
   retry(taskId: string): Promise<void> {
@@ -302,6 +340,7 @@ export class TransferService {
   }
 
   cleanupSessionTasks(sessionId?: string): void {
+    const removed: TransferTask[] = []
     for (const task of this.getTasks(sessionId)) {
       const wasActive =
         task.status === OPERATION_STATUS.WAITING || task.status === OPERATION_STATUS.RUNNING
@@ -309,8 +348,9 @@ export class TransferService {
         task.status = OPERATION_STATUS.CANCELLED
         this.controllers.get(task.id)?.abort()
       }
-      this.removeTaskWithEvent(task)
+      if (this.removeTaskSilently(task)) removed.push(task)
     }
+    this.emitTasksRemoved(removed)
   }
 
   /**
@@ -470,11 +510,13 @@ export class TransferService {
     if (task.fileSize > 0) {
       task.transferredSize = task.fileSize
     }
-    this.emit(EVENT_CHANNEL.TASK_COMPLETED, {
-      taskId: task.id,
-      transferredSize: task.transferredSize,
-      fileSize: task.fileSize,
-    })
+    this.emit(EVENT_CHANNEL.TASKS_COMPLETED, [
+      {
+        taskId: task.id,
+        transferredSize: task.transferredSize,
+        fileSize: task.fileSize,
+      },
+    ])
     this.options.notify?.(task, 'completed')
     this.removeTask(task.id)
   }
@@ -483,11 +525,13 @@ export class TransferService {
     task.status = OPERATION_STATUS.FAILED
     task.errorMessage = message
     task.errorCode = errorCode
-    this.emit(EVENT_CHANNEL.TASK_FAILED, {
-      taskId: task.id,
-      errorMessage: message,
-      ...(errorCode !== undefined ? { errorCode } : {}),
-    })
+    this.emit(EVENT_CHANNEL.TASKS_FAILED, [
+      {
+        taskId: task.id,
+        errorMessage: message,
+        ...(errorCode !== undefined ? { errorCode } : {}),
+      },
+    ])
     this.options.notify?.(task, 'failed')
     this.enforceFinishedLimit()
   }
@@ -497,11 +541,13 @@ export class TransferService {
       .filter((task) => task.status === OPERATION_STATUS.FAILED)
       .sort((left, right) => left.createdAt - right.createdAt)
 
+    const removed: TransferTask[] = []
     while (failed.length > this.maxFinishedTasks) {
       const oldest = failed.shift()
-      if (!oldest) return
-      this.removeTaskWithEvent(oldest)
+      if (!oldest) break
+      if (this.removeTaskSilently(oldest)) removed.push(oldest)
     }
+    this.emitTasksRemoved(removed)
   }
 
   private createHooks(task: TransferTask): ExecutorHooks {
@@ -517,9 +563,12 @@ export class TransferService {
         semaphore.release(key)
       },
       report: (data) => {
+        // 任务已移除（例如取消/断开后的后台收尾）不再回写进度。
+        if (!this.tasks.has(task.id)) return
         this.options.progress.update(this.withOperations(task.id, data))
       },
       reportOperation: (op) => {
+        if (!this.tasks.has(task.id)) return
         this.upsertOperation(task.id, op)
         // 子操作开始/结束必须立刻进入快照：否则要等到下一个数据块才推送，
         // 聚合窗口里就可能出现“文件已经开传、列表却是空的”。
@@ -572,20 +621,50 @@ export class TransferService {
     )
   }
 
-  private removeTask(taskId: string): void {
+  private removeTask(taskId: string): boolean {
     const task = this.tasks.get(taskId)
-    if (!task) return
+    if (!task) return false
     this.tasks.delete(taskId)
     this.taskKeys.delete(taskKey(task))
     this.controllers.delete(taskId)
     this.operationsByTask.delete(taskId)
     this.options.progress.forget(taskId)
+    return true
+  }
+
+  private removeTaskSilently(task: TransferTask): boolean {
+    if (!this.removeTask(task.id)) return false
+    // 任务被放弃（暂停后删除、失败后移除、取消），磁盘上不该留下半成品。
+    if (this.needsLocalTempCleanup(task)) {
+      void this.options.cleanupLocalTemps?.(task)
+    }
+    return true
+  }
+
+  /** 上传没有本地半成品；从未开始且非续传的下载任务也没有。 */
+  private needsLocalTempCleanup(task: TransferTask): boolean {
+    if (task.direction !== TRANSFER_DIRECTION.DOWNLOAD) return false
+    return task.startedAt !== undefined || task.resumeDownload === true
+  }
+
+  private removeCanceledTask(task: TransferTask, batch?: TransferTask[]): void {
+    if (batch) {
+      if (this.removeTaskSilently(task)) batch.push(task)
+      return
+    }
+    this.removeTaskWithEvent(task)
   }
 
   private removeTaskWithEvent(task: TransferTask): void {
-    // 任务被放弃（暂停后删除、失败后移除、取消），磁盘上不该留下半成品。
-    void this.options.cleanupLocalTemps?.(task)
-    this.removeTask(task.id)
-    this.emit(EVENT_CHANNEL.TASK_REMOVED, { taskId: task.id })
+    if (!this.removeTaskSilently(task)) return
+    this.emit(EVENT_CHANNEL.TASKS_REMOVED, [task.id])
+  }
+
+  private emitTasksRemoved(tasks: TransferTask[]): void {
+    if (tasks.length === 0) return
+    this.emit(
+      EVENT_CHANNEL.TASKS_REMOVED,
+      tasks.map((task) => task.id),
+    )
   }
 }

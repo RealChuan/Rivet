@@ -306,6 +306,46 @@ describe('Ssh2SftpConnection', () => {
     expect(stream.destroyed).toBe(true)
   })
 
+  it('取消信号立即放弃在途 stat/list/mkdir，不等 SFTP 响应', async () => {
+    const sftp = makeSftp()
+    sftp.stat.mockImplementation(() => {})
+    sftp.readdir.mockImplementation(() => {})
+    sftp.mkdir.mockImplementation(() => {})
+    const client = makeClient({ sftp })
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+    const controller = new AbortController()
+
+    const stat = connection.stat('/a', controller.signal)
+    const list = connection.list('/dir', controller.signal)
+    const mkdir = connection.mkdir('/dir', controller.signal)
+    controller.abort()
+
+    await expect(stat).rejects.toMatchObject({ code: ERROR_CODE.REQUEST_ABORTED })
+    await expect(list).rejects.toMatchObject({ code: ERROR_CODE.REQUEST_ABORTED })
+    await expect(mkdir).rejects.toMatchObject({ code: ERROR_CODE.REQUEST_ABORTED })
+  })
+
+  it('openWrite 在途被取消时立即失败，晚到句柄后台关闭并清理临时文件', async () => {
+    const sftp = makeSftp()
+    let finishOpen: ((error: Error | null | undefined, handle: Buffer) => void) | undefined
+    sftp.open.mockImplementation((_path, _flags, _mode, cb) => {
+      finishOpen = cb
+    })
+    const client = makeClient({ sftp })
+    const connection = new Ssh2SftpConnection(config, { createClient: () => client })
+    await connection.connect({ kind: 'password', username: 'alice', password: 'secret' })
+    const controller = new AbortController()
+
+    const pending = connection.openWrite('/tmp/a.rivet-tmp', 'wx', controller.signal)
+    controller.abort()
+    await expect(pending).rejects.toMatchObject({ code: ERROR_CODE.REQUEST_ABORTED })
+
+    finishOpen?.(null, Buffer.from('handle'))
+    expect(sftp.close).toHaveBeenCalled()
+    expect(sftp.unlink).toHaveBeenCalledWith('/tmp/a.rivet-tmp', expect.any(Function))
+  })
+
   it('statvfs 映射 OpenSSH 扩展字段', async () => {
     const sftp = makeSftp()
     const client = makeClient({ sftp })

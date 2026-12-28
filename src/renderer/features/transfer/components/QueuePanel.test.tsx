@@ -24,6 +24,14 @@ vi.mock('./VirtualRows.js', () => ({
   }) => <>{items.map((item, index) => renderRow(item, index, {}))}</>,
 }))
 
+const cancelAll = vi.fn()
+
+function clickRadio(index: number): void {
+  const radio = screen.getAllByRole('radio')[index]
+  if (!radio) throw new Error(`missing radio ${index}`)
+  fireEvent.click(radio)
+}
+
 const session = (overrides: Partial<Session> = {}): Session => ({
   sessionId: 's1',
   connectionId: 'c1',
@@ -62,6 +70,12 @@ function createTask(overrides: Partial<TransferTask> = {}): TransferTask {
 
 describe('QueuePanel', () => {
   beforeEach(() => {
+    cancelAll.mockReset()
+    cancelAll.mockResolvedValue({ success: true, value: undefined })
+    Object.defineProperty(window, 'electronAPI', {
+      value: { transfer: { cancelAll } },
+      configurable: true,
+    })
     useTransferStore.setState({
       tasks: [],
       taskProgress: new Map(),
@@ -173,5 +187,118 @@ describe('QueuePanel', () => {
     fireEvent.click(screen.getByLabelText('transfer.queue.maximize'))
 
     expect(useUiStore.getState().queuePanelMode).toBe(QUEUE_PANEL_MODE.MAXIMIZED)
+  })
+
+  it('点击取消任务打开范围弹窗，默认取消当前展示列表', async () => {
+    useTransferStore.getState().handleTasksEnqueued([
+      createTask({ id: 'u1', itemName: 'upload.txt' }),
+      createTask({
+        id: 'd1',
+        direction: TRANSFER_DIRECTION.DOWNLOAD,
+        itemName: 'download.txt',
+      }),
+    ])
+
+    render(<QueuePanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.action.cancelTasks' }))
+
+    expect(screen.getByText('transfer.cancelDialog.title')).not.toBeNull()
+    expect(screen.getByText('transfer.queue.scopeCurrent · transfer.upload')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.cancelDialog.confirm' }))
+
+    await vi.waitFor(() => {
+      expect(cancelAll).toHaveBeenCalledWith('s1', TRANSFER_DIRECTION.UPLOAD)
+    })
+    expect(screen.queryByText('transfer.cancelDialog.title')).toBeNull()
+  })
+
+  it('选择当前连接时取消该连接的上传和下载任务', async () => {
+    useTransferStore.getState().handleTasksEnqueued([
+      createTask({ id: 'u1', itemName: 'upload.txt' }),
+      createTask({
+        id: 'd1',
+        direction: TRANSFER_DIRECTION.DOWNLOAD,
+        itemName: 'download.txt',
+      }),
+    ])
+
+    render(<QueuePanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.action.cancelTasks' }))
+    clickRadio(1)
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.cancelDialog.confirm' }))
+
+    await vi.waitFor(() => {
+      expect(cancelAll).toHaveBeenCalledWith('s1', undefined)
+    })
+  })
+
+  it('选择全部任务时取消所有会话的任务', async () => {
+    useTransferStore
+      .getState()
+      .handleTasksEnqueued([
+        createTask({ id: 'u1', itemName: 'upload.txt' }),
+        createTask({ id: 'u2', sessionId: 's2', itemName: 'upload-2.txt' }),
+      ])
+
+    render(<QueuePanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.action.cancelTasks' }))
+    clickRadio(2)
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.cancelDialog.confirm' }))
+
+    await vi.waitFor(() => {
+      expect(cancelAll).toHaveBeenCalledWith(undefined, undefined)
+    })
+  })
+
+  it('范围切到全部连接时，当前列表只取消当前方向', async () => {
+    useTransferStore.setState({ scope: TRANSFER_SCOPE.ALL })
+    useTransferStore.getState().handleTasksEnqueued([
+      createTask({ id: 'u1', sessionId: 's1', itemName: 'alpha.txt' }),
+      createTask({ id: 'u2', sessionId: 's2', itemName: 'beta.txt' }),
+      createTask({
+        id: 'd1',
+        sessionId: 's2',
+        direction: TRANSFER_DIRECTION.DOWNLOAD,
+        itemName: 'download.txt',
+      }),
+    ])
+
+    render(<QueuePanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.action.cancelTasks' }))
+
+    expect(screen.getByText('transfer.queue.scopeAll · transfer.upload')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'transfer.cancelDialog.confirm' }))
+
+    await vi.waitFor(() => {
+      expect(cancelAll).toHaveBeenCalledWith(undefined, TRANSFER_DIRECTION.UPLOAD)
+    })
+  })
+
+  it('当前范围只有失败任务时也显示取消任务按钮', () => {
+    useTransferStore
+      .getState()
+      .handleTasksEnqueued([
+        createTask({ id: 'f1', status: OPERATION_STATUS.FAILED, itemName: 'failed.txt' }),
+      ])
+
+    render(<QueuePanel />)
+
+    expect(screen.getByRole('button', { name: 'transfer.action.cancelTasks' })).not.toBeNull()
+  })
+
+  it('当前范围无任务或面板收起时不显示取消任务按钮', () => {
+    useTransferStore
+      .getState()
+      .handleTasksEnqueued([createTask({ id: 'b1', sessionId: 's2', itemName: 'beta.txt' })])
+    const first = render(<QueuePanel />)
+    expect(screen.queryByRole('button', { name: 'transfer.action.cancelTasks' })).toBeNull()
+    first.unmount()
+
+    useTransferStore.setState({ scope: TRANSFER_SCOPE.ALL })
+    useUiStore.setState({ queuePanelMode: QUEUE_PANEL_MODE.COLLAPSED })
+    render(<QueuePanel />)
+    expect(screen.queryByRole('button', { name: 'transfer.action.cancelTasks' })).toBeNull()
   })
 })

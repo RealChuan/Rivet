@@ -8,7 +8,7 @@ export const systemContract = defineContract({
   'system.supportsGlass': { args: [], result: z.boolean() },
   'system.generateUuid': { args: [], result: z.string() },
   'system.getLogDir': { args: [], result: resultSchemaOf(z.string()) },
-  'system.getLogCacheSize': { args: [], result: resultSchemaOf(z.number()) },
-  'system.clearLogCache': { args: [], result: resultSchemaOf(z.number()) },
+  'system.getCacheSize': { args: [], result: resultSchemaOf(z.number()) },
+  'system.clearCache': { args: [], result: resultSchemaOf(z.number()) },
   'system.openLogDir': { args: [], result: voidResultSchema },
 })

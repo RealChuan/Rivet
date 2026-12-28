@@ -6,6 +6,7 @@ import { ERROR_CODE } from '@shared/constants/index.js'
 import { joinPaths, normalizePath, pathBasename } from '@shared/utils/index.js'
 import type { FileProvider, ReadHandle, WriteHandle } from '../types.js'
 import { remoteTempPath } from '../../utils/temp-path.js'
+import { createBackgroundQueue } from '../background-queue.js'
 import { ProviderError } from '../errors.js'
 import { encodePath, type WebdavHttpPort, type WebdavHttpResponse } from './http.js'
 import { parseMultistatus, type PropfindEntry } from './xml.js'
@@ -98,6 +99,21 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileProvid
     } catch {
       // 临时文件清理是尽力而为，失败不影响上层错误。
     }
+  }
+
+  const enqueueCleanup = createBackgroundQueue()
+  const pendingTempCleanup = new Set<string>()
+  /** 远端临时文件清理放后台，不阻塞任务收尾；同一路径去重。 */
+  function tempCleanup(serverPath: string): void {
+    if (pendingTempCleanup.has(serverPath)) return
+    pendingTempCleanup.add(serverPath)
+    enqueueCleanup(async () => {
+      try {
+        await removeQuietly(serverPath)
+      } finally {
+        pendingTempCleanup.delete(serverPath)
+      }
+    })
   }
 
   return {
@@ -357,10 +373,26 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileProvid
 
         commit: async () => {
           try {
+            if (opts.signal?.aborted) {
+              body.destroy()
+              controller.abort()
+              void putOutcome.then(
+                () => tempCleanup(tempPath),
+                () => tempCleanup(tempPath),
+              )
+              throw new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'upload aborted')
+            }
             if (!body.writableEnded && !body.destroyed) body.end()
             await putOutcome
 
-            if (putFailure) throw putFailure
+            if (putFailure) {
+              tempCleanup(tempPath)
+              throw putFailure
+            }
+            if (opts.signal?.aborted) {
+              tempCleanup(tempPath)
+              throw new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'upload aborted')
+            }
 
             try {
               await drain(
@@ -373,7 +405,7 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileProvid
                 }),
               )
             } catch (error) {
-              await removeQuietly(tempPath)
+              tempCleanup(tempPath)
               throw error
             }
           } finally {
@@ -381,14 +413,18 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileProvid
           }
         },
 
-        abort: async () => {
-          if (aborted) return
+        abort: () => {
+          if (aborted) return Promise.resolve()
           aborted = true
           cleanup()
           body.destroy()
           controller.abort()
-          await putOutcome.catch(() => {})
-          await removeQuietly(tempPath)
+          // PUT 收尾后再清理远端临时文件，全程后台，不阻塞任务移除。
+          void putOutcome.then(
+            () => tempCleanup(tempPath),
+            () => tempCleanup(tempPath),
+          )
+          return Promise.resolve()
         },
       }
     },

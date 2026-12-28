@@ -1,7 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { SHARE_LINK_TTL_SECONDS, TOAST_TYPE } from '@shared/constants/index.js'
+import {
+  SETTINGS_SECTION,
+  SHARE_LINK_TTL_SECONDS,
+  TOAST_TYPE,
+  type PlayerId,
+} from '@shared/constants/index.js'
 import { type FileInfo, isOk } from '@shared/types/index.js'
 import { clipboardApi } from '../../../api/clipboard.js'
 import { protocolApi } from '../../../api/protocol.js'
@@ -9,6 +14,7 @@ import ConfirmationDialog from '../../../components/common/ConfirmationDialog.js
 import TextInputDialog from '../../../components/common/TextInputDialog.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
+import { ImageViewer } from '../../image-viewer/index.js'
 import { useConnectionBookmarks } from '../hooks/use-connection-bookmarks.js'
 import { useCopyPath } from '../hooks/use-copy-path.js'
 import { type UseFileCopyMoveReturn } from '../hooks/use-file-copy-move.js'
@@ -17,6 +23,7 @@ import { type UseFileListStateReturn } from '../hooks/use-file-list-state.js'
 import { useFilePermissions } from '../hooks/use-file-permissions.js'
 import { useFileRenaming } from '../hooks/use-file-renaming.js'
 import { useFolderCreation } from '../hooks/use-folder-creation.js'
+import { usePlayerPlayback } from '../hooks/use-player-playback.js'
 import { useTransferDialog } from '../hooks/use-transfer-dialog.js'
 import ConflictDialog from './ConflictDialog.js'
 import FileExplorerContextMenu from './FileExplorerContextMenu.js'
@@ -31,6 +38,8 @@ interface FileExplorerDialogsProps {
   copyMove: UseFileCopyMoveReturn
   isSftp?: boolean | undefined
   isS3?: boolean | undefined
+  imageViewerFiles: FileInfo[]
+  playableMediaFiles: FileInfo[]
   onClearSelection: () => void
 }
 
@@ -41,12 +50,47 @@ export const FileExplorerDialogs = ({
   copyMove,
   isSftp,
   isS3,
+  imageViewerFiles,
+  playableMediaFiles,
   onClearSelection,
 }: FileExplorerDialogsProps) => {
   const { t } = useTranslation()
   const addToast = useUiStore((state) => state.addToast)
+  const openSettings = useUiStore((state) => state.openSettings)
 
   const { copyPaths } = useCopyPath()
+  const {
+    configuredPlayers,
+    refreshConfiguredPlayers,
+    playWithPlayer,
+    copyAddress: copyPlayAddress,
+  } = usePlayerPlayback(sessionId)
+
+  useEffect(() => {
+    void refreshConfiguredPlayers()
+  }, [refreshConfiguredPlayers])
+
+  useEffect(() => {
+    if (listState.contextMenu !== null) {
+      void refreshConfiguredPlayers()
+    }
+  }, [listState.contextMenu, refreshConfiguredPlayers])
+
+  const handlePlayMedia = (file: FileInfo, playerId: PlayerId) => {
+    void playWithPlayer(
+      playerId,
+      playableMediaFiles.map((entry) => entry.absolutePath),
+      file.absolutePath,
+    )
+  }
+
+  const handleConfigurePlayers = () => {
+    openSettings(SETTINGS_SECTION.PLAYBACK)
+  }
+
+  const handleCopyPlayAddress = (file: FileInfo) => {
+    void copyPlayAddress(file.absolutePath)
+  }
 
   const handleShareLink = (file: FileInfo) => {
     void (async () => {
@@ -90,6 +134,9 @@ export const FileExplorerDialogs = ({
     permissionsDialogFile,
     openPermissionsDialog,
     closePermissionsDialog,
+    imageViewerPath,
+    openImageViewer,
+    closeImageViewer,
   } = listState
 
   const {
@@ -241,6 +288,16 @@ export const FileExplorerDialogs = ({
         }}
       />
 
+      {imageViewerPath && (
+        <ImageViewer
+          sessionId={sessionId}
+          files={imageViewerFiles}
+          initialPath={imageViewerPath}
+          onClose={closeImageViewer}
+          onDeleteImage={(file) => handleDelete([file])}
+        />
+      )}
+
       <FileExplorerContextMenu
         files={contextMenu?.files ?? []}
         isEmptyArea={contextMenu?.isEmptyArea ?? false}
@@ -267,6 +324,11 @@ export const FileExplorerDialogs = ({
             })),
           )
         }}
+        onViewImage={openImageViewer}
+        configuredPlayers={configuredPlayers}
+        onPlayWithPlayer={handlePlayMedia}
+        onConfigurePlayers={handleConfigurePlayers}
+        onCopyPlayAddress={handleCopyPlayAddress}
         onProperties={openPropertiesDialog}
         onPermissions={openPermissionsDialog}
         isSftp={isSftp}

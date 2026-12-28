@@ -182,13 +182,19 @@ async function remoteOp(
       if (!entries.success) return entries.error.message
       const entry = entries.value.find((candidate) => candidate.name === name)
       if (!entry) return `entry not found: ${dir}/${name}`
+      if (action === 'rename') {
+        const result = await window.electronAPI.protocol.rename(sessionId, entry, arg ?? '')
+        return result.success ? null : result.error.message
+      }
       const result =
-        action === 'rename'
-          ? await window.electronAPI.protocol.rename(sessionId, entry, arg ?? '')
-          : action === 'move'
-            ? await window.electronAPI.protocol.move(sessionId, entry, arg ?? '')
-            : await window.electronAPI.protocol.delete(sessionId, entry)
-      return result.success ? null : result.error.message
+        action === 'move'
+          ? await window.electronAPI.protocol.move(sessionId, [
+              { file: entry, targetPath: arg ?? '' },
+            ])
+          : await window.electronAPI.protocol.delete(sessionId, [entry])
+      if (!result.success) return result.error.message
+      const failure = result.value[0]
+      return failure ? failure.error.message : null
     },
     { action, arg, dir, name, sessionId },
   )
@@ -383,8 +389,9 @@ async function exerciseRemoteWrites(
         if (!entries.success) throw new Error(entries.error.message)
         const entry = entries.value.find((candidate) => candidate.name === workspace)
         if (!entry) return null
-        const result = await window.electronAPI.protocol.delete(sessionId, entry)
-        return result.success ? null : result.error.message
+        const result = await window.electronAPI.protocol.delete(sessionId, [entry])
+        if (!result.success) return result.error.message
+        return result.value[0]?.error.message ?? null
       },
       { sessionId, workspace },
     )
@@ -696,16 +703,18 @@ test.describe.serial('smoke', () => {
         const uploaded = entries.value.find((candidate) => candidate.name === fileName)
         if (!uploaded) return { error: `uploaded file not listed: ${fileName}` }
 
-        const removeFile = await window.electronAPI.protocol.delete(sessionId, uploaded)
+        const removeFile = await window.electronAPI.protocol.delete(sessionId, [uploaded])
         if (!removeFile.success) return { error: removeFile.error.message }
+        if (removeFile.value[0]) return { error: removeFile.value[0].error.message }
 
         const root = await window.electronAPI.protocol.list(sessionId, '/')
         if (!root.success) return { error: root.error.message }
         const folder = root.value.find((candidate) => candidate.name === folderName)
         if (!folder) return { error: `folder not listed: ${folderName}` }
 
-        const removeFolder = await window.electronAPI.protocol.delete(sessionId, folder)
+        const removeFolder = await window.electronAPI.protocol.delete(sessionId, [folder])
         if (!removeFolder.success) return { error: removeFolder.error.message }
+        if (removeFolder.value[0]) return { error: removeFolder.value[0].error.message }
 
         const after = await window.electronAPI.protocol.list(sessionId, '/')
         if (!after.success) return { error: after.error.message }
@@ -841,8 +850,9 @@ test.describe.serial('smoke', () => {
         const uploaded = entries.value.find((candidate) => candidate.name === fileName)
         if (!uploaded) return { error: `uploaded file not listed: ${fileName}` }
 
-        const removed = await window.electronAPI.protocol.delete(sessionId, uploaded)
+        const removed = await window.electronAPI.protocol.delete(sessionId, [uploaded])
         if (!removed.success) return { error: removed.error.message }
+        if (removed.value[0]) return { error: removed.value[0].error.message }
 
         const disconnected = await window.electronAPI.protocol.disconnect(sessionId)
         if (!disconnected.success) return { error: disconnected.error.message }

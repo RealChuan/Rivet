@@ -86,7 +86,7 @@ const successListResponse = (files: FileInfo[] = []) => ({
 const successVoidResponse = {
   requestId: 'test',
   success: true as const,
-  value: undefined,
+  value: [],
   error: undefined,
 }
 
@@ -256,7 +256,9 @@ describe('useFileCopyMove', () => {
     })
 
     expect(res).toEqual({ success: true, value: undefined, error: null })
-    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', sourceFile, '/target/a.txt')
+    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', [
+      { file: sourceFile, targetPath: '/target/a.txt' },
+    ])
   })
 
   // 7b. handleSelectTargetFolder: targetDir is ROOT_PATH produces /fileName
@@ -277,7 +279,9 @@ describe('useFileCopyMove', () => {
       await result.current.handleSelectTargetFolder(targetDir)
     })
 
-    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', sourceFile, '/a.txt')
+    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', [
+      { file: sourceFile, targetPath: '/a.txt' },
+    ])
   })
 
   // 7c. handleSelectTargetFolder: targetDir with trailing slash produces normalized path
@@ -298,7 +302,9 @@ describe('useFileCopyMove', () => {
       await result.current.handleSelectTargetFolder(targetDir)
     })
 
-    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', sourceFile, '/target/a.txt')
+    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', [
+      { file: sourceFile, targetPath: '/target/a.txt' },
+    ])
   })
 
   // 8. handleSelectTargetFolder: copy success shows success toast
@@ -343,7 +349,9 @@ describe('useFileCopyMove', () => {
       await result.current.handleSelectTargetFolder(targetDir)
     })
 
-    expect(mockProtocolCopyFast).toHaveBeenCalledWith('test-session', sourceFile, '/target/a.txt')
+    expect(mockProtocolCopyFast).toHaveBeenCalledWith('test-session', [
+      { file: sourceFile, targetPath: '/target/a.txt' },
+    ])
     expect(mockProtocolCopy).not.toHaveBeenCalled()
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'success',
@@ -489,7 +497,8 @@ describe('useFileCopyMove', () => {
     expect(mockProtocolCopy).toHaveBeenCalledTimes(1)
     const callArgs = mockProtocolCopy.mock.calls[0]
     if (callArgs) {
-      const targetPath = callArgs[2] as string
+      const items = callArgs[1] as Array<{ targetPath: string }>
+      const targetPath = items[0]?.targetPath
       // Should be /target/a_<timestamp>.txt pattern
       expect(targetPath).toMatch(/^\/target\/a_\d{8}_\d{6}_\d{3}\.txt$/)
     }
@@ -588,7 +597,9 @@ describe('useFileCopyMove', () => {
     })
 
     expect(res).toEqual({ success: true, value: undefined, error: null })
-    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', sourceFile, '/target/a.txt')
+    expect(mockProtocolCopy).toHaveBeenCalledWith('test-session', [
+      { file: sourceFile, targetPath: '/target/a.txt' },
+    ])
     expect(useFileClipboardStore.getState().mode).toBe('copy')
   })
 
@@ -608,7 +619,9 @@ describe('useFileCopyMove', () => {
       await result.current.handlePaste('/target')
     })
 
-    expect(mockProtocolMove).toHaveBeenCalledWith('test-session', sourceFile, '/target/a.txt')
+    expect(mockProtocolMove).toHaveBeenCalledWith('test-session', [
+      { file: sourceFile, targetPath: '/target/a.txt' },
+    ])
     await vi.waitFor(() => expect(useFileClipboardStore.getState().mode).toBeNull())
   })
 

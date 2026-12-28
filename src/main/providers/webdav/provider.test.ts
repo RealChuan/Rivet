@@ -268,8 +268,22 @@ describe('createWebdavProvider', () => {
     const handle = await provider.openWrite('/a.txt', { overwrite: true, signal })
     await handle.abort()
 
-    const deleteRequest = requests.find((item) => item.method === 'DELETE')
-    expect(deleteRequest?.path).toMatch(/^\/dav\/\.a\.txt\.[0-9a-f-]+\.rivet-tmp$/)
+    await vi.waitFor(() => {
+      const deleteRequest = requests.find((item) => item.method === 'DELETE')
+      expect(deleteRequest?.path).toMatch(/^\/dav\/\.a\.txt\.[0-9a-f-]+\.rivet-tmp$/)
+    })
+  })
+
+  it('openWrite abort 不等待远端清理完成', async () => {
+    const { provider } = makeHarness((request) => {
+      if (request.method === 'DELETE') return new Promise<WebdavHttpResponse>(() => {})
+      return textResponse(201)
+    })
+    await provider.connect(credentials)
+
+    const handle = await provider.openWrite('/a.txt', { overwrite: true, signal })
+
+    await expect(handle.abort()).resolves.toBeUndefined()
   })
 
   it('abort 时挂起的写入会失败，不会永久挂住', async () => {

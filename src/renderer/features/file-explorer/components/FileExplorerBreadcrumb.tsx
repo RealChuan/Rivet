@@ -57,12 +57,12 @@ export const FileExplorerBreadcrumb = ({
         title={t(($) => $.fileExplorerList.parentDirectory)}
         aria-label={t(($) => $.fileExplorerList.parentDirectory)}
         className={`
-          shrink-0 w-6 h-6 rounded-md flex items-center justify-center border-none bg-transparent
+          shrink-0 size-6 rounded-md flex items-center justify-center border-none bg-transparent
           text-text-muted hover:text-text hover:bg-hover transition-colors
           focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2
         `}
       >
-        <Home className="w-3.5 h-3.5 stroke-current stroke-2" />
+        <Home className="size-3.5 stroke-current stroke-2" />
       </button>
       {pathParts.map((part, index) => {
         const fullPath = '/' + pathParts.slice(0, index + 1).join('/')
@@ -70,7 +70,7 @@ export const FileExplorerBreadcrumb = ({
 
         return (
           <Fragment key={fullPath}>
-            <ChevronRight className="w-3 h-3 stroke-text-muted stroke-2 shrink-0 opacity-60" />
+            <ChevronRight className="size-3 stroke-text-muted stroke-2 shrink-0 opacity-60" />
             <button
               type="button"
               onClick={() => void handleNavigate(fullPath)}

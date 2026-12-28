@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  encodeUrlPath,
+  fileExtensionOf,
   getParentPath,
   isSubPath,
   joinPaths,
@@ -252,5 +254,27 @@ describe('path utilities', () => {
     it('rejects mixed traversal with current directory references', () => {
       expect(() => sanitizePath('/home/./../etc')).toThrow('Path traversal detected')
     })
+  })
+})
+
+describe('fileExtensionOf', () => {
+  it('returns the lower-cased extension after the last dot', () => {
+    expect(fileExtensionOf('photo.JPG')).toBe('jpg')
+    expect(fileExtensionOf('archive.tar.gz')).toBe('gz')
+    expect(fileExtensionOf('name.')).toBe('')
+  })
+
+  it('returns undefined for names without a usable extension', () => {
+    expect(fileExtensionOf('.mp4')).toBeUndefined()
+    expect(fileExtensionOf('README')).toBeUndefined()
+    expect(fileExtensionOf('')).toBeUndefined()
+  })
+})
+
+describe('encodeUrlPath', () => {
+  it('encodes each segment while preserving path separators', () => {
+    expect(encodeUrlPath('/dav root/100% done/电影.mp4')).toBe(
+      '/dav%20root/100%25%20done/%E7%94%B5%E5%BD%B1.mp4',
+    )
   })
 })

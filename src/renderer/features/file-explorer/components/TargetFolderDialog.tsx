@@ -132,13 +132,13 @@ export const TargetFolderDialog = ({
         <button
           onClick={handleParentDirectory}
           className={`
-            flex items-center gap-2 h-full px-3 w-full
+            flex items-center gap-2 size-full px-3
             border-none rounded transition-all duration-100
             bg-transparent text-text hover:bg-hover
           `}
           title={t(($) => $.fileExplorerList.parentDirectory)}
         >
-          <ChevronLeft className="w-4 h-4 stroke-text-muted stroke-2" />
+          <ChevronLeft className="size-4 stroke-text-muted stroke-2" />
           <span className="text-sm">{t(($) => $.fileExplorerList.parentDirectory)}</span>
         </button>
       )
@@ -149,7 +149,7 @@ export const TargetFolderDialog = ({
         onClick={() => setSelectedFolder(item)}
         onDoubleClick={() => handleNavigate(item)}
         className={`
-          flex items-center gap-2 h-full px-3 w-full
+          flex items-center gap-2 size-full px-3
           border-none rounded transition-all duration-100
           focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2
           ${isSelected ? 'bg-selected text-accent' : 'bg-transparent text-text hover:bg-hover'}
@@ -157,12 +157,10 @@ export const TargetFolderDialog = ({
         title={item.name}
       >
         <FileIcon type={FILE_TYPE.DIRECTORY} />
-        <span className="flex-1 text-sm text-left overflow-hidden text-ellipsis whitespace-nowrap">
-          {item.name}
-        </span>
+        <span className="flex-1 text-sm text-left truncate">{item.name}</span>
         <ChevronRight
           className={cn(
-            'w-4 h-4 stroke-1.5 transition-colors',
+            'size-4 stroke-1.5 transition-colors',
             isSelected ? 'stroke-accent' : 'stroke-text-muted',
           )}
         />
@@ -242,10 +240,10 @@ export const TargetFolderDialog = ({
                   focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2
                 `}
               >
-                <FolderPlus className="w-4 h-4 stroke-current stroke-2" />
+                <FolderPlus className="size-4 stroke-current stroke-2" />
               </button>
               <div
-                className="text-xs text-text-muted px-3 py-2 bg-hover rounded max-w-60 overflow-hidden text-ellipsis whitespace-nowrap"
+                className="text-xs text-text-muted px-3 py-2 bg-hover rounded max-w-60 truncate"
                 title={currentPath}
               >
                 {currentPath ?? ROOT_PATH}

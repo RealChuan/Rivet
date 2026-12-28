@@ -1,4 +1,9 @@
-import type { CloseBehavior, SupportedLanguageLiteral, Theme } from '@shared/constants/index.js'
+import type {
+  CloseBehavior,
+  PlayerId,
+  SupportedLanguageLiteral,
+  Theme,
+} from '@shared/constants/index.js'
 
 /**
  * UI 设置接口
@@ -33,6 +38,12 @@ export interface UiSettings {
 
   /** 终端字号（px） */
   terminalFontSize: number
+
+  /** 界面基础字体族名（CSS font-family 名称），终端等宽字体不受影响 */
+  fontFamily: string
+
+  /** 界面最小字号（px），其余字号按比例缩放 */
+  minFontSize: number
 }
 
 /**
@@ -50,3 +61,16 @@ export interface TransferSettings {
   /** 下载限速（字节/秒），`0` 表示不限速。 */
   maxDownloadBytesPerSecond: number
 }
+
+/**
+ * 单个外部播放器的配置：可执行文件路径与附加启动参数。
+ */
+export interface PlayerConfig {
+  path: string
+  args: string[]
+}
+
+/**
+ * 外部播放器设置：按播放器分项保存。
+ */
+export type PlayerSettings = Record<PlayerId, PlayerConfig>

@@ -4,8 +4,10 @@ import {
   CLOSE_BEHAVIOR,
   DEFAULT_LANGUAGE,
   DEFAULT_THEME_VALUE,
+  DEFAULT_UI_FONT_FAMILY,
   STORE_KEY,
   TERMINAL_FONT_SIZE,
+  UI_FONT_SIZE,
 } from '@shared/constants/index.js'
 import { type UiSettings } from '@shared/types/index.js'
 import { configApi } from '../api/config.js'
@@ -23,6 +25,8 @@ const FALLBACK_UI_SETTINGS: UiSettings = {
   showHiddenFiles: false,
   closeBehavior: CLOSE_BEHAVIOR.TRAY,
   terminalFontSize: TERMINAL_FONT_SIZE.DEFAULT,
+  fontFamily: DEFAULT_UI_FONT_FAMILY,
+  minFontSize: UI_FONT_SIZE.DEFAULT,
 }
 
 export const useApplicationInitialization = () => {

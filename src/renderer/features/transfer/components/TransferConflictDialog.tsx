@@ -57,7 +57,7 @@ export const TransferConflictDialog = () => {
           </div>
         </div>
 
-        <ChevronRight className="w-4 h-4 stroke-text-muted stroke-2 shrink-0" />
+        <ChevronRight className="size-4 stroke-text-muted stroke-2 shrink-0" />
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">

@@ -7,7 +7,9 @@ import {
   DEFAULT_LANGUAGE,
   DEFAULT_QUEUE_PANEL_HEIGHT,
   DEFAULT_THEME_VALUE,
+  DEFAULT_UI_FONT_FAMILY,
   type FileViewMode,
+  type SettingsSection,
   STORE_KEY,
   type SupportedLanguageLiteral,
   TERMINAL_FONT_SIZE,
@@ -15,6 +17,7 @@ import {
   TIMEOUTS,
   TOAST_TYPE,
   type ToastType,
+  UI_FONT_SIZE,
 } from '@shared/constants/index.js'
 import { QUEUE_PANEL_MODE, type QueuePanelMode } from '@shared/constants/transfer.js'
 import { configApi } from '../api/config.js'
@@ -28,6 +31,10 @@ interface UiStore {
   closeBehavior: CloseBehavior
   /** 终端字号（px） */
   terminalFontSize: number
+  /** 界面基础字体族 */
+  fontFamily: string
+  /** 界面最小字号（px） */
+  minFontSize: number
   connectionPanelWidth: number
   queuePanelMode: QueuePanelMode
   queuePanelHeight: number
@@ -36,15 +43,21 @@ interface UiStore {
   fileViewModes: Record<string, FileViewMode>
   /** 正在编辑地址栏的 sessionId；null 表示全部处于面包屑状态 */
   addressEditingSessionId: string | null
+  settingsOpen: boolean
+  settingsSection: SettingsSection | null
   toasts: Toast[]
   setAppearance: (appearance: Theme) => void
   setFileViewMode: (sessionId: string, mode: FileViewMode) => void
   setAddressEditing: (sessionId: string | null) => void
+  openSettings: (section?: SettingsSection) => void
+  closeSettings: () => void
   setLocale: (locale: SupportedLanguageLiteral) => void
   setShowHiddenFiles: (showHiddenFiles: boolean) => void
   setCloseBehavior: (closeBehavior: CloseBehavior) => void
   setConnectionPanelWidth: (width: number) => void
   setTerminalFontSize: (fontSize: number) => void
+  setFontFamily: (fontFamily: string) => void
+  setMinFontSize: (minFontSize: number) => void
   setQueuePanelMode: (mode: QueuePanelMode) => void
   setQueuePanelHeight: (height: number) => void
   initialize: (settings: Partial<UiSettings>) => void
@@ -65,13 +78,15 @@ function getToastDuration(type: ToastType, customDuration?: number): number {
   return type === TOAST_TYPE.ERROR ? TIMEOUTS.TOAST_ERROR_DURATION : TIMEOUTS.TOAST_DEFAULT_DURATION
 }
 
-/** UI 设置的持久化入口：四个字段始终整体写入，避免部分更新漏字段。 */
+/** UI 设置的持久化入口：所有字段始终整体写入，避免部分更新漏字段。 */
 function persistUiSettings(state: {
   appearance: Theme
   locale: SupportedLanguageLiteral | ''
   showHiddenFiles: boolean
   closeBehavior: CloseBehavior
   terminalFontSize: number
+  fontFamily: string
+  minFontSize: number
 }): void {
   void configApi.set(STORE_KEY.UI, {
     appearance: state.appearance,
@@ -79,6 +94,8 @@ function persistUiSettings(state: {
     showHiddenFiles: state.showHiddenFiles,
     closeBehavior: state.closeBehavior,
     terminalFontSize: state.terminalFontSize,
+    fontFamily: state.fontFamily,
+    minFontSize: state.minFontSize,
   })
 }
 
@@ -88,16 +105,28 @@ export const useUiStore = create<UiStore>((set, get) => ({
   showHiddenFiles: false,
   closeBehavior: CLOSE_BEHAVIOR.TRAY,
   terminalFontSize: TERMINAL_FONT_SIZE.DEFAULT,
+  fontFamily: DEFAULT_UI_FONT_FAMILY,
+  minFontSize: UI_FONT_SIZE.DEFAULT,
   connectionPanelWidth: DEFAULT_CONNECTION_PANEL_WIDTH,
   queuePanelMode: QUEUE_PANEL_MODE.EXPANDED,
   queuePanelHeight: DEFAULT_QUEUE_PANEL_HEIGHT,
   initialized: false,
   fileViewModes: {},
   addressEditingSessionId: null,
+  settingsOpen: false,
+  settingsSection: null,
   toasts: [],
 
   setAddressEditing: (addressEditingSessionId) => {
     set({ addressEditingSessionId })
+  },
+
+  openSettings: (section) => {
+    set({ settingsOpen: true, settingsSection: section ?? null })
+  },
+
+  closeSettings: () => {
+    set({ settingsOpen: false, settingsSection: null })
   },
 
   setAppearance: (appearance) => {
@@ -140,6 +169,18 @@ export const useUiStore = create<UiStore>((set, get) => ({
     persistUiSettings(get())
   },
 
+  setFontFamily: (fontFamily) => {
+    set({ fontFamily })
+    persistUiSettings(get())
+  },
+
+  setMinFontSize: (minFontSize) => {
+    set({
+      minFontSize: Math.min(UI_FONT_SIZE.MAX, Math.max(UI_FONT_SIZE.MIN, Math.round(minFontSize))),
+    })
+    persistUiSettings(get())
+  },
+
   setQueuePanelMode: (queuePanelMode) => {
     set({ queuePanelMode })
   },
@@ -155,6 +196,8 @@ export const useUiStore = create<UiStore>((set, get) => ({
       showHiddenFiles: settings.showHiddenFiles ?? false,
       closeBehavior: settings.closeBehavior ?? CLOSE_BEHAVIOR.TRAY,
       terminalFontSize: settings.terminalFontSize ?? TERMINAL_FONT_SIZE.DEFAULT,
+      fontFamily: settings.fontFamily ?? DEFAULT_UI_FONT_FAMILY,
+      minFontSize: settings.minFontSize ?? UI_FONT_SIZE.DEFAULT,
       fileViewModes: {},
       initialized: true,
     })

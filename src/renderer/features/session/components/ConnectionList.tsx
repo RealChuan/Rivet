@@ -72,8 +72,8 @@ export const ConnectionList = ({
   if (connections.length === 0) {
     return (
       <div className="px-4 py-6 text-center h-full flex flex-col items-center justify-center gap-2">
-        <div className="w-10 h-10 rounded-lg bg-hover flex items-center justify-center">
-          <Plug className="w-4 h-4 stroke-text-muted stroke-[1.5]" />
+        <div className="size-10 rounded-lg bg-hover flex items-center justify-center">
+          <Plug className="size-4 stroke-text-muted stroke-[1.5]" />
         </div>
         <div>
           <p className="text-xs text-text-muted">{t(($) => $.connection.noConnections)}</p>

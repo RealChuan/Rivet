@@ -51,7 +51,7 @@ export const Button = ({
     <button className={classes} disabled={isLoading || disabled} {...props}>
       {isLoading ? (
         <>
-          <LoaderIcon className="w-3.5 h-3.5 stroke-current stroke-3" />
+          <LoaderIcon className="size-3.5 stroke-current stroke-3" />
           {children}
         </>
       ) : (

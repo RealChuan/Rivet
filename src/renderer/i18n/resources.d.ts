@@ -166,6 +166,8 @@ export default interface Resources {
       "HOST_KEY_ERROR": "Host key verification failed",
       "HOST_KEY_MISMATCH": "Host key changed; connection blocked",
       "HOST_KEY_UNKNOWN": "Unknown host key; confirm it before connecting",
+      "IMAGE_CACHE_MISS": "Image cache expired; reopen the image",
+      "IMAGE_LOAD_FAILED": "Unable to display this image",
       "INVALID_CONFIG": "Invalid configuration",
       "INVALID_STATE": "Operation is not allowed in the current state",
       "KEY_FILE_UNREADABLE": "Cannot read the private key file",
@@ -186,11 +188,14 @@ export default interface Resources {
       "PATH_TRAVERSAL": "Path traversal rejected",
       "PERMISSION_DENIED": "Permission denied",
       "PING_ERROR": "Connection check failed",
+      "PLAYER_LAUNCH_FAILED": "Failed to launch the player",
+      "PLAYER_NOT_CONFIGURED": "No player executable path is configured. Configure one in Settings.",
       "RENAME_ABORTED": "Rename was cancelled",
       "RENAME_ERROR": "Rename failed",
       "RENAME_TIMEOUT": "Rename timed out",
       "REQUEST_ABORTED": "Request cancelled",
       "REQUEST_TIMEOUT": "Request timed out",
+      "SAVE_ERROR": "Failed to save file",
       "SELF_CONTAINED": "Cannot operate on itself or its subfolder",
       "SESSION_CLOSING": "Session is closing",
       "SESSION_NOT_FOUND": "Session not found",
@@ -205,18 +210,21 @@ export default interface Resources {
     },
     "file": {
       "action": {
+        "configurePlayer": "Set up a player path first",
         "copy": "Copy",
         "copyPath": "Copy Path",
+        "copyPlayAddress": "Copy playback address",
         "copyTo": "Copy to...",
         "cut": "Cut",
         "download": "Download",
         "fastCopy": "Fast copy (cp -a)",
         "fastDelete": "Fast delete (rm -rf)",
-        "fastOps": "Fast operations (shell)",
+        "more": "More",
         "moveTo": "Move to...",
         "newFolder": "New Folder",
         "paste": "Paste",
         "permissions": "Permissions...",
+        "playWith": "Play with",
         "properties": "Properties",
         "rename": "Rename",
         "shareLink": "Copy Share Link",
@@ -227,6 +235,7 @@ export default interface Resources {
       "dropToUpload": "Drop to Upload"
     },
     "fileExplorerList": {
+      "allTypes": "All",
       "back": "Back",
       "clearFilter": "Clear filter",
       "dateModified": "Date Modified",
@@ -256,8 +265,28 @@ export default interface Resources {
       "size": "Size",
       "totalCount": "{{count}} item" | "{{count}} items",
       "truncated": "Directory has more than {{limit}} entries; showing the first {{limit}}.",
+      "type": "Type",
+      "typeFilter": "Filter by type",
       "viewGrid": "Grid view",
       "viewList": "List view"
+    },
+    "fileKind": {
+      "archive": "Archive",
+      "audio": "Audio",
+      "code": "Code",
+      "data": "Data",
+      "database": "Database",
+      "directory": "Folder",
+      "document": "Document",
+      "executable": "Executable",
+      "font": "Font",
+      "image": "Image",
+      "key": "Key & Cert",
+      "other": "Other",
+      "pdf": "PDF Document",
+      "presentation": "Presentation",
+      "spreadsheet": "Spreadsheet",
+      "video": "Video"
     },
     "hostKey": {
       "algorithm": "Key algorithm",
@@ -270,6 +299,53 @@ export default interface Resources {
       "trustNew": "Trust New Key",
       "unknownTitle": "Verify Host Key",
       "unknownWarning": "You are connecting to this server for the first time. Verify the host key fingerprint below matches the one provided by your server administrator."
+    },
+    "imageViewer": {
+      "actualSize": "Actual size",
+      "deleteConfirmMessage": "Delete \"{{name}}\"? This cannot be undone.",
+      "description": "View images with zoom, rotation, gallery and filmstrip",
+      "dragDock": "Drag toolbar",
+      "editZoom": "Edit zoom percentage",
+      "fitToWindow": "Fit to window",
+      "galleryView": "Gallery view",
+      "hideFilmstrip": "Hide filmstrip",
+      "info": {
+        "animation": "Animation",
+        "aspectRatio": "Aspect ratio",
+        "colorSpace": "Color space",
+        "dimensions": "Dimensions",
+        "fileSize": "File size",
+        "format": "Format",
+        "frames": "{{count}} frame" | "{{count}} frames",
+        "megapixels": "Megapixels",
+        "mimeType": "MIME type",
+        "modified": "Modified",
+        "owner": "Owner",
+        "path": "Path",
+        "permissions": "Permissions",
+        "static": "Still image",
+        "title": "Image info",
+        "toggle": "Expand or collapse image info"
+      },
+      "listTitle": "Images in folder",
+      "loading": "Loading…",
+      "next": "Next image",
+      "open": "View",
+      "position": "Image {{current}} of {{total}}",
+      "previous": "Previous image",
+      "retry": "Retry",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "saveAs": "Save as",
+      "saveDisabledLoading": "Save as is available once the image has loaded",
+      "saveUnavailable": "Image cache unavailable; cannot save as",
+      "savedAs": "Saved as {{name}}",
+      "saving": "Saving…",
+      "showFilmstrip": "Show filmstrip",
+      "singleView": "Single view",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "zoomPercentLabel": "Zoom percentage"
     },
     "language": {
       "chinese": "中文",
@@ -300,6 +376,10 @@ export default interface Resources {
       "title": "Change permissions",
       "write": "Write"
     },
+    "playerOutput": {
+      "empty": "The player exited (code {{code}}) without command-line output.",
+      "title": "{{player}} output"
+    },
     "properties": {
       "calculate": "Calculate",
       "calculating": "Calculating...",
@@ -318,10 +398,23 @@ export default interface Resources {
       "size": "Size"
     },
     "settings": {
+      "appearance": {
+        "fontFamily": {
+          "empty": "No matching fonts",
+          "hint": "Font used for interface text; the terminal monospace font is unchanged",
+          "label": "Base font",
+          "search": "Search fonts"
+        },
+        "minFontSize": {
+          "hint": "Smallest interface text size; other sizes scale proportionally",
+          "label": "Minimum font size"
+        },
+        "title": "Appearance"
+      },
       "cache": {
-        "clear": "Clear old logs",
+        "clear": "Clear cache",
         "clearSuccess": "Freed {{size}}",
-        "hint": "Only older and archived logs are removed; the active log is kept",
+        "hint": "Clearing local cache frees disk space without affecting connections or saved files",
         "size": "Cache size"
       },
       "closeBehavior": {
@@ -342,6 +435,17 @@ export default interface Resources {
       },
       "maintenance": "Maintenance",
       "open": "Settings",
+      "playback": "Playback",
+      "playerArgs": {
+        "hint": "One argument per line, passed directly to {{player}}; your {{player}} configuration still applies.",
+        "label": "{{player}} additional arguments"
+      },
+      "playerPath": {
+        "browse": "Browse",
+        "hint": "Local {{player}} binary; when empty the player is hidden from the context menu.",
+        "label": "{{player}} executable path",
+        "placeholder": "Enter or browse for the {{player}} executable"
+      },
       "terminal": "Terminal",
       "terminalFontSize": {
         "hint": "Affects the terminal only; the file list keeps its own size.",
@@ -430,6 +534,7 @@ export default interface Resources {
       "connectionSuccess": "{{protocol}} connection \"{{name}}\" connected",
       "copyFailed": "Copy failed",
       "copyPathSuccess": "Path copied",
+      "copyPlayAddressSuccess": "Playback address copied",
       "copySuccess": "Copied successfully",
       "createFolderFailed": "Failed to create folder",
       "createFolderSuccess": "Folder created successfully",
@@ -459,13 +564,24 @@ export default interface Resources {
     "transfer": {
       "action": {
         "cancel": "Cancel",
-        "cancelAll": "Cancel All",
+        "cancelTasks": "Cancel tasks…",
         "pause": "Pause",
         "remove": "Remove",
         "resume": "Resume",
         "retry": "Retry",
         "sort": "Sort",
         "viewErrorDetails": "View Error Details"
+      },
+      "cancelDialog": {
+        "all": "All tasks",
+        "allHint": "Uploads and downloads for all connections",
+        "confirm": "Cancel selected tasks",
+        "currentConnection": "Current connection",
+        "currentConnectionHint": "Uploads and downloads for this connection",
+        "currentList": "Current list",
+        "empty": "No tasks in the selected scope",
+        "subtitle": "Stop and remove all tasks in the selected scope",
+        "title": "Cancel transfer tasks"
       },
       "confirmClose": {
         "message": "Transfers are still running. Closing the window will cancel them.",

@@ -42,6 +42,9 @@ function toEntry(raw: RawSftpEntry, parentPath: string): Entry {
 /** 每个 SFTP 通道同时在途的删除请求上限；服务端单线程也能靠流水线把 RTT 藏掉。 */
 const DELETE_CONCURRENCY = 16
 
+/** 取消后清理远端临时文件的并发上限：不阻塞取消，也不挤占主传输通道。 */
+const TEMP_CLEANUP_CONCURRENCY = 2
+
 const EXEC_DELETE_MARKER = 'rivet-exec-delete-ok'
 const EXEC_COPY_MARKER = 'rivet-exec-copy-ok'
 const EXEC_MKDIR_MARKER = 'rivet-exec-mkdir-ok'
@@ -320,6 +323,33 @@ export function createSftpProvider(
 ): FileProvider {
   const execOps = createExecOps(connection)
   const fastDelete = createFastDelete(execOps)
+  // 取消/失败后的远端临时文件清理不阻塞任务收尾，按有界并发在后台删除。
+  const tempCleanup = (() => {
+    const queue: string[] = []
+    const pending = new Set<string>()
+    let active = 0
+    const drain = (): void => {
+      while (active < TEMP_CLEANUP_CONCURRENCY && queue.length > 0) {
+        const path = queue.shift()
+        if (path === undefined) return
+        active += 1
+        void connection
+          .unlink(path)
+          .catch(() => {})
+          .finally(() => {
+            active -= 1
+            pending.delete(path)
+            drain()
+          })
+      }
+    }
+    return (path: string): void => {
+      if (pending.has(path)) return
+      pending.add(path)
+      queue.push(path)
+      drain()
+    }
+  })()
 
   return {
     kind: 'sftp',
@@ -431,9 +461,18 @@ export function createSftpProvider(
       }
 
       const tempPath = remoteTempPath(path)
-      const nodeStream = await connection.openWrite(tempPath, SFTP_OPEN_FLAG.EXCLUSIVE, signal)
+      let nodeStream: Writable
+      try {
+        nodeStream = await connection.openWrite(tempPath, SFTP_OPEN_FLAG.EXCLUSIVE, signal)
+      } catch (error) {
+        if (signal.aborted) tempCleanup(tempPath)
+        throw error
+      }
       // 提交/清理阶段一旦开始就不再响应外层取消信号，避免留下半完成状态或远端临时文件。
-      const cleanupTemp = (): Promise<void> => connection.unlink(tempPath).catch(() => {})
+      const cleanupTemp = (): Promise<void> => {
+        tempCleanup(tempPath)
+        return Promise.resolve()
+      }
       const moveTempIntoPlace = async (): Promise<void> => {
         try {
           await connection.rename(tempPath, path)
@@ -446,6 +485,11 @@ export function createSftpProvider(
       return {
         stream: Writable.toWeb(nodeStream) as WritableStream<Uint8Array>,
         commit: async () => {
+          if (signal.aborted) {
+            nodeStream.destroy()
+            tempCleanup(tempPath)
+            throw new ProviderError(ERROR_CODE.REQUEST_ABORTED, 'upload aborted before commit')
+          }
           await finished(nodeStream)
           if (!exists) {
             await moveTempIntoPlace()
@@ -475,9 +519,10 @@ export function createSftpProvider(
           }
           await connection.unlink(backupPath).catch(() => {})
         },
-        abort: async () => {
+        abort: () => {
           nodeStream.destroy()
-          await cleanupTemp()
+          tempCleanup(tempPath)
+          return Promise.resolve()
         },
       }
     },

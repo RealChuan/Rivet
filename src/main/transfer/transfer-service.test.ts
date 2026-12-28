@@ -173,8 +173,8 @@ describe('TransferService 状态机', () => {
 
     await vi.waitFor(() => expect(harness.service.getTasks()).toHaveLength(0))
     expect(flush).toHaveBeenCalled()
-    expect(harness.events(EVENT_CHANNEL.TASK_COMPLETED)).toEqual([
-      expect.objectContaining({ taskId: 't1' }),
+    expect(harness.events(EVENT_CHANNEL.TASKS_COMPLETED)).toEqual([
+      [expect.objectContaining({ taskId: 't1' })],
     ])
     expect(harness.service.hasActiveTasks()).toBe(false)
   })
@@ -192,8 +192,8 @@ describe('TransferService 状态机', () => {
     })
     expect(harness.service.getTasks()[0]?.errorMessage).toBe('boom')
     expect(flush).toHaveBeenCalled()
-    expect(harness.events(EVENT_CHANNEL.TASK_FAILED)).toEqual([
-      expect.objectContaining({ taskId: 't1', errorMessage: 'boom' }),
+    expect(harness.events(EVENT_CHANNEL.TASKS_FAILED)).toEqual([
+      [expect.objectContaining({ taskId: 't1', errorMessage: 'boom' })],
     ])
     expect(harness.service.hasActiveTasks()).toBe(false)
   })
@@ -221,7 +221,7 @@ describe('TransferService 状态机', () => {
     }
 
     expect(harness.service.getTasks().map((task) => task.id)).toEqual(['t1', 't2'])
-    expect(harness.events(EVENT_CHANNEL.TASK_REMOVED)).toContainEqual({ taskId: 't0' })
+    expect(harness.events(EVENT_CHANNEL.TASKS_REMOVED)).toContainEqual(['t0'])
   })
 
   it('retry 把失败任务重新排队并执行', async () => {
@@ -265,7 +265,7 @@ describe('TransferService 取消', () => {
       expect(harness.service.getTasks().map((task) => task.id)).toEqual(['t1'])
     })
     expect(execute).toHaveBeenCalledTimes(1)
-    expect(harness.events(EVENT_CHANNEL.TASK_REMOVED)).toContainEqual({ taskId: 't2' })
+    expect(harness.events(EVENT_CHANNEL.TASKS_REMOVED)).toContainEqual(['t2'])
   })
 
   it('取消运行中任务会 abort signal、移除任务并发送 taskRemoved', async () => {
@@ -285,7 +285,94 @@ describe('TransferService 取消', () => {
 
     await vi.waitFor(() => expect(harness.service.getTasks()).toHaveLength(0))
     expect(observedSignal?.aborted).toBe(true)
-    expect(harness.events(EVENT_CHANNEL.TASK_REMOVED)).toContainEqual({ taskId: 't1' })
+    expect(harness.events(EVENT_CHANNEL.TASKS_REMOVED)).toContainEqual(['t1'])
+  })
+
+  it('cancelAll 指定方向时只取消该方向，保留其他方向与其他会话', async () => {
+    const execute = vi.fn<TransferExecutor['execute']>((_task, signal) => {
+      return new Promise<TaskOutcome>((resolve) => {
+        signal.addEventListener('abort', () => resolve({ kind: 'cancelled' }), { once: true })
+      })
+    })
+    const harness = makeHarness({ executor: { execute } })
+    await harness.service.addTasks([
+      createTask({ id: 's1-up', sessionId: 's1', direction: TRANSFER_DIRECTION.UPLOAD }),
+      createTask({
+        id: 's1-down',
+        sessionId: 's1',
+        direction: TRANSFER_DIRECTION.DOWNLOAD,
+        localPath: '/local/d.txt',
+        remotePath: '/remote/d.txt',
+      }),
+      createTask({
+        id: 's2-up',
+        sessionId: 's2',
+        direction: TRANSFER_DIRECTION.UPLOAD,
+        localPath: '/local/b.txt',
+        remotePath: '/remote/b.txt',
+      }),
+    ])
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(3))
+
+    harness.service.cancelAll('s1', TRANSFER_DIRECTION.UPLOAD)
+
+    await vi.waitFor(() => {
+      expect(
+        harness.service
+          .getTasks()
+          .map((task) => task.id)
+          .sort(),
+      ).toEqual(['s1-down', 's2-up'])
+    })
+  })
+
+  it('cancelAll 不传方向时取消会话下的全部任务', async () => {
+    const execute = vi.fn<TransferExecutor['execute']>((_task, signal) => {
+      return new Promise<TaskOutcome>((resolve) => {
+        signal.addEventListener('abort', () => resolve({ kind: 'cancelled' }), { once: true })
+      })
+    })
+    const harness = makeHarness({ executor: { execute } })
+    await harness.service.addTasks([
+      createTask({ id: 's1-up', sessionId: 's1', direction: TRANSFER_DIRECTION.UPLOAD }),
+      createTask({
+        id: 's1-down',
+        sessionId: 's1',
+        direction: TRANSFER_DIRECTION.DOWNLOAD,
+        localPath: '/local/d.txt',
+        remotePath: '/remote/d.txt',
+      }),
+    ])
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2))
+
+    harness.service.cancelAll('s1')
+
+    await vi.waitFor(() => expect(harness.service.getTasks()).toHaveLength(0))
+  })
+
+  it('cancelAll 会立即移除排队中的任务', async () => {
+    const execute = vi.fn<TransferExecutor['execute']>((_task, signal) => {
+      return new Promise<TaskOutcome>((resolve) => {
+        signal.addEventListener('abort', () => resolve({ kind: 'cancelled' }), { once: true })
+      })
+    })
+    const harness = makeHarness({ executor: { execute } })
+    harness.service.setConcurrency(1, TRANSFER_DIRECTION.UPLOAD)
+    await harness.service.addTasks([createTask({ id: 't1' })])
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1))
+    await harness.service.addTasks([
+      createTask({ id: 't2', localPath: '/local/b.txt', remotePath: '/remote/b.txt' }),
+      createTask({ id: 't3', localPath: '/local/c.txt', remotePath: '/remote/c.txt' }),
+    ])
+    expect(harness.service.getTasks().find((task) => task.id === 't2')?.status).toBe(
+      OPERATION_STATUS.WAITING,
+    )
+
+    harness.service.cancelAll('s1', TRANSFER_DIRECTION.UPLOAD)
+
+    expect(harness.events(EVENT_CHANNEL.TASKS_REMOVED)).toEqual([['t2', 't3']])
+    await vi.waitFor(() => expect(harness.service.getTasks()).toHaveLength(0))
+    expect(harness.events(EVENT_CHANNEL.TASKS_REMOVED)).toContainEqual(['t1'])
   })
 })
 
@@ -503,8 +590,8 @@ describe('TransferService 暂停与继续', () => {
     await harness.service.pause('t1')
 
     expect(harness.service.getTasks()[0]?.status).toBe(OPERATION_STATUS.PAUSED)
-    expect(harness.events(EVENT_CHANNEL.TASK_STATUS_CHANGED)).toEqual([
-      { taskId: 't1', status: OPERATION_STATUS.PAUSED },
+    expect(harness.events(EVENT_CHANNEL.TASKS_STATUS_CHANGED)).toEqual([
+      [{ taskId: 't1', status: OPERATION_STATUS.PAUSED }],
     ])
   })
 
@@ -519,10 +606,12 @@ describe('TransferService 暂停与继续', () => {
 
     // 并发槽空闲时 schedule 会立刻重新起跑，所以这里断言的是"离开暂停"而不是停在 waiting。
     expect(harness.service.getTasks()[0]?.status).toBe(OPERATION_STATUS.RUNNING)
-    expect(harness.events(EVENT_CHANNEL.TASK_STATUS_CHANGED)).toContainEqual({
-      taskId: 't1',
-      status: OPERATION_STATUS.WAITING,
-    })
+    expect(harness.events(EVENT_CHANNEL.TASKS_STATUS_CHANGED)).toContainEqual([
+      {
+        taskId: 't1',
+        status: OPERATION_STATUS.WAITING,
+      },
+    ])
   })
 
   it('上传任务不可暂停', async () => {
@@ -560,6 +649,29 @@ describe('TransferService 移除任务时的半成品清理', () => {
 
     expect(harness.service.getTasks()).toHaveLength(0)
     expect(harness.cleanupLocalTemps).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }))
+  })
+
+  it('取消从未开始的排队下载任务不触发本地清理', async () => {
+    const execute = vi.fn<TransferExecutor['execute']>(() => new Promise<TaskOutcome>(() => {}))
+    const harness = makeHarness({ executor: { execute } })
+    harness.service.setConcurrency(1, TRANSFER_DIRECTION.DOWNLOAD)
+    await harness.service.addTasks([
+      createTask({ id: 't1', direction: TRANSFER_DIRECTION.DOWNLOAD }),
+    ])
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+    await harness.service.addTasks([
+      createTask({
+        id: 't2',
+        direction: TRANSFER_DIRECTION.DOWNLOAD,
+        localPath: '/local/b.txt',
+        remotePath: '/remote/b.txt',
+      }),
+    ])
+
+    await harness.service.cancel('t2')
+
+    expect(harness.service.getTasks().map((task) => task.id)).toEqual(['t1'])
+    expect(harness.cleanupLocalTemps).not.toHaveBeenCalled()
   })
 
   it('正常完成的任务不触发清理', async () => {

@@ -6,6 +6,7 @@ import {
   SUPPORTED_LANGUAGE,
   TERMINAL_FONT_SIZE,
   TRANSFER_CONFIG,
+  UI_FONT_SIZE,
   type SortOrder,
   type SupportedLanguageLiteral,
 } from '@shared/constants/index.js'
@@ -21,6 +22,8 @@ import {
   err,
   type ErrorInfo,
   ok,
+  type PlayerConfig,
+  type PlayerSettings,
   type Result,
   type TransferSettings,
   type UiSettings,
@@ -64,6 +67,10 @@ export function initializeSettings(baseDir: string): void {
         locale: detectSystemLanguage(),
       },
       transfer: defaultTransferSettings(),
+      player: {
+        mpv: { path: '', args: [] },
+        vlc: { path: '', args: [] },
+      },
       connectionSortOrder: SORT_ORDER.NONE,
       bookmarks: {},
       lastPaths: {},
@@ -92,6 +99,11 @@ export function setUiSettings(value: UiSettings): Result<void, ErrorInfo> {
         terminalFontSize: Math.min(
           TERMINAL_FONT_SIZE.MAX,
           Math.max(TERMINAL_FONT_SIZE.MIN, Math.round(value.terminalFontSize)),
+        ),
+        fontFamily: value.fontFamily,
+        minFontSize: Math.min(
+          UI_FONT_SIZE.MAX,
+          Math.max(UI_FONT_SIZE.MIN, Math.round(value.minFontSize)),
         ),
       },
     }))
@@ -169,6 +181,33 @@ export function setTransferSettings(value: TransferSettings): Result<void, Error
   } catch (error) {
     logger.catch(error, { action: 'set-transfer-settings' })
     return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Invalid transfer settings value'))
+  }
+}
+
+export function getPlayerSettings(): PlayerSettings {
+  return requireStore().get().player
+}
+
+function normalizePlayerConfig(config: PlayerConfig): PlayerConfig {
+  return {
+    path: config.path.trim(),
+    args: config.args.map((arg) => arg.trim()).filter((arg) => arg.length > 0),
+  }
+}
+
+export function setPlayerSettings(value: PlayerSettings): Result<void, ErrorInfo> {
+  try {
+    requireStore().update((current) => ({
+      ...current,
+      player: {
+        mpv: normalizePlayerConfig(value.mpv),
+        vlc: normalizePlayerConfig(value.vlc),
+      },
+    }))
+    return ok(undefined)
+  } catch (error) {
+    logger.catch(error, { action: 'set-player-settings' })
+    return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Invalid player settings value'))
   }
 }
 

@@ -2,19 +2,26 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { SORT_ORDER, TRANSFER_CONFIG } from '@shared/constants/index.js'
+import {
+  DEFAULT_UI_FONT_FAMILY,
+  SORT_ORDER,
+  TRANSFER_CONFIG,
+  UI_FONT_SIZE,
+} from '@shared/constants/index.js'
 import {
   disposeSettings,
   flushSettings,
   getBookmarks,
   getConnectionSortOrder,
   getLastPaths,
+  getPlayerSettings,
   getTransferSettings,
   getUiSettings,
   initializeSettings,
   setBookmarks,
   setConnectionSortOrder,
   setLastPaths,
+  setPlayerSettings,
   setTransferSettings,
   setUiSettings,
 } from './settings-repository.js'
@@ -37,6 +44,8 @@ describe('settings-repository', () => {
     expect(ui.appearance).toBe('system')
     expect(ui.locale).toBe('zh-CN')
     expect(ui.closeBehavior).toBe('tray')
+    expect(ui.fontFamily).toBe(DEFAULT_UI_FONT_FAMILY)
+    expect(ui.minFontSize).toBe(UI_FONT_SIZE.DEFAULT)
     expect(getTransferSettings()).toMatchObject({
       maxUploadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
       maxDownloadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
@@ -57,6 +66,8 @@ describe('settings-repository', () => {
       showHiddenFiles: true,
       closeBehavior: 'quit',
       terminalFontSize: 16,
+      fontFamily: 'Microsoft YaHei',
+      minFontSize: 15,
     })
     setTransferSettings({
       maxUploadConcurrency: 8,
@@ -75,6 +86,8 @@ describe('settings-repository', () => {
       showHiddenFiles: true,
       closeBehavior: 'quit',
       terminalFontSize: 16,
+      fontFamily: 'Microsoft YaHei',
+      minFontSize: 15,
     })
     expect(getTransferSettings()).toEqual({
       maxUploadConcurrency: 8,
@@ -85,6 +98,32 @@ describe('settings-repository', () => {
       maxDownloadBytesPerSecond: 0,
     })
     expect(getConnectionSortOrder()).toBe(SORT_ORDER.DESC)
+  })
+
+  it('clamps minFontSize into MIN/MAX before writing', () => {
+    setUiSettings({
+      appearance: 'dark',
+      locale: 'en-US',
+      showHiddenFiles: true,
+      closeBehavior: 'quit',
+      terminalFontSize: 16,
+      fontFamily: DEFAULT_UI_FONT_FAMILY,
+      minFontSize: 99,
+    })
+
+    expect(getUiSettings().minFontSize).toBe(UI_FONT_SIZE.MAX)
+
+    setUiSettings({
+      appearance: 'dark',
+      locale: 'en-US',
+      showHiddenFiles: true,
+      closeBehavior: 'quit',
+      terminalFontSize: 16,
+      fontFamily: DEFAULT_UI_FONT_FAMILY,
+      minFontSize: 1,
+    })
+
+    expect(getUiSettings().minFontSize).toBe(UI_FONT_SIZE.MIN)
   })
 
   it('persists bookmarks per connection', () => {
@@ -115,6 +154,35 @@ describe('settings-repository', () => {
       maxDownloadFolderConcurrency: 1,
       maxUploadBytesPerSecond: 0,
       maxDownloadBytesPerSecond: 0,
+    })
+  })
+
+  it('loads default player settings and normalizes writes', async () => {
+    expect(getPlayerSettings()).toEqual({
+      mpv: { path: '', args: [] },
+      vlc: { path: '', args: [] },
+    })
+
+    setPlayerSettings({
+      mpv: { path: '  C:/mpv/mpv.exe  ', args: [' --hwdec=auto-safe ', '', '  '] },
+      vlc: { path: '  C:/vlc/vlc.exe  ', args: [' --no-video-title-show '] },
+    })
+
+    expect(getPlayerSettings()).toEqual({
+      mpv: { path: 'C:/mpv/mpv.exe', args: ['--hwdec=auto-safe'] },
+      vlc: { path: 'C:/vlc/vlc.exe', args: ['--no-video-title-show'] },
+    })
+
+    await flushSettings()
+    const saved = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')) as {
+      player: {
+        mpv: { path: string; args: string[] }
+        vlc: { path: string; args: string[] }
+      }
+    }
+    expect(saved.player).toEqual({
+      mpv: { path: 'C:/mpv/mpv.exe', args: ['--hwdec=auto-safe'] },
+      vlc: { path: 'C:/vlc/vlc.exe', args: ['--no-video-title-show'] },
     })
   })
 

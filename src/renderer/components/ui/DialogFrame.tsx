@@ -31,7 +31,7 @@ export const DialogHeader = ({
       {icon && (
         <div
           className={cn(
-            'w-9 h-9 rounded-lg flex items-center justify-center shrink-0',
+            'size-9 rounded-lg flex items-center justify-center shrink-0',
             iconClassName,
           )}
         >
@@ -39,7 +39,7 @@ export const DialogHeader = ({
         </div>
       )}
       <div className="min-w-0">
-        <h2 className="text-base font-semibold text-text leading-tight truncate">{title}</h2>
+        <h2 className="text-base/tight font-semibold text-text truncate">{title}</h2>
         {subtitle && (
           <p
             className="text-xs text-text-muted mt-0.5 truncate max-w-72"
@@ -63,7 +63,7 @@ export const DialogCloseButton = ({ onClick }: DialogCloseButtonProps) => {
 
   return (
     <IconButton variant="close" label={t(($) => $.common.close)} onClick={onClick}>
-      <X className="w-4 h-4 stroke-current stroke-2" />
+      <X className="size-4 stroke-current stroke-2" />
     </IconButton>
   )
 }

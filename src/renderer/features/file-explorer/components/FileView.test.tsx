@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SharedConstants from '@shared/constants/index.js'
+import type { FileKind } from '@shared/constants/index.js'
 import type { ConnectionConfig, FileInfo, Session } from '@shared/types/index.js'
 import type * as FileExplorerHooks from '../hooks/index.js'
+import { imageApi, type imageApi as ImageApiType } from '../../../api/image.js'
+import { getSharedThumbnailService, thumbnailKeyOf } from '../../../utils/thumbnail-service.js'
 import { TransferActionsContext } from '../contexts/transfer-actions.js'
 import { useBookmarkStore } from '../stores/bookmarks.js'
 import { FileView } from './FileView.js'
@@ -19,20 +22,23 @@ const mockUpdateCurrentPath = vi.fn()
 
 let queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-const viewElement = (options: { filterQuery?: string; currentPath?: string } = {}) => (
+const viewElement = (
+  options: { filterQuery?: string; filterKind?: FileKind; currentPath?: string } = {},
+) => (
   <QueryClientProvider client={queryClient}>
     <TransferActionsContext value={transferActions}>
       <FileView
         sessionId="s1"
         currentPath={options.currentPath ?? '/'}
-        filterQuery={options.filterQuery}
+        filter={{ query: options.filterQuery ?? '', kind: options.filterKind }}
       />
     </TransferActionsContext>
   </QueryClientProvider>
 )
 
-const renderFileView = (options: { filterQuery?: string; currentPath?: string } = {}) =>
-  render(viewElement(options))
+const renderFileView = (
+  options: { filterQuery?: string; filterKind?: FileKind; currentPath?: string } = {},
+) => render(viewElement(options))
 
 const mockDirectory = {
   files: [] as FileInfo[],
@@ -49,6 +55,14 @@ const mockUi = {
 }
 
 const mockDragSelection = new Set<string>()
+
+const mockMpvPlayback = {
+  play: vi.fn(),
+  playWithPlayer: vi.fn(),
+  configuredPlayers: [] as readonly string[],
+  refreshConfiguredPlayers: vi.fn(),
+  copyAddress: vi.fn(),
+}
 
 const mockCopyMove = {
   handleCopy: vi.fn(),
@@ -88,6 +102,17 @@ const mockConnections: ConnectionConfig[] = [
 vi.mock('@shared/constants/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof SharedConstants>()
   return { ...actual, MAX_LIST_ENTRIES: 2 }
+})
+
+vi.mock('../../../api/image.js', async (importOriginal) => {
+  const actual = await importOriginal<{ imageApi: typeof ImageApiType }>()
+  return {
+    imageApi: {
+      ...actual.imageApi,
+      getThumbnail: vi.fn(() => Promise.resolve(null)),
+      putThumbnail: vi.fn(() => Promise.resolve()),
+    },
+  }
 })
 
 vi.mock('react-i18next', () => ({
@@ -137,6 +162,7 @@ vi.mock('../hooks/index.js', async (importOriginal) => {
   return {
     ...actual,
     useDirectoryList: () => mockDirectory,
+    usePlayerPlayback: () => mockMpvPlayback,
     useDirectoryInvalidation: () => ({
       invalidateSession: vi.fn(),
       markSessionStale: vi.fn(),
@@ -144,8 +170,22 @@ vi.mock('../hooks/index.js', async (importOriginal) => {
     }),
     useElementWidth: () => 800,
     useColumnResizing: () => ({
-      columnWidths: { name: 300, permissions: 100, owner: 100, size: 100, modifyTime: 150 },
-      actualColumnWidths: { name: 300, permissions: 100, owner: 100, size: 100, modifyTime: 150 },
+      columnWidths: {
+        name: 300,
+        permissions: 100,
+        owner: 100,
+        kind: 100,
+        size: 100,
+        modifyTime: 150,
+      },
+      actualColumnWidths: {
+        name: 300,
+        permissions: 100,
+        owner: 100,
+        kind: 100,
+        size: 100,
+        modifyTime: 150,
+      },
       handleResizeStart: vi.fn(),
       containerRef: { current: null },
       resetColumnWidths: vi.fn(),
@@ -214,7 +254,14 @@ beforeEach(() => {
   mockCopyMove.canPaste = false
   mockCopyMove.cutPaths = new Set()
   mockUpdateCurrentPath.mockClear()
+  mockMpvPlayback.play.mockClear()
+  mockMpvPlayback.copyAddress.mockClear()
   useBookmarkStore.setState({ bookmarks: {} })
+  getSharedThumbnailService().dispose()
+  vi.mocked(imageApi.getThumbnail).mockReset()
+  vi.mocked(imageApi.getThumbnail).mockResolvedValue(null)
+  vi.mocked(imageApi.putThumbnail).mockReset()
+  vi.mocked(imageApi.putThumbnail).mockResolvedValue()
 })
 
 describe('FileView', () => {
@@ -404,6 +451,71 @@ describe('FileView', () => {
     )
   })
 
+  it('列表视图按粗分类显示类型列，未知文件归入 other', () => {
+    vi.mocked(imageApi.getThumbnail).mockReturnValue(
+      new Promise<Uint8Array | null>(() => undefined),
+    )
+    mockDirectory.files = [
+      FILE,
+      { ...FILE, name: 'photo.png', type: 'file', absolutePath: '/photo.png' },
+      { ...FILE, name: 'mystery.unknownext', type: 'file', absolutePath: '/mystery.unknownext' },
+    ]
+    renderFileView()
+
+    expect(cellByName('docs')?.textContent).toContain('fileKind.directory')
+    expect(cellByName('photo.png')?.textContent).toContain('fileKind.image')
+    expect(cellByName('mystery.unknownext')?.textContent).toContain('fileKind.other')
+  })
+
+  it('类型筛选只保留对应类型并可与名称过滤叠加', () => {
+    mockDirectory.files = [
+      { ...FILE, name: 'photo.png', type: 'file', absolutePath: '/photo.png' },
+      { ...FILE, name: 'logo.png', type: 'file', absolutePath: '/logo.png' },
+      { ...FILE, name: 'notes.txt', type: 'file', absolutePath: '/notes.txt' },
+      FILE,
+    ]
+    const { rerender } = renderFileView({ filterKind: 'image' })
+
+    expect(screen.getByText('photo.png')).not.toBeNull()
+    expect(screen.getByText('logo.png')).not.toBeNull()
+    expect(screen.queryByText('notes.txt')).toBeNull()
+    expect(screen.queryByText('docs')).toBeNull()
+    expect(screen.getByTestId('file-explorer-count').textContent).toBe(
+      'fileExplorerList.filteredCount',
+    )
+
+    rerender(viewElement({ filterKind: 'image', filterQuery: 'logo' }))
+    expect(screen.queryByText('photo.png')).toBeNull()
+    expect(screen.getByText('logo.png')).not.toBeNull()
+
+    rerender(viewElement({ filterKind: 'directory' }))
+    expect(screen.getByText('docs')).not.toBeNull()
+    expect(screen.queryByText('photo.png')).toBeNull()
+  })
+
+  it('类型筛选无匹配时显示「没有匹配项」', () => {
+    mockDirectory.files = [{ ...FILE, name: 'notes.txt', type: 'file', absolutePath: '/notes.txt' }]
+    renderFileView({ filterKind: 'image' })
+
+    expect(screen.getByText('fileExplorerList.noMatches')).not.toBeNull()
+    expect(screen.queryByText('fileExplorerList.empty')).toBeNull()
+  })
+
+  it('双击媒体文件用默认播放器播放当前列表中的媒体', () => {
+    mockDirectory.files = [
+      { ...FILE, name: 'a.mp4', type: 'file', absolutePath: '/a.mp4' },
+      { ...FILE, name: 'b.mkv', type: 'file', absolutePath: '/b.mkv' },
+      { ...FILE, name: 'note.txt', type: 'file', absolutePath: '/note.txt' },
+    ]
+    renderFileView()
+
+    const cell = cellByName('a.mp4')
+    if (!cell) throw new Error('missing media cell')
+    fireEvent.doubleClick(cell)
+
+    expect(mockMpvPlayback.play).toHaveBeenCalledWith(['/a.mp4', '/b.mkv'], '/a.mp4')
+  })
+
   it('Enter 打开焦点目录', async () => {
     renderFileView()
 
@@ -477,5 +589,79 @@ describe('FileView', () => {
 
     await userEvent.keyboard('{Escape}')
     expect(cellByName('docs')?.getAttribute('aria-selected')).toBe('false')
+  })
+
+  it('列表视图图片文件先显示默认图标，缩略图就绪后替换', async () => {
+    let resolveThumbnail: (value: Uint8Array | null) => void = () => undefined
+    vi.mocked(imageApi.getThumbnail).mockReturnValue(
+      new Promise<Uint8Array | null>((resolve) => {
+        resolveThumbnail = resolve
+      }),
+    )
+    mockDirectory.files = [{ ...FILE, name: 'photo.png', type: 'file', absolutePath: '/photo.png' }]
+    renderFileView()
+
+    const cell = cellByName('photo.png')
+    expect(cell?.querySelector('svg')).not.toBeNull()
+    expect(cell?.querySelector('img')).toBeNull()
+
+    resolveThumbnail(new Uint8Array([1, 2, 3]))
+    await waitFor(() => expect(cell?.querySelector('img')).not.toBeNull())
+
+    const image = cell?.querySelector('img')
+    expect(image?.getAttribute('src')).toBe('data:image/webp;base64,AQID')
+    expect(image?.className).toContain('size-6')
+    expect(image?.className).toContain('object-cover')
+    expect(image?.className).not.toContain('rounded')
+  })
+
+  it('宫格视图图片文件在缩略图就绪后替换默认图标', async () => {
+    mockUi.fileViewModes = { s1: 'grid' }
+    vi.mocked(imageApi.getThumbnail).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    mockDirectory.files = [{ ...FILE, name: 'photo.png', type: 'file', absolutePath: '/photo.png' }]
+    renderFileView()
+
+    await waitFor(() => expect(cellByName('photo.png')?.querySelector('img')).not.toBeNull())
+    const image = cellByName('photo.png')?.querySelector('img')
+    expect(image?.className).toContain('size-14')
+    expect(image?.className).toContain('object-cover')
+    expect(image?.className).not.toContain('rounded')
+  })
+
+  it('缩略图失败后保持默认图标，重新挂载时重试', async () => {
+    const file: FileInfo = {
+      ...FILE,
+      name: 'broken.png',
+      type: 'file',
+      absolutePath: '/broken.png',
+    }
+    mockDirectory.files = [file]
+    vi.mocked(imageApi.getThumbnail).mockRejectedValueOnce(new Error('offline'))
+    const service = getSharedThumbnailService()
+    const key = thumbnailKeyOf('s1', file)
+
+    const view = renderFileView()
+    await waitFor(() => expect(service.getSnapshot(key)).toEqual({ status: 'failed' }))
+    expect(cellByName('broken.png')?.querySelector('img')).toBeNull()
+    expect(cellByName('broken.png')?.querySelector('svg')).not.toBeNull()
+
+    vi.mocked(imageApi.getThumbnail).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    view.unmount()
+    renderFileView()
+    await waitFor(() => expect(cellByName('broken.png')?.querySelector('img')).not.toBeNull())
+    expect(imageApi.getThumbnail).toHaveBeenCalledTimes(2)
+    expect(cellByName('broken.png')?.querySelector('img')?.getAttribute('src')).toBe(
+      'data:image/webp;base64,AQID',
+    )
+  })
+
+  it('不支持解码的图片格式保持默认图标且不请求缩略图', async () => {
+    mockDirectory.files = [{ ...FILE, name: 'raw.heic', type: 'file', absolutePath: '/raw.heic' }]
+    renderFileView()
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(imageApi.getThumbnail).not.toHaveBeenCalled()
+    expect(cellByName('raw.heic')?.querySelector('img')).toBeNull()
+    expect(cellByName('raw.heic')?.querySelector('svg')).not.toBeNull()
   })
 })

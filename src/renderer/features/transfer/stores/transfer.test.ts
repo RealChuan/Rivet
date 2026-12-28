@@ -5,10 +5,10 @@ import { useTransferStore } from './transfer.js'
 
 const mockOnTasksEnqueued = vi.fn()
 const mockOnProgress = vi.fn()
-const mockOnTaskCompleted = vi.fn()
-const mockOnTaskFailed = vi.fn()
-const mockOnTaskStatusChanged = vi.fn()
-const mockOnTaskRemoved = vi.fn()
+const mockOnTasksCompleted = vi.fn()
+const mockOnTasksFailed = vi.fn()
+const mockOnTasksStatusChanged = vi.fn()
+const mockOnTasksRemoved = vi.fn()
 const mockGetTasks = vi.fn().mockResolvedValue({ success: true, value: [], error: null })
 const mockGetConcurrency = vi.fn().mockResolvedValue({ success: true, value: 5, error: null })
 const mockSetConcurrency = vi.fn()
@@ -20,10 +20,10 @@ vi.stubGlobal('window', {
     transfer: {
       onTasksEnqueued: mockOnTasksEnqueued,
       onProgress: mockOnProgress,
-      onTaskCompleted: mockOnTaskCompleted,
-      onTaskFailed: mockOnTaskFailed,
-      onTaskStatusChanged: mockOnTaskStatusChanged,
-      onTaskRemoved: mockOnTaskRemoved,
+      onTasksCompleted: mockOnTasksCompleted,
+      onTasksFailed: mockOnTasksFailed,
+      onTasksStatusChanged: mockOnTasksStatusChanged,
+      onTasksRemoved: mockOnTasksRemoved,
       getTasks: mockGetTasks,
       getConcurrency: mockGetConcurrency,
       setConcurrency: mockSetConcurrency,
@@ -271,13 +271,13 @@ describe('useTransferStore', () => {
     })
   })
 
-  describe('handleTaskCompleted', () => {
+  describe('handleTasksCompleted', () => {
     it('should remove task immediately', () => {
       const task1 = createTask({ id: 'task-1' })
       const task2 = createTask({ id: 'task-2' })
       useTransferStore.setState({ tasks: [task1, task2] })
 
-      useTransferStore.getState().handleTaskCompleted({ taskId: 'task-1' })
+      useTransferStore.getState().handleTasksCompleted([{ taskId: 'task-1' }])
 
       expect(useTransferStore.getState().tasks).toHaveLength(1)
       expect(useTransferStore.getState().tasks[0]?.id).toBe('task-2')
@@ -290,7 +290,7 @@ describe('useTransferStore', () => {
         taskProgress: new Map([['task-1', { transferredSize: 500 }]]),
       })
 
-      useTransferStore.getState().handleTaskCompleted({ taskId: 'task-1' })
+      useTransferStore.getState().handleTasksCompleted([{ taskId: 'task-1' }])
 
       expect(useTransferStore.getState().taskProgress.has('task-1')).toBe(false)
     })
@@ -300,21 +300,37 @@ describe('useTransferStore', () => {
       const ops = new Map([['task-1', []]])
       useTransferStore.setState({ tasks: [task], activeOperations: ops })
 
-      useTransferStore.getState().handleTaskCompleted({ taskId: 'task-1' })
+      useTransferStore.getState().handleTasksCompleted([{ taskId: 'task-1' }])
 
       expect(useTransferStore.getState().activeOperations.has('task-1')).toBe(false)
     })
+
+    it('removes a whole batch in one update', () => {
+      useTransferStore.setState({
+        tasks: [
+          createTask({ id: 'task-1' }),
+          createTask({ id: 'task-2' }),
+          createTask({ id: 'task-3' }),
+        ],
+      })
+
+      useTransferStore.getState().handleTasksCompleted([{ taskId: 'task-1' }, { taskId: 'task-2' }])
+
+      expect(useTransferStore.getState().tasks.map((task) => task.id)).toEqual(['task-3'])
+    })
   })
 
-  describe('handleTaskFailed', () => {
+  describe('handleTasksFailed', () => {
     it('should update task status to FAILED', () => {
       const task = createTask({ id: 'task-1', status: OPERATION_STATUS.RUNNING })
       useTransferStore.setState({ tasks: [task] })
 
-      useTransferStore.getState().handleTaskFailed({
-        taskId: 'task-1',
-        errorMessage: 'Connection lost',
-      })
+      useTransferStore.getState().handleTasksFailed([
+        {
+          taskId: 'task-1',
+          errorMessage: 'Connection lost',
+        },
+      ])
 
       expect(useTransferStore.getState().tasks[0]?.status).toBe(OPERATION_STATUS.FAILED)
     })
@@ -323,10 +339,12 @@ describe('useTransferStore', () => {
       const task = createTask({ id: 'task-1' })
       useTransferStore.setState({ tasks: [task] })
 
-      useTransferStore.getState().handleTaskFailed({
-        taskId: 'task-1',
-        errorMessage: 'Disk full',
-      })
+      useTransferStore.getState().handleTasksFailed([
+        {
+          taskId: 'task-1',
+          errorMessage: 'Disk full',
+        },
+      ])
 
       expect(useTransferStore.getState().tasks[0]?.errorMessage).toBe('Disk full')
     })
@@ -336,47 +354,65 @@ describe('useTransferStore', () => {
       const task2 = createTask({ id: 'task-2', status: OPERATION_STATUS.RUNNING })
       useTransferStore.setState({ tasks: [task1, task2] })
 
-      useTransferStore.getState().handleTaskFailed({
-        taskId: 'task-1',
-        errorMessage: 'Error',
-      })
+      useTransferStore.getState().handleTasksFailed([
+        {
+          taskId: 'task-1',
+          errorMessage: 'Error',
+        },
+      ])
 
       expect(useTransferStore.getState().tasks[1]?.status).toBe(OPERATION_STATUS.RUNNING)
     })
   })
 
-  describe('handleTaskRemoved', () => {
-    it('should remove task from tasks', () => {
-      const task1 = createTask({ id: 'task-1' })
-      const task2 = createTask({ id: 'task-2' })
-      useTransferStore.setState({ tasks: [task1, task2] })
-
-      useTransferStore.getState().handleTaskRemoved({ taskId: 'task-1' })
-
-      expect(useTransferStore.getState().tasks).toHaveLength(1)
-      expect(useTransferStore.getState().tasks[0]?.id).toBe('task-2')
-    })
-
-    it('should remove taskProgress entry', () => {
-      const task = createTask({ id: 'task-1' })
+  describe('handleTasksStatusChanged', () => {
+    it('applies status changes for the listed tasks only', () => {
       useTransferStore.setState({
-        tasks: [task],
-        taskProgress: new Map([['task-1', { transferredSize: 500 }]]),
+        tasks: [
+          createTask({ id: 'task-1', status: OPERATION_STATUS.RUNNING }),
+          createTask({ id: 'task-2', status: OPERATION_STATUS.RUNNING }),
+        ],
       })
 
-      useTransferStore.getState().handleTaskRemoved({ taskId: 'task-1' })
+      useTransferStore.getState().handleTasksStatusChanged([
+        { taskId: 'task-1', status: OPERATION_STATUS.PAUSED },
+        { taskId: 'task-2', status: OPERATION_STATUS.WAITING },
+      ])
 
-      expect(useTransferStore.getState().taskProgress.has('task-1')).toBe(false)
+      expect(useTransferStore.getState().tasks[0]?.status).toBe(OPERATION_STATUS.PAUSED)
+      expect(useTransferStore.getState().tasks[1]?.status).toBe(OPERATION_STATUS.WAITING)
+    })
+  })
+
+  describe('handleTasksRemoved', () => {
+    it('should remove tasks, progress and activeOperations in one update', () => {
+      useTransferStore.setState({
+        tasks: [
+          createTask({ id: 'task-1' }),
+          createTask({ id: 'task-2' }),
+          createTask({ id: 'task-3' }),
+        ],
+        taskProgress: new Map([
+          ['task-1', { transferredSize: 1 }],
+          ['task-2', { transferredSize: 2 }],
+        ]),
+        activeOperations: new Map([['task-2', []]]),
+      })
+
+      useTransferStore.getState().handleTasksRemoved(['task-1', 'task-2'])
+
+      expect(useTransferStore.getState().tasks.map((task) => task.id)).toEqual(['task-3'])
+      expect(useTransferStore.getState().taskProgress.size).toBe(0)
+      expect(useTransferStore.getState().activeOperations.has('task-2')).toBe(false)
     })
 
-    it('should remove activeOperations entry', () => {
-      const task = createTask({ id: 'task-1' })
-      const ops = new Map([['task-1', []]])
-      useTransferStore.setState({ tasks: [task], activeOperations: ops })
+    it('keeps the same tasks reference when none of the ids exist', () => {
+      useTransferStore.setState({ tasks: [createTask({ id: 'task-1' })] })
+      const before = useTransferStore.getState().tasks
 
-      useTransferStore.getState().handleTaskRemoved({ taskId: 'task-1' })
+      useTransferStore.getState().handleTasksRemoved(['missing'])
 
-      expect(useTransferStore.getState().activeOperations.has('task-1')).toBe(false)
+      expect(useTransferStore.getState().tasks).toBe(before)
     })
   })
 
@@ -483,10 +519,10 @@ describe('useTransferStore', () => {
 
       expect(mockOnTasksEnqueued).toHaveBeenCalled()
       expect(mockOnProgress).toHaveBeenCalled()
-      expect(mockOnTaskCompleted).toHaveBeenCalled()
-      expect(mockOnTaskFailed).toHaveBeenCalled()
-      expect(mockOnTaskStatusChanged).toHaveBeenCalled()
-      expect(mockOnTaskRemoved).toHaveBeenCalled()
+      expect(mockOnTasksCompleted).toHaveBeenCalled()
+      expect(mockOnTasksFailed).toHaveBeenCalled()
+      expect(mockOnTasksStatusChanged).toHaveBeenCalled()
+      expect(mockOnTasksRemoved).toHaveBeenCalled()
     })
 
     it('should return a cleanup function that calls all unsubscribers', () => {
@@ -499,10 +535,10 @@ describe('useTransferStore', () => {
 
       mockOnTasksEnqueued.mockReturnValue(unsub1)
       mockOnProgress.mockReturnValue(unsub2)
-      mockOnTaskCompleted.mockReturnValue(unsub3)
-      mockOnTaskFailed.mockReturnValue(unsub4)
-      mockOnTaskStatusChanged.mockReturnValue(unsub5)
-      mockOnTaskRemoved.mockReturnValue(unsub6)
+      mockOnTasksCompleted.mockReturnValue(unsub3)
+      mockOnTasksFailed.mockReturnValue(unsub4)
+      mockOnTasksStatusChanged.mockReturnValue(unsub5)
+      mockOnTasksRemoved.mockReturnValue(unsub6)
 
       const cleanup = useTransferStore.getState().startListening()
       cleanup()

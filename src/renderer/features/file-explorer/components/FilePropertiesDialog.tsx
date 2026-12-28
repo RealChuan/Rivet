@@ -28,7 +28,7 @@ interface StatCardProps {
 }
 
 const StatCard = ({ label, value, icon, highlight }: StatCardProps) => (
-  <div className="flex flex-col items-center gap-1.5 px-3 py-3 bg-surface rounded-lg min-w-0">
+  <div className="flex flex-col items-center gap-1.5 p-3 bg-surface rounded-lg min-w-0">
     <div className="flex items-center gap-1 text-text-muted">
       {icon}
       <span className="text-2xs uppercase tracking-wider font-medium">{label}</span>
@@ -90,7 +90,7 @@ const FilePropertiesDialogContent = ({
   return (
     <div className="flex flex-col h-full">
       <DialogHeader
-        icon={<FileIcon type={file.type} name={file.name} className="w-4.5 h-4.5" />}
+        icon={<FileIcon type={file.type} name={file.name} className="size-4.5" />}
         iconClassName={isDirectory ? 'bg-warning/10' : 'bg-hover'}
         title={file.name}
         subtitle={file.absolutePath}
@@ -135,7 +135,7 @@ const FilePropertiesDialogContent = ({
                   formatFileSize(totalSize, lng)
                 )
               }
-              icon={<HardDrive className="w-3.5 h-3.5" />}
+              icon={<HardDrive className="size-3.5" />}
               highlight={!isIdle}
             />
             <StatCard
@@ -147,7 +147,7 @@ const FilePropertiesDialogContent = ({
                   fileCount.toLocaleString()
                 )
               }
-              icon={<FileText className="w-3.5 h-3.5" />}
+              icon={<FileText className="size-3.5" />}
             />
             <StatCard
               label={t(($) => $.properties.folderCount)}
@@ -158,14 +158,14 @@ const FilePropertiesDialogContent = ({
                   folderCount.toLocaleString()
                 )
               }
-              icon={<FolderOpen className="w-3.5 h-3.5" />}
+              icon={<FolderOpen className="size-3.5" />}
             />
           </div>
 
           <div className="mt-auto pt-3">
             {isCalculating && (
               <div className="flex items-center gap-2 px-3 py-2 bg-accent/5 rounded-md border border-accent/10">
-                <Loader2 className="w-3.5 h-3.5 stroke-accent animate-spin shrink-0" />
+                <Loader2 className="size-3.5 stroke-accent animate-spin shrink-0" />
                 <span className="text-xs text-text-secondary truncate" title={currentPath}>
                   {t(($) => $.properties.scanning, {
                     path: currentPath || t(($) => $.properties.calculating),
@@ -186,7 +186,7 @@ const FilePropertiesDialogContent = ({
             {isCancelled && (
               <div className="flex items-center justify-between px-3 py-2 bg-warning-light/30 rounded-md border border-warning/10">
                 <div className="flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 stroke-warning shrink-0" />
+                  <AlertTriangle className="size-3.5 stroke-warning shrink-0" />
                   <span className="text-sm text-warning">{t(($) => $.properties.cancelled)}</span>
                 </div>
                 {errorCount > 0 && (
@@ -199,7 +199,7 @@ const FilePropertiesDialogContent = ({
 
             {isError && (
               <div className="flex items-center gap-1.5 px-3 py-2 bg-danger-light/30 rounded-md border border-danger/10">
-                <AlertTriangle className="w-3.5 h-3.5 stroke-danger shrink-0" />
+                <AlertTriangle className="size-3.5 stroke-danger shrink-0" />
                 <span className="text-sm text-danger">
                   {error ? resolveErrorMessage(t, error) : t(($) => $.properties.failed)}
                 </span>
@@ -280,7 +280,7 @@ const MetadataRow = ({ label, value, actionLabel, onAction }: MetadataRowProps) 
         className="group flex items-center gap-1 min-w-0 bg-transparent border-none p-0 text-sm text-text text-left rounded focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-2 hover:text-accent transition-colors"
       >
         <span className="truncate">{value}</span>
-        <PenLine className="w-3 h-3 shrink-0 text-text-muted group-hover:text-accent" />
+        <PenLine className="size-3 shrink-0 text-text-muted group-hover:text-accent" />
       </button>
     ) : (
       <span className="text-sm text-text truncate" title={value}>
