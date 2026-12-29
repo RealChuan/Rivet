@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FILE_FORMAT_REGISTRY } from '../constants/file-format.js'
 import { FILE_KIND, FILE_KIND_ORDER } from '../constants/file-kind.js'
 import { FILE_TYPE } from '../constants/ui.js'
 import { fileKindOf, fileKindOfName, isFileKind } from './file-kind.js'
@@ -16,9 +17,9 @@ describe('file kind utils', () => {
     expect(fileKindOfName('report.xlsx')).toBe(FILE_KIND.SPREADSHEET)
     expect(fileKindOfName('deck.pptx')).toBe(FILE_KIND.PRESENTATION)
     expect(fileKindOfName('main.tsx')).toBe(FILE_KIND.CODE)
-    expect(fileKindOfName('config.yaml')).toBe(FILE_KIND.DATA)
-    expect(fileKindOfName('dump.sqlite')).toBe(FILE_KIND.DATABASE)
-    expect(fileKindOfName('id_rsa.pem')).toBe(FILE_KIND.KEY)
+    expect(fileKindOfName('config.yaml')).toBe(FILE_KIND.DOCUMENT)
+    expect(fileKindOfName('dump.sqlite')).toBe(FILE_KIND.OTHER)
+    expect(fileKindOfName('id_rsa.pem')).toBe(FILE_KIND.OTHER)
     expect(fileKindOfName('notes.txt')).toBe(FILE_KIND.DOCUMENT)
     expect(fileKindOfName('manual.pdf')).toBe(FILE_KIND.PDF)
     expect(fileKindOfName('setup.exe')).toBe(FILE_KIND.EXECUTABLE)
@@ -28,8 +29,8 @@ describe('file kind utils', () => {
   })
 
   it('prefers conventional file names over extensions', () => {
-    expect(fileKindOfName('.gitignore')).toBe(FILE_KIND.DATA)
-    expect(fileKindOfName('.env')).toBe(FILE_KIND.DATA)
+    expect(fileKindOfName('.gitignore')).toBe(FILE_KIND.DOCUMENT)
+    expect(fileKindOfName('.env')).toBe(FILE_KIND.DOCUMENT)
     expect(fileKindOfName('Dockerfile')).toBe(FILE_KIND.CODE)
     expect(fileKindOfName('README')).toBe(FILE_KIND.DOCUMENT)
   })
@@ -51,6 +52,46 @@ describe('file kind utils', () => {
     expect(imageMimeTypeOf('scan.tiff')).toBeUndefined()
     expect(fileKindOfName('clip.ts')).toBe(FILE_KIND.CODE)
     expect(playableMediaKindOf('clip.ts')).toBe('video')
+  })
+
+  it('classifies subtitles separately from playable media', () => {
+    expect(fileKindOfName('movie.srt')).toBe(FILE_KIND.SUBTITLE)
+    expect(fileKindOfName('movie.ASS')).toBe(FILE_KIND.SUBTITLE)
+    expect(playableMediaKindOf('movie.srt')).toBeUndefined()
+  })
+
+  it('keeps image extensions owned by the image viewer', () => {
+    const imageExtensions = Object.entries(FILE_FORMAT_REGISTRY)
+      .filter(([, format]) => format.kind === FILE_KIND.IMAGE)
+      .map(([extension, format]) => {
+        expect(format.playableMedia).toBeUndefined()
+        return extension
+      })
+    expect(imageExtensions.length).toBeGreaterThan(0)
+    for (const extension of imageExtensions) {
+      expect(fileKindOfName(`photo.${extension}`)).toBe(FILE_KIND.IMAGE)
+    }
+    expect(imageExtensions).toContain('png')
+  })
+
+  it('splits executables, packages, disk images and shortcuts across platforms', () => {
+    expect(fileKindOfName('setup.exe')).toBe(FILE_KIND.EXECUTABLE)
+    expect(fileKindOfName('driver.msi')).toBe(FILE_KIND.PACKAGE)
+    expect(fileKindOfName('app.deb')).toBe(FILE_KIND.PACKAGE)
+    expect(fileKindOfName('app.apk')).toBe(FILE_KIND.PACKAGE)
+    expect(fileKindOfName('disk.iso')).toBe(FILE_KIND.DISK_IMAGE)
+    expect(fileKindOfName('disk.vmdk')).toBe(FILE_KIND.DISK_IMAGE)
+    expect(fileKindOfName('launcher.desktop')).toBe(FILE_KIND.SHORTCUT)
+    expect(fileKindOfName('shortcut.lnk')).toBe(FILE_KIND.SHORTCUT)
+    expect(fileKindOfName('bookmark.webloc')).toBe(FILE_KIND.SHORTCUT)
+  })
+
+  it('covers additional fonts, office files and code extensions', () => {
+    expect(fileKindOfName('font.ttc')).toBe(FILE_KIND.FONT)
+    expect(fileKindOfName('page.pages')).toBe(FILE_KIND.DOCUMENT)
+    expect(fileKindOfName('sheet.numbers')).toBe(FILE_KIND.SPREADSHEET)
+    expect(fileKindOfName('main.zig')).toBe(FILE_KIND.CODE)
+    expect(fileKindOfName('schema.graphql')).toBe(FILE_KIND.CODE)
   })
 
   it('orders every kind and puts directory first', () => {

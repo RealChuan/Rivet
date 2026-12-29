@@ -139,7 +139,7 @@ export const FileView = ({
 
   const { actualColumnWidths, handleResizeStart, containerRef, resetColumnWidths } =
     useColumnResizing({ isSftp })
-  const { play: playMedia } = usePlayerPlayback(sessionId)
+  const { play: playMedia } = usePlayerPlayback(sessionId, connection?.protocol)
   const { handleDoubleClick, handleParentDirectory } = useDirectoryNavigation(
     sessionId,
     currentPath,
@@ -562,6 +562,7 @@ export const FileView = ({
           currentPath={currentPath}
           listState={listState}
           copyMove={copyMove}
+          protocol={connection?.protocol}
           isSftp={isSftp}
           isS3={isS3}
           imageViewerFiles={viewableImages}

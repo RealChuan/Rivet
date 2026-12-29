@@ -72,20 +72,26 @@ export const MaintenanceSection = () => {
     <div>
       <p className="text-xs/relaxed text-text-muted">{t(($) => $.settings.cache.hint)}</p>
       <div className="mt-3 flex flex-col divide-y divide-border">
-        <SettingsRow
-          label={t(($) => $.settings.log.dir)}
-          description={<span className="font-mono text-2xs">{logDir || '-'}</span>}
-        >
-          <Button
-            variant="secondary"
-            className={ACTION_CLASS}
-            onClick={() => void handleOpen()}
-            data-testid="settings-open-log-dir"
+        <div className="flex flex-col gap-1.5 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-text">{t(($) => $.settings.log.dir)}</span>
+            <Button
+              variant="secondary"
+              className={ACTION_CLASS}
+              onClick={() => void handleOpen()}
+              data-testid="settings-open-log-dir"
+            >
+              <FolderOpen className="size-3.5" />
+              {t(($) => $.settings.log.open)}
+            </Button>
+          </div>
+          <p
+            data-testid="settings-log-dir"
+            className="font-mono text-2xs text-text-muted break-all"
           >
-            <FolderOpen className="size-3.5" />
-            {t(($) => $.settings.log.open)}
-          </Button>
-        </SettingsRow>
+            {logDir || '-'}
+          </p>
+        </div>
 
         <SettingsRow
           label={t(($) => $.settings.cache.size)}

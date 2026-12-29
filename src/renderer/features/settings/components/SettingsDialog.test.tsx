@@ -48,26 +48,28 @@ describe('SettingsDialog', () => {
     expect(screen.getByText('settings.general')).not.toBeNull()
     expect(screen.getByText('settings.appearance.title')).not.toBeNull()
     expect(screen.getByText('settings.transfer')).not.toBeNull()
-    expect(screen.getByText('settings.files')).not.toBeNull()
-    expect(screen.getByText('settings.terminal')).not.toBeNull()
     expect(screen.getByText('settings.playback')).not.toBeNull()
     expect(screen.getByText('settings.maintenance')).not.toBeNull()
+    expect(screen.queryByText('settings.files')).toBeNull()
+    expect(screen.queryByText('settings.terminal')).toBeNull()
   })
 
-  it('默认落在通用分区', () => {
+  it('默认落在通用分区并同时展示隐藏文件开关', () => {
     render(<SettingsDialog open onClose={vi.fn()} />)
 
     expect(screen.getByTestId('close-behavior')).not.toBeNull()
+    expect(screen.getByText('settings.hiddenFiles.label')).not.toBeNull()
     expect(screen.queryByTestId('upload-concurrency')).toBeNull()
   })
 
-  it('切到外观分区展示基础字体与最小字号设置', async () => {
+  it('切到外观分区展示基础字体、最小字号与终端字号设置', async () => {
     render(<SettingsDialog open onClose={vi.fn()} />)
 
     await userEvent.click(screen.getByText('settings.appearance.title'))
 
     expect(screen.getByTestId('font-family')).not.toBeNull()
     expect(screen.getByTestId('min-font-size')).not.toBeNull()
+    expect(screen.getByTestId('terminal-font-size')).not.toBeNull()
     expect(screen.queryByTestId('close-behavior')).toBeNull()
   })
 
@@ -111,15 +113,6 @@ describe('SettingsDialog', () => {
     render(<SettingsDialog open section="playback" onClose={vi.fn()} />)
 
     expect(screen.getByTestId('mpv-path')).not.toBeNull()
-  })
-
-  it('切到文件分区展示隐藏文件开关', async () => {
-    render(<SettingsDialog open onClose={vi.fn()} />)
-
-    await userEvent.click(screen.getByText('settings.files'))
-
-    expect(screen.getByText('settings.hiddenFiles.label')).not.toBeNull()
-    expect(screen.queryByTestId('upload-concurrency')).toBeNull()
   })
 
   it('切到维护分区展示日志位置与缓存大小', async () => {

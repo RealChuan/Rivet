@@ -70,6 +70,7 @@ export function initializeSettings(baseDir: string): void {
       player: {
         mpv: { path: '', args: [] },
         vlc: { path: '', args: [] },
+        potplayer: { path: '', args: [] },
       },
       connectionSortOrder: SORT_ORDER.NONE,
       bookmarks: {},
@@ -202,6 +203,7 @@ export function setPlayerSettings(value: PlayerSettings): Result<void, ErrorInfo
       player: {
         mpv: normalizePlayerConfig(value.mpv),
         vlc: normalizePlayerConfig(value.vlc),
+        potplayer: normalizePlayerConfig(value.potplayer),
       },
     }))
     return ok(undefined)

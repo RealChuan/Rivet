@@ -43,6 +43,7 @@ function settings(overrides: Partial<PlayerSettings> = {}): PlayerSettings {
   return {
     mpv: { path: 'C:/mpv/mpv.exe', args: [] },
     vlc: { path: 'C:/vlc/vlc.exe', args: [] },
+    potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: [] },
     ...overrides,
   }
 }
@@ -381,6 +382,72 @@ describe('player service', () => {
       code: ERROR_CODE.PLAYER_LAUNCH_FAILED,
     })
     expect(launch).not.toHaveBeenCalled()
+  })
+
+  it('rejects potplayer for sftp and smb sessions', async () => {
+    const launch = vi.fn(() => Promise.resolve(createMockHandle().handle))
+    const sftpService = createPlayerService(
+      makeDeps({
+        launch,
+        getSettings: () =>
+          settings({ potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: [] } }),
+        getSession: () => ({ config: sftpConfig, isClosing: false }),
+        getCredentials: () => privateKeyCredentials,
+      }),
+    )
+    await expect(sftpService.play('potplayer', 's1', ['/a.mp4'], '/a.mp4')).rejects.toMatchObject({
+      code: ERROR_CODE.PLAYER_PROTOCOL_UNSUPPORTED,
+    })
+
+    const smbConfig: ConnectionConfig = {
+      id: 'c3',
+      name: 'smb',
+      protocol: 'smb',
+      host: 'nas.example.com',
+      port: 445,
+      username: 'bob',
+      share: 'videos',
+    }
+    const smbService = createPlayerService(
+      makeDeps({
+        launch,
+        getSettings: () =>
+          settings({ potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: [] } }),
+        getSession: () => ({ config: smbConfig, isClosing: false }),
+        getCredentials: () => ({ kind: 'password', username: 'bob', password: 'pw' }),
+      }),
+    )
+    await expect(smbService.play('potplayer', 's1', ['/a.mp4'], '/a.mp4')).rejects.toMatchObject({
+      code: ERROR_CODE.PLAYER_PROTOCOL_UNSUPPORTED,
+    })
+    expect(launch).not.toHaveBeenCalled()
+  })
+
+  it('launches potplayer for s3 with a hoisted m3u playlist and new instance flag', async () => {
+    let capturedArgs: readonly string[] | undefined
+    const launch = vi.fn((_executable: string, args: readonly string[]) => {
+      capturedArgs = args
+      return Promise.resolve(createMockHandle().handle)
+    })
+    const service = createPlayerService(
+      makeDeps({
+        launch,
+        getSettings: () =>
+          settings({
+            potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
+          }),
+      }),
+    )
+
+    await service.play('potplayer', 's1', ['/a.mp4', '/b.mp4'], '/b.mp4')
+
+    expect(launch.mock.calls[0]?.[0]).toBe('C:/PotPlayer/PotPlayerMini64.exe')
+    const playlistPath = capturedArgs?.[0] ?? ''
+    expect(playlistPath.endsWith('.m3u')).toBe(true)
+    expect(await readFile(playlistPath, 'utf8')).toBe(
+      '#EXTM3U\nhttps://s3.example/b.mp4?signed=1\nhttps://s3.example/a.mp4?signed=1\n',
+    )
+    expect(capturedArgs).toEqual([playlistPath, '/volume=80', '/new'])
   })
 
   it('returns a neutral copyable address without requiring player settings', async () => {

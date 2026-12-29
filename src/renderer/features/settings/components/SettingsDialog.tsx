@@ -1,15 +1,13 @@
 import { Settings } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SETTINGS_SECTION, type SettingsSection } from '@shared/constants/index.js'
 import { Button, GlassDialog } from '../../../components/ui/index.js'
 import { cn } from '../../../utils/index.js'
 import AppearanceSection from './AppearanceSection.js'
-import FilesSection from './FilesSection.js'
 import GeneralSection from './GeneralSection.js'
 import MaintenanceSection from './MaintenanceSection.js'
 import PlaybackSection from './PlaybackSection.js'
-import TerminalSection from './TerminalSection.js'
 import TransferSection from './TransferSection.js'
 
 interface SettingsDialogProps {
@@ -19,22 +17,26 @@ interface SettingsDialogProps {
 }
 
 /**
- * 应用设置：顶部标签切换分区，内容占满剩余高度并自行滚动。
- * 分区少的时候标签比侧边导航省空间；窗口可右下角拉伸，后续加条目不用重排。
+ * 应用设置：左侧分区导航切换内容，内容区独立滚动。
+ * 分区条目按内容合并，只有单一项的设置不单独占一个入口；窗口可右下角拉伸。
  */
 export const SettingsDialog = ({ open, onClose, section }: SettingsDialogProps) => {
   const { t } = useTranslation()
   const [active, setActive] = useState<SettingsSection>(section ?? SETTINGS_SECTION.GENERAL)
+  const contentRef = useRef<HTMLDivElement>(null)
 
   const sections = [
     { id: SETTINGS_SECTION.GENERAL, label: t(($) => $.settings.general) },
     { id: SETTINGS_SECTION.APPEARANCE, label: t(($) => $.settings.appearance.title) },
     { id: SETTINGS_SECTION.TRANSFER, label: t(($) => $.settings.transfer) },
-    { id: SETTINGS_SECTION.FILES, label: t(($) => $.settings.files) },
     { id: SETTINGS_SECTION.PLAYBACK, label: t(($) => $.settings.playback) },
-    { id: SETTINGS_SECTION.TERMINAL, label: t(($) => $.settings.terminal) },
     { id: SETTINGS_SECTION.MAINTENANCE, label: t(($) => $.settings.maintenance) },
   ] as const
+
+  const selectSection = (next: SettingsSection) => {
+    setActive(next)
+    if (contentRef.current !== null) contentRef.current.scrollTop = 0
+  }
 
   return (
     <GlassDialog
@@ -64,7 +66,7 @@ export const SettingsDialog = ({ open, onClose, section }: SettingsDialogProps) 
                 key={section.id}
                 type="button"
                 aria-current={active === section.id ? 'true' : undefined}
-                onClick={() => setActive(section.id)}
+                onClick={() => selectSection(section.id)}
                 className={cn(
                   'px-2.5 py-2 rounded-md text-left text-xs bg-transparent transition-colors',
                   active === section.id
@@ -80,13 +82,14 @@ export const SettingsDialog = ({ open, onClose, section }: SettingsDialogProps) 
           <div className="w-px bg-border shrink-0" />
 
           {/* 给滚动条留位置，gutter 固定避免切换分区时横跳 */}
-          <div className="flex-1 min-w-0 overflow-y-auto pl-1 pr-3 scrollbar-gutter-stable">
+          <div
+            ref={contentRef}
+            className="flex-1 min-w-0 overflow-y-auto pl-1 pr-3 scrollbar-gutter-stable"
+          >
             {active === SETTINGS_SECTION.GENERAL && <GeneralSection />}
             {active === SETTINGS_SECTION.APPEARANCE && <AppearanceSection />}
             {active === SETTINGS_SECTION.TRANSFER && <TransferSection />}
-            {active === SETTINGS_SECTION.FILES && <FilesSection />}
             {active === SETTINGS_SECTION.PLAYBACK && <PlaybackSection />}
-            {active === SETTINGS_SECTION.TERMINAL && <TerminalSection />}
             {active === SETTINGS_SECTION.MAINTENANCE && <MaintenanceSection />}
           </div>
         </div>

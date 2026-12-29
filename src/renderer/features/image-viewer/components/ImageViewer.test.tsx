@@ -269,7 +269,7 @@ describe('ImageViewer', () => {
     await flushEffects()
     expect(getThumbnail.mock.calls.length).toBeLessThanOrEqual(2)
 
-    strip.scrollLeft = 80 * 68
+    strip.scrollLeft = 80 * 104
     fireEvent.scroll(strip)
     await waitFor(() =>
       expect(within(strip).getByRole('button', { name: 'photo-080.png' })).not.toBeNull(),

@@ -47,6 +47,7 @@ describe('config-facade', () => {
       value: {
         mpv: { path: '', args: [] },
         vlc: { path: '', args: [] },
+        potplayer: { path: '', args: [] },
       },
       error: null,
     })
@@ -57,6 +58,7 @@ describe('config-facade', () => {
       setConfigurationValue(STORE_KEY.PLAYER, {
         mpv: { path: '', args: 'bad' },
         vlc: { path: '', args: [] },
+        potplayer: { path: '', args: [] },
       }).success,
     ).toBe(false)
   })
@@ -66,6 +68,7 @@ describe('config-facade', () => {
       setConfigurationValue(STORE_KEY.PLAYER, {
         mpv: { path: ' /usr/bin/mpv ', args: [' --hwdec=auto-safe ', '', '  '] },
         vlc: { path: ' /usr/bin/vlc ', args: [' --no-video-title-show '] },
+        potplayer: { path: ' C:/PotPlayer/PotPlayerMini64.exe ', args: [' /volume=80 '] },
       }).success,
     ).toBe(true)
     expect(getConfigurationValue(STORE_KEY.PLAYER)).toEqual({
@@ -73,6 +76,7 @@ describe('config-facade', () => {
       value: {
         mpv: { path: '/usr/bin/mpv', args: ['--hwdec=auto-safe'] },
         vlc: { path: '/usr/bin/vlc', args: ['--no-video-title-show'] },
+        potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
       },
       error: null,
     })

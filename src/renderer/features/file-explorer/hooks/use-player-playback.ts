@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlayerSettings } from '@shared/types/index.js'
-import { STORE_KEY, TOAST_TYPE, type PlayerId } from '@shared/constants/index.js'
+import { STORE_KEY, TOAST_TYPE, type PlayerId, type ProtocolType } from '@shared/constants/index.js'
 import { configuredPlayerIds } from '@shared/utils/index.js'
 import { clipboardApi } from '../../../api/clipboard.js'
 import { configApi } from '../../../api/config.js'
@@ -18,7 +18,10 @@ export interface PlayerPlayback {
   copyAddress: (path: string) => Promise<void>
 }
 
-export function usePlayerPlayback(sessionId: string): PlayerPlayback {
+export function usePlayerPlayback(
+  sessionId: string,
+  protocol: ProtocolType | undefined,
+): PlayerPlayback {
   const { t } = useTranslation()
   const addToast = useUiStore((state) => state.addToast)
   const [configuredPlayers, setConfiguredPlayers] = useState<readonly PlayerId[]>([])
@@ -26,11 +29,11 @@ export function usePlayerPlayback(sessionId: string): PlayerPlayback {
   const refreshConfiguredPlayers = useCallback(async (): Promise<void> => {
     try {
       const settings = await configApi.get<PlayerSettings>(STORE_KEY.PLAYER)
-      setConfiguredPlayers(configuredPlayerIds(settings, getPlatform()))
+      setConfiguredPlayers(configuredPlayerIds(settings, getPlatform(), protocol))
     } catch {
       setConfiguredPlayers([])
     }
-  }, [])
+  }, [protocol])
 
   const playWithPlayer = useCallback(
     async (playerId: PlayerId, paths: readonly string[], startPath: string): Promise<void> => {
@@ -47,14 +50,16 @@ export function usePlayerPlayback(sessionId: string): PlayerPlayback {
     async (paths: readonly string[], startPath: string): Promise<void> => {
       try {
         const settings = await configApi.get<PlayerSettings>(STORE_KEY.PLAYER)
-        const ids = configuredPlayerIds(settings, getPlatform())
+        const platformConfigured = configuredPlayerIds(settings, getPlatform())
+        const ids = configuredPlayerIds(settings, getPlatform(), protocol)
         setConfiguredPlayers(ids)
         const playerId = ids[0]
         if (playerId === undefined) {
-          addToast({
-            type: TOAST_TYPE.ERROR,
-            message: t(($) => $.errors.PLAYER_NOT_CONFIGURED),
-          })
+          const message =
+            platformConfigured.length > 0
+              ? t(($) => $.errors.PLAYER_PROTOCOL_UNSUPPORTED)
+              : t(($) => $.errors.PLAYER_NOT_CONFIGURED)
+          addToast({ type: TOAST_TYPE.ERROR, message })
           return
         }
         await playWithPlayer(playerId, paths, startPath)
@@ -62,7 +67,7 @@ export function usePlayerPlayback(sessionId: string): PlayerPlayback {
         addToast({ type: TOAST_TYPE.ERROR, message: resolveErrorMessage(t, error) })
       }
     },
-    [addToast, playWithPlayer, t],
+    [addToast, playWithPlayer, protocol, t],
   )
 
   const copyAddress = useCallback(

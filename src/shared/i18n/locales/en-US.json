@@ -190,6 +190,7 @@
       "PING_ERROR": "Connection check failed",
       "PLAYER_LAUNCH_FAILED": "Failed to launch the player",
       "PLAYER_NOT_CONFIGURED": "No player executable path is configured. Configure one in Settings.",
+      "PLAYER_PROTOCOL_UNSUPPORTED": "This player does not support the connection protocol. Choose a different player.",
       "RENAME_ABORTED": "Rename was cancelled",
       "RENAME_ERROR": "Rename failed",
       "RENAME_TIMEOUT": "Rename timed out",
@@ -279,18 +280,19 @@
       "archive": "Archive",
       "audio": "Audio",
       "code": "Code",
-      "data": "Data",
-      "database": "Database",
       "directory": "Folder",
+      "diskImage": "Disk Image",
       "document": "Document",
       "executable": "Executable",
       "font": "Font",
       "image": "Image",
-      "key": "Key & Cert",
       "other": "Other",
+      "package": "Package",
       "pdf": "PDF Document",
       "presentation": "Presentation",
+      "shortcut": "Shortcut",
       "spreadsheet": "Spreadsheet",
+      "subtitle": "Subtitle",
       "video": "Video"
     },
     "hostKey": {
@@ -430,7 +432,6 @@
         "quit": "Quit app",
         "tray": "Minimize to tray"
       },
-      "files": "Files",
       "general": "General",
       "hiddenFiles": {
         "hint": "Files and folders whose name starts with a dot",
@@ -444,16 +445,17 @@
       "open": "Settings",
       "playback": "Playback",
       "playerArgs": {
-        "hint": "One argument per line, passed directly to {{player}}; your {{player}} configuration still applies.",
-        "label": "{{player}} additional arguments"
+        "hint": "One argument per line; your player configuration still applies.",
+        "label": "Additional arguments"
       },
       "playerPath": {
         "browse": "Browse",
-        "hint": "Local {{player}} binary; when empty the player is hidden from the context menu.",
-        "label": "{{player}} executable path",
-        "placeholder": "Enter or browse for the {{player}} executable"
+        "label": "Executable path",
+        "placeholder": "Enter or browse for an executable"
       },
-      "terminal": "Terminal",
+      "playerProtocols": {
+        "hint": "Supported protocols: {{protocols}}"
+      },
       "terminalFontSize": {
         "hint": "Affects the terminal only; the file list keeps its own size.",
         "label": "Terminal font size"

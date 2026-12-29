@@ -38,7 +38,7 @@ Rivet 是一个跨平台（Windows / macOS / Linux）的远程服务器桌面文
 ### 查看
 
 - 图片查看：全窗查看当前目录图片，支持缩放、旋转、相册联系表、胶片条、图片信息、另存为与删除。
-- 音视频播放：调用本机 mpv / vlc 播放远端音视频；设置页按播放器分别配置路径与附加参数，右键“播放方式”只列出已配置的播放器，一次载入当前已获取列表；播放地址可复制后自行编辑；播放器启动后快速异常退出时，Rivet 弹窗展示其完整命令行输出。
+- 音视频播放：调用本机 mpv / vlc 播放远端音视频，Windows 另支持 PotPlayer（仅 WebDAV / S3）；设置页按播放器分别配置路径与附加参数并标明支持的协议，右键“播放方式”只列出当前平台、当前连接协议下已配置的播放器，一次载入当前已获取列表；播放地址可复制后自行编辑；播放器启动后快速异常退出时，Rivet 弹窗展示其完整命令行输出。
 
 ### 传输
 
@@ -80,13 +80,13 @@ Rivet 是一个跨平台（Windows / macOS / Linux）的远程服务器桌面文
 
 ## 技术栈
 
-| 层   | 选型                                                                                        |
-| ---- | ------------------------------------------------------------------------------------------- |
-| 桌面 | Electron、electron-forge                                                                    |
-| 界面 | React、TypeScript、Vite、Tailwind CSS、radix-ui、Zustand、TanStack Query / Virtual、i18next |
-| 协议 | ssh2、undici、fast-xml-parser、v9u-smb2、@aws-sdk/client-s3 与 s3-request-presigner         |
-| 播放 | 用户本机播放器（mpv / vlc，外部进程，应用不内置、不代理解码与网络）                         |
-| 日志 | electron-log（按天 + 按大小滚动）                                                           |
+| 层   | 选型                                                                                          |
+| ---- | --------------------------------------------------------------------------------------------- |
+| 桌面 | Electron、electron-forge                                                                      |
+| 界面 | React、TypeScript、Vite、Tailwind CSS、radix-ui、Zustand、TanStack Query / Virtual、i18next   |
+| 协议 | ssh2、undici、fast-xml-parser、v9u-smb2、@aws-sdk/client-s3 与 s3-request-presigner           |
+| 播放 | 用户本机播放器（mpv / vlc；Windows 另支持 PotPlayer，外部进程，应用不内置、不代理解码与网络） |
+| 日志 | electron-log（按天 + 按大小滚动）                                                             |
 
 ## 开发
 

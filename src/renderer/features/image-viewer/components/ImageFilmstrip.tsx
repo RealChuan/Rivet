@@ -26,8 +26,8 @@ interface ImageFilmstripItemProps {
 }
 
 const FILMSTRIP_PADDING = 12
-const FILMSTRIP_ITEM_WIDTH = 64
-const FILMSTRIP_ITEM_GAP = 4
+const FILMSTRIP_ITEM_WIDTH = 96
+const FILMSTRIP_ITEM_GAP = 8
 const FILMSTRIP_ITEM_STRIDE = FILMSTRIP_ITEM_WIDTH + FILMSTRIP_ITEM_GAP
 const FILMSTRIP_OVERSCAN_ITEMS = 3
 const FILMSTRIP_FALLBACK_WIDTH = 960
@@ -46,7 +46,7 @@ const ImageFilmstripItem = ({
 
   return (
     <li
-      className="absolute top-0 h-12"
+      className="absolute top-0 h-18"
       style={{ left: index * FILMSTRIP_ITEM_STRIDE, width: FILMSTRIP_ITEM_WIDTH }}
     >
       <button
@@ -58,7 +58,7 @@ const ImageFilmstripItem = ({
         title={file.name}
         onClick={() => onSelect(index)}
         className={cn(
-          'relative flex h-12 w-16 items-center justify-center overflow-hidden rounded-sm border bg-bg-secondary',
+          'relative flex h-18 w-24 items-center justify-center overflow-hidden rounded-sm border bg-bg-secondary',
           'transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2',
           'focus-visible:outline-focus-ring',
           active
@@ -79,7 +79,7 @@ const ImageFilmstripItem = ({
         <span
           data-testid="image-filmstrip-number"
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-0.5 right-0.5 rounded-sm bg-black/65 px-1 text-2xs/4 font-medium tabular-nums text-white"
+          className="pointer-events-none absolute bottom-0.5 right-0.5 rounded-sm bg-black/65 px-1 text-xs/4 font-medium tabular-nums text-white"
         >
           {String(index + 1).padStart(2, '0')}
         </span>
@@ -158,10 +158,10 @@ export const ImageFilmstrip = ({
       ref={stripRef}
       data-testid="image-filmstrip"
       onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}
-      className="flex h-16 shrink-0 items-center overflow-x-auto border-t border-border bg-glass-bg px-3 scrollbar-none [&::-webkit-scrollbar]:hidden"
+      className="flex h-24 shrink-0 items-center overflow-x-auto border-t border-border bg-glass-bg px-3 scrollbar-none [&::-webkit-scrollbar]:hidden"
     >
       <ul
-        className="relative h-12 shrink-0"
+        className="relative h-18 shrink-0"
         style={{ width: trackWidth }}
         aria-label={t(($) => $.imageViewer.listTitle)}
       >

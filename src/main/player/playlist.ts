@@ -1,9 +1,20 @@
 import crypto from 'node:crypto'
 import { readdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import type { PlayAddress } from './types.js'
 
 export const PLAYER_PLAYLIST_PREFIX = 'rivet-player-'
 export const PLAYER_PLAYLIST_SUFFIX = '.m3u'
+
+/** 标准 M3U 列表；没有起始索引参数的播放器需把起始项移到首位。 */
+export function buildM3uPlaylist(addresses: readonly PlayAddress[], startIndex: number): string {
+  const start = addresses[startIndex]
+  const ordered =
+    start === undefined
+      ? addresses
+      : [start, ...addresses.filter((_address, index) => index !== startIndex)]
+  return `${['#EXTM3U', ...ordered.map((address) => address.url)].join('\n')}\n`
+}
 
 export async function writePlayerPlaylist(tempDir: string, content: string): Promise<string> {
   const filePath = path.join(

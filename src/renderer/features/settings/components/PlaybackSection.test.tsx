@@ -53,6 +53,7 @@ describe('PlaybackSection', () => {
     configApiMock.get.mockResolvedValue({
       mpv: { path: 'C:/mpv/mpv.exe', args: ['--hwdec=auto-safe'] },
       vlc: { path: 'C:/vlc/vlc.exe', args: [] },
+      potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
     })
     dialogApiMock.showOpenDialog.mockResolvedValue({
       canceled: false,
@@ -93,6 +94,7 @@ describe('PlaybackSection', () => {
       expect(configApiMock.set).toHaveBeenCalledWith(STORE_KEY.PLAYER, {
         mpv: { path: 'C:/new/mpv.exe', args: ['--hwdec=auto-safe'] },
         vlc: { path: 'C:/vlc/vlc.exe', args: [] },
+        potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
       }),
     )
 
@@ -105,6 +107,7 @@ describe('PlaybackSection', () => {
       expect(configApiMock.set).toHaveBeenLastCalledWith(STORE_KEY.PLAYER, {
         mpv: { path: 'C:/new/mpv.exe', args: ['--vo=gpu-next', '--cache=yes'] },
         vlc: { path: 'C:/vlc/vlc.exe', args: [] },
+        potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
       }),
     )
   })
@@ -124,6 +127,67 @@ describe('PlaybackSection', () => {
     expect(configApiMock.set).toHaveBeenCalledWith(STORE_KEY.PLAYER, {
       mpv: { path: 'D:/tools/mpv.exe', args: ['--hwdec=auto-safe'] },
       vlc: { path: 'C:/vlc/vlc.exe', args: [] },
+      potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
     })
+  })
+
+  it('shows potplayer only on windows', async () => {
+    const { unmount } = render(<PlaybackSection />)
+    await waitFor(() =>
+      expect(screen.getByTestId('mpv-path')).toHaveProperty('value', 'C:/mpv/mpv.exe'),
+    )
+    expect(screen.getByRole('option', { name: 'PotPlayer' })).not.toBeNull()
+    expect(screen.getByTestId('player-protocols')).not.toBeNull()
+
+    await userEvent.selectOptions(screen.getByTestId('player-select'), 'potplayer')
+    expect(screen.getByTestId('potplayer-path')).toHaveProperty(
+      'value',
+      'C:/PotPlayer/PotPlayerMini64.exe',
+    )
+    expect(screen.getByTestId('potplayer-args')).toHaveProperty('value', '/volume=80')
+    unmount()
+
+    stubPlatform('darwin')
+    render(<PlaybackSection />)
+    await waitFor(() => expect(screen.getByTestId('mpv-path')).not.toBeNull())
+    expect(screen.queryByRole('option', { name: 'PotPlayer' })).toBeNull()
+  })
+
+  it('默认选中第一个已配置路径的播放器', async () => {
+    configApiMock.get.mockResolvedValue({
+      mpv: { path: '', args: [] },
+      vlc: { path: '', args: [] },
+      potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
+    })
+    render(<PlaybackSection />)
+
+    await waitFor(() =>
+      expect(screen.getByTestId('player-select')).toHaveProperty('value', 'potplayer'),
+    )
+    expect(screen.getByTestId('potplayer-path')).toHaveProperty(
+      'value',
+      'C:/PotPlayer/PotPlayerMini64.exe',
+    )
+  })
+
+  it('未失焦直接关闭时也会保存当前播放器编辑', async () => {
+    const { unmount } = render(<PlaybackSection />)
+    await waitFor(() =>
+      expect(screen.getByTestId('mpv-path')).toHaveProperty('value', 'C:/mpv/mpv.exe'),
+    )
+    configApiMock.set.mockClear()
+
+    const pathInput = screen.getByTestId('mpv-path')
+    await userEvent.clear(pathInput)
+    await userEvent.type(pathInput, 'C:/new/mpv.exe')
+    unmount()
+
+    await waitFor(() =>
+      expect(configApiMock.set).toHaveBeenCalledWith(STORE_KEY.PLAYER, {
+        mpv: { path: 'C:/new/mpv.exe', args: ['--hwdec=auto-safe'] },
+        vlc: { path: 'C:/vlc/vlc.exe', args: [] },
+        potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
+      }),
+    )
   })
 })

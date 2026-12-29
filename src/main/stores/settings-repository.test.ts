@@ -161,16 +161,19 @@ describe('settings-repository', () => {
     expect(getPlayerSettings()).toEqual({
       mpv: { path: '', args: [] },
       vlc: { path: '', args: [] },
+      potplayer: { path: '', args: [] },
     })
 
     setPlayerSettings({
       mpv: { path: '  C:/mpv/mpv.exe  ', args: [' --hwdec=auto-safe ', '', '  '] },
       vlc: { path: '  C:/vlc/vlc.exe  ', args: [' --no-video-title-show '] },
+      potplayer: { path: '  C:/PotPlayer/PotPlayerMini64.exe  ', args: [' /volume=80 '] },
     })
 
     expect(getPlayerSettings()).toEqual({
       mpv: { path: 'C:/mpv/mpv.exe', args: ['--hwdec=auto-safe'] },
       vlc: { path: 'C:/vlc/vlc.exe', args: ['--no-video-title-show'] },
+      potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
     })
 
     await flushSettings()
@@ -178,11 +181,13 @@ describe('settings-repository', () => {
       player: {
         mpv: { path: string; args: string[] }
         vlc: { path: string; args: string[] }
+        potplayer: { path: string; args: string[] }
       }
     }
     expect(saved.player).toEqual({
       mpv: { path: 'C:/mpv/mpv.exe', args: ['--hwdec=auto-safe'] },
       vlc: { path: 'C:/vlc/vlc.exe', args: ['--no-video-title-show'] },
+      potplayer: { path: 'C:/PotPlayer/PotPlayerMini64.exe', args: ['/volume=80'] },
     })
   })
 

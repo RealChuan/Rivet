@@ -1,4 +1,5 @@
 import type { ExternalPlayerBackend, PlayAddress, PlayAddressHint } from '../types.js'
+import { buildM3uPlaylist } from '../playlist.js'
 
 /** 保证每次播放都是独立实例，退出事件与临时列表清理才可对应。 */
 export const VLC_STRUCTURAL_ARGS = [
@@ -39,21 +40,12 @@ export function buildVlcArgs(
 }
 
 /** vlc 没有起始索引参数：把起始项移到第一位，其余项保持相对顺序。 */
-export function buildVlcPlaylist(addresses: readonly PlayAddress[], startIndex: number): string {
-  const start = addresses[startIndex]
-  const ordered =
-    start === undefined
-      ? addresses
-      : [start, ...addresses.filter((_address, index) => index !== startIndex)]
-  return `${['#EXTM3U', ...ordered.map((address) => address.url)].join('\n')}\n`
-}
-
 export const vlcBackend: ExternalPlayerBackend = {
   id: 'vlc',
   output: 'file',
 
   buildPlaylist(addresses, startIndex) {
-    return { content: buildVlcPlaylist(addresses, startIndex) }
+    return { content: buildM3uPlaylist(addresses, startIndex) }
   },
 
   buildArgs({ userArgs, addresses, playlistPath, outputLogPath }) {

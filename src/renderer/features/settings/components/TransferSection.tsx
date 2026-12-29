@@ -1,4 +1,4 @@
-import type React from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TRANSFER_CONFIG } from '@shared/constants/transfer.js'
 import Input from '../../../components/ui/Input.js'
@@ -45,21 +45,39 @@ interface SpeedFieldProps {
   onChange: (bytesPerSecond: number) => void
 }
 
-/** 只在失焦/回车时提交：逐字符上报会把 1024 中间的 1、10、102 当成限速。 */
+/** 只在失焦/回车/卸载时提交：逐字符上报会把 1024 中间的 1、10、102 当成限速。 */
 const SpeedField = ({ testId, label, value, onChange }: SpeedFieldProps) => {
+  const rawRef = useRef(toKbText(value))
+  const valueRef = useRef(value)
+  const onChangeRef = useRef(onChange)
+
+  useEffect(() => {
+    valueRef.current = value
+    onChangeRef.current = onChange
+  })
+
+  useEffect(() => {
+    return () => {
+      const parsed = parseKbText(rawRef.current)
+      if (parsed !== null && parsed !== valueRef.current) onChangeRef.current(parsed)
+    }
+  }, [])
+
   const commit = (input: { value: string }): void => {
     const parsed = parseKbText(input.value)
     if (parsed === null) {
-      input.value = toKbText(value)
+      input.value = toKbText(valueRef.current)
+      rawRef.current = input.value
       return
     }
 
     input.value = toKbText(parsed)
-    onChange(parsed)
+    rawRef.current = input.value
+    onChangeRef.current(parsed)
   }
 
   return (
-    <div className="relative w-24">
+    <div className="relative">
       <Input
         type="number"
         min={0}
@@ -68,6 +86,9 @@ const SpeedField = ({ testId, label, value, onChange }: SpeedFieldProps) => {
         data-testid={testId}
         aria-label={label}
         defaultValue={toKbText(value)}
+        onInput={(event) => {
+          rawRef.current = event.currentTarget.value
+        }}
         onBlur={(event) => commit(event.currentTarget)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') commit(event.currentTarget)
@@ -81,19 +102,7 @@ const SpeedField = ({ testId, label, value, onChange }: SpeedFieldProps) => {
   )
 }
 
-interface DirectionCellProps {
-  caption: string
-  children: React.ReactNode
-}
-
-const DirectionCell = ({ caption, children }: DirectionCellProps) => (
-  <div className="flex items-center gap-2">
-    <span className="text-xs text-text-muted">{caption}</span>
-    {children}
-  </div>
-)
-
-/** 传输分区：一行并发、一行限速，每行左右各一个方向。 */
+/** 传输分区：按方向分列，每行一个设置，避免逐行重复方向说明。 */
 export const TransferSection = () => {
   const { t } = useTranslation()
   const maxUploadConcurrency = useTransferStore((state) => state.maxUploadConcurrency)
@@ -119,86 +128,69 @@ export const TransferSection = () => {
 
   const uploadLabel = t(($) => $.transfer.upload)
   const downloadLabel = t(($) => $.transfer.download)
+  const concurrencyLabel = t(($) => $.settings.transferGroup.concurrency)
+  const folderConcurrencyLabel = t(($) => $.settings.transferGroup.folderConcurrency)
+  const speedLabel = t(($) => $.settings.transferGroup.speed)
 
   return (
     <div className="flex flex-col">
+      <div className="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-x-3 pt-3 pb-1.5 text-xs text-text-muted">
+        <span aria-hidden="true" />
+        <span className="px-3">{uploadLabel}</span>
+        <span className="px-3">{downloadLabel}</span>
+      </div>
+
       <div className="flex flex-col divide-y divide-border">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-          <span className="text-xs text-text">
-            {t(($) => $.settings.transferGroup.concurrency)}
-          </span>
-          <div className="flex items-center gap-3">
-            <DirectionCell caption={uploadLabel}>
-              <Select
-                testId="upload-concurrency"
-                ariaLabel={uploadLabel}
-                value={String(maxUploadConcurrency)}
-                onChange={(value) => setMaxUploadConcurrency(Number.parseInt(value, 10))}
-                options={CONCURRENCY_OPTIONS}
-                className="w-24"
-              />
-            </DirectionCell>
-            <DirectionCell caption={downloadLabel}>
-              <Select
-                testId="download-concurrency"
-                ariaLabel={downloadLabel}
-                value={String(maxDownloadConcurrency)}
-                onChange={(value) => setMaxDownloadConcurrency(Number.parseInt(value, 10))}
-                options={CONCURRENCY_OPTIONS}
-                className="w-24"
-              />
-            </DirectionCell>
-          </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-x-3 py-3">
+          <span className="text-xs text-text">{concurrencyLabel}</span>
+          <Select
+            testId="upload-concurrency"
+            ariaLabel={`${concurrencyLabel} ${uploadLabel}`}
+            value={String(maxUploadConcurrency)}
+            onChange={(value) => setMaxUploadConcurrency(Number.parseInt(value, 10))}
+            options={CONCURRENCY_OPTIONS}
+          />
+          <Select
+            testId="download-concurrency"
+            ariaLabel={`${concurrencyLabel} ${downloadLabel}`}
+            value={String(maxDownloadConcurrency)}
+            onChange={(value) => setMaxDownloadConcurrency(Number.parseInt(value, 10))}
+            options={CONCURRENCY_OPTIONS}
+          />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-          <span className="text-xs text-text">
-            {t(($) => $.settings.transferGroup.folderConcurrency)}
-          </span>
-          <div className="flex items-center gap-3">
-            <DirectionCell caption={uploadLabel}>
-              <Select
-                testId="upload-folder-concurrency"
-                ariaLabel={uploadLabel}
-                value={String(maxUploadFolderConcurrency)}
-                onChange={(value) => setMaxUploadFolderConcurrency(Number.parseInt(value, 10))}
-                options={FOLDER_CONCURRENCY_OPTIONS}
-                className="w-24"
-              />
-            </DirectionCell>
-            <DirectionCell caption={downloadLabel}>
-              <Select
-                testId="download-folder-concurrency"
-                ariaLabel={downloadLabel}
-                value={String(maxDownloadFolderConcurrency)}
-                onChange={(value) => setMaxDownloadFolderConcurrency(Number.parseInt(value, 10))}
-                options={FOLDER_CONCURRENCY_OPTIONS}
-                className="w-24"
-              />
-            </DirectionCell>
-          </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-x-3 py-3">
+          <span className="text-xs text-text">{folderConcurrencyLabel}</span>
+          <Select
+            testId="upload-folder-concurrency"
+            ariaLabel={`${folderConcurrencyLabel} ${uploadLabel}`}
+            value={String(maxUploadFolderConcurrency)}
+            onChange={(value) => setMaxUploadFolderConcurrency(Number.parseInt(value, 10))}
+            options={FOLDER_CONCURRENCY_OPTIONS}
+          />
+          <Select
+            testId="download-folder-concurrency"
+            ariaLabel={`${folderConcurrencyLabel} ${downloadLabel}`}
+            value={String(maxDownloadFolderConcurrency)}
+            onChange={(value) => setMaxDownloadFolderConcurrency(Number.parseInt(value, 10))}
+            options={FOLDER_CONCURRENCY_OPTIONS}
+          />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-          <span className="text-xs text-text">{t(($) => $.settings.transferGroup.speed)}</span>
-          <div className="flex items-center gap-3">
-            <DirectionCell caption={uploadLabel}>
-              <SpeedField
-                testId="upload-speed-limit"
-                label={uploadLabel}
-                value={maxUploadBytesPerSecond}
-                onChange={setMaxUploadBytesPerSecond}
-              />
-            </DirectionCell>
-            <DirectionCell caption={downloadLabel}>
-              <SpeedField
-                testId="download-speed-limit"
-                label={downloadLabel}
-                value={maxDownloadBytesPerSecond}
-                onChange={setMaxDownloadBytesPerSecond}
-              />
-            </DirectionCell>
-          </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_6rem_6rem] items-center gap-x-3 py-3">
+          <span className="text-xs text-text">{speedLabel}</span>
+          <SpeedField
+            testId="upload-speed-limit"
+            label={`${speedLabel} ${uploadLabel}`}
+            value={maxUploadBytesPerSecond}
+            onChange={setMaxUploadBytesPerSecond}
+          />
+          <SpeedField
+            testId="download-speed-limit"
+            label={`${speedLabel} ${downloadLabel}`}
+            value={maxDownloadBytesPerSecond}
+            onChange={setMaxDownloadBytesPerSecond}
+          />
         </div>
       </div>
 

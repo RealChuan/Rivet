@@ -62,9 +62,7 @@ export const SETTINGS_SECTION = {
   GENERAL: 'general',
   APPEARANCE: 'appearance',
   TRANSFER: 'transfer',
-  FILES: 'files',
   PLAYBACK: 'playback',
-  TERMINAL: 'terminal',
   MAINTENANCE: 'maintenance',
 } as const
 

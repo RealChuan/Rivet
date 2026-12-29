@@ -61,6 +61,7 @@ const ERROR_SELECTORS: Record<ErrorCode, ErrorSelector> = {
   PING_ERROR: (t) => t(($) => $.errors.PING_ERROR),
   PLAYER_LAUNCH_FAILED: (t) => t(($) => $.errors.PLAYER_LAUNCH_FAILED),
   PLAYER_NOT_CONFIGURED: (t) => t(($) => $.errors.PLAYER_NOT_CONFIGURED),
+  PLAYER_PROTOCOL_UNSUPPORTED: (t) => t(($) => $.errors.PLAYER_PROTOCOL_UNSUPPORTED),
   RENAME_ABORTED: (t) => t(($) => $.errors.RENAME_ABORTED),
   RENAME_ERROR: (t) => t(($) => $.errors.RENAME_ERROR),
   RENAME_TIMEOUT: (t) => t(($) => $.errors.RENAME_TIMEOUT),

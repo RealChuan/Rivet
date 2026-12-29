@@ -99,6 +99,7 @@ const playerConfigSchema = z.object({
 export const playerSettingsSchema = z.object({
   mpv: playerConfigSchema,
   vlc: playerConfigSchema,
+  potplayer: playerConfigSchema,
 })
 
 export const connectionSchema = z.object({

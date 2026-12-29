@@ -2,6 +2,7 @@ import type { PlayerId } from '@shared/constants/index.js'
 import type { Credentials } from '@shared/domain/credentials.js'
 import type { ConnectionConfig, PlayerOutputInfo, PlayerSettings } from '@shared/types/index.js'
 import { ERROR_CODE } from '@shared/constants/index.js'
+import { isPlayerSupportedForProtocol } from '@shared/utils/index.js'
 import type { PlayerProcessExit, PlayerProcessHandle } from './launcher.js'
 import type { PlayPresign, PlayerSessionContext } from './types.js'
 import { ProviderError } from '../providers/errors.js'
@@ -75,6 +76,12 @@ export function createPlayerService(deps: PlayerServiceDeps): PlayerService {
       }
 
       const { session, credentials } = resolveSession(deps, sessionId)
+      if (!isPlayerSupportedForProtocol(playerId, session.config.protocol)) {
+        throw new ProviderError(
+          ERROR_CODE.PLAYER_PROTOCOL_UNSUPPORTED,
+          `${playerId} does not support ${session.config.protocol}`,
+        )
+      }
       const safeStartPath = sanitizeRemotePath(startPath)
       const safePaths = paths.map((path) => sanitizeRemotePath(path))
       const startIndex = safePaths.indexOf(safeStartPath)

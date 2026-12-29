@@ -6,6 +6,7 @@ import {
   SHARE_LINK_TTL_SECONDS,
   TOAST_TYPE,
   type PlayerId,
+  type ProtocolType,
 } from '@shared/constants/index.js'
 import { type FileInfo, isOk } from '@shared/types/index.js'
 import { clipboardApi } from '../../../api/clipboard.js'
@@ -36,6 +37,7 @@ interface FileExplorerDialogsProps {
   currentPath: string
   listState: UseFileListStateReturn
   copyMove: UseFileCopyMoveReturn
+  protocol?: ProtocolType | undefined
   isSftp?: boolean | undefined
   isS3?: boolean | undefined
   imageViewerFiles: FileInfo[]
@@ -48,6 +50,7 @@ export const FileExplorerDialogs = ({
   currentPath,
   listState,
   copyMove,
+  protocol,
   isSftp,
   isS3,
   imageViewerFiles,
@@ -64,7 +67,7 @@ export const FileExplorerDialogs = ({
     refreshConfiguredPlayers,
     playWithPlayer,
     copyAddress: copyPlayAddress,
-  } = usePlayerPlayback(sessionId)
+  } = usePlayerPlayback(sessionId, protocol)
 
   useEffect(() => {
     void refreshConfiguredPlayers()

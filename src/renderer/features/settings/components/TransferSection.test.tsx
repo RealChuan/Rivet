@@ -115,4 +115,19 @@ describe('TransferSection', () => {
     expect(useTransferStore.getState().maxDownloadBytesPerSecond).toBe(0)
     expect(transferApiMock.setSpeedLimit).toHaveBeenCalledWith(0, TRANSFER_DIRECTION.DOWNLOAD)
   })
+
+  it('失焦前卸载也会提交已输入的限速', async () => {
+    const { unmount } = render(<TransferSection />)
+    const input = screen.getByTestId('upload-speed-limit')
+
+    await userEvent.clear(input)
+    await userEvent.type(input, '256')
+    unmount()
+
+    expect(useTransferStore.getState().maxUploadBytesPerSecond).toBe(256 * 1024)
+    expect(transferApiMock.setSpeedLimit).toHaveBeenCalledWith(
+      256 * 1024,
+      TRANSFER_DIRECTION.UPLOAD,
+    )
+  })
 })
