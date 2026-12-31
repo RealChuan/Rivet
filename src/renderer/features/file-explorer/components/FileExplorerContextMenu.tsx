@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next'
 import { FILE_TYPE, PLAYER_DEFINITIONS, type PlayerId } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
 import { isPlayableMediaFile, isViewableImageFile } from '@shared/utils/index.js'
+import { formatCommandShortcut } from '../../../commands/shortcuts.js'
 import { cn } from '../../../utils/index.js'
 
 interface FileExplorerContextMenuProps {
@@ -118,6 +119,7 @@ export const FileExplorerContextMenu = ({
     'data-highlighted:bg-hover data-highlighted:outline-none',
     'focus-visible:outline-none',
   )
+
   const menuContentClass = cn(
     'bg-glass-bg rounded-md shadow-dropdown',
     'border border-glass-border p-1 min-w-40 z-1000 animate-menu-in',
@@ -189,7 +191,11 @@ export const FileExplorerContextMenu = ({
         ) : (
           <>
             <div data-testid="context-primary-actions" className="flex items-stretch gap-0.5 pb-2">
-              <ContextMenuPrimitive.Item className={primaryItemClass} onSelect={() => onCut(files)}>
+              <ContextMenuPrimitive.Item
+                className={primaryItemClass}
+                title={`${t(($) => $.file.action.cut)} (${formatCommandShortcut('selection.cut')})`}
+                onSelect={() => onCut(files)}
+              >
                 <Scissors className="size-4 stroke-current stroke-2" />
                 <span>
                   {t(($) => $.file.action.cut)}
@@ -198,6 +204,7 @@ export const FileExplorerContextMenu = ({
               </ContextMenuPrimitive.Item>
               <ContextMenuPrimitive.Item
                 className={primaryItemClass}
+                title={`${t(($) => $.file.action.copy)} (${formatCommandShortcut('selection.copy')})`}
                 onSelect={() => onCopy(files)}
               >
                 <Copy className="size-4 stroke-current stroke-2" />
@@ -210,6 +217,7 @@ export const FileExplorerContextMenu = ({
                 <ContextMenuPrimitive.Item
                   data-testid="context-rename"
                   className={primaryItemClass}
+                  title={`${t(($) => $.file.action.rename)} (${formatCommandShortcut('file.rename')})`}
                   onSelect={() => {
                     const file = files[0]
                     if (file) onRename(file)
@@ -222,6 +230,7 @@ export const FileExplorerContextMenu = ({
               <ContextMenuPrimitive.Item
                 data-testid="context-delete"
                 className={cn(primaryItemClass, 'text-danger data-highlighted:bg-danger-light')}
+                title={`${t(($) => $.common.action.delete)} (${formatCommandShortcut('file.delete')})`}
                 onSelect={() => onDelete(files)}
               >
                 <Trash className="size-4 stroke-current stroke-2" />

@@ -6,6 +6,7 @@ import { protocolApi } from '../../../api/protocol.js'
 import { useActiveTaskGuard } from '../../../hooks/use-active-task-guard.js'
 import { useUiStore } from '../../../stores/index.js'
 import { logger } from '../../../utils/index.js'
+import { useFileViewPreferencesStore } from '../../file-explorer/stores/view-preferences.js'
 import { useConnectionStore } from '../stores/connection.js'
 import { useLastPathsStore } from '../stores/last-paths.js'
 import { useSessionStore } from '../stores/session.js'
@@ -176,6 +177,7 @@ export const useConnectionActions = () => {
         }
         await deleteConnection(connectionId)
         useLastPathsStore.getState().forget(connectionId)
+        useFileViewPreferencesStore.getState().forget(connectionId)
         addToast({ type: TOAST_TYPE.INFO, message: t(($) => $.toast.deleteConnectionSuccess) })
       } catch (error) {
         logger.catch(error, { connectionId, action: 'delete-connection' })

@@ -1,21 +1,22 @@
-import type React from 'react'
 import { Upload } from 'lucide-react'
 import { ContextMenu as ContextMenuPrimitive } from 'radix-ui'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
   FILE_TYPE,
-  FILE_VIEW_MODE,
-  type FileViewMode,
+  FILE_VIEW_LAYOUT,
+  FOLDER_ORDER,
   MAX_LIST_ENTRIES,
   PROTOCOL,
+  type FileExplorerSortField,
 } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
 import { fileKindOf, isPlayableMediaFile, isViewableImageFile } from '@shared/utils/index.js'
-import { dialogApi } from '../../../api/dialog.js'
+import { useVariableVirtualRows } from '../../../hooks/use-virtual-rows.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
+import { toggleSortOrder } from '../../../utils/sort-utils.js'
 import { getSharedThumbnailService } from '../../../utils/thumbnail-service.js'
 import { useConnectionStore } from '../../session/stores/connection.js'
 import { useSessionStore } from '../../session/stores/session.js'
@@ -24,87 +25,94 @@ import {
   useColumnResizing,
   useConnectionBookmarks,
   useCopyPath,
-  useDirectoryInvalidation,
   useDirectoryList,
   useDirectoryNavigation,
   useElementWidth,
-  FILE_DRAG_MIME,
   useFileCopyMove,
   useFileDragMove,
   useFileDragSelect,
+  useFileDropUpload,
+  useFileListKeyboard,
   useFileListState,
-  useFileSort,
+  useGroupCollapse,
   usePlayerPlayback,
   useSelection,
-  useVirtualRows,
 } from '../hooks/index.js'
+import {
+  selectColumnWidths,
+  selectFileViewPreferences,
+  useFileViewPreferencesStore,
+} from '../stores/view-preferences.js'
 import { FILE_DATA_SELECTOR, FILE_DATASET_KEY } from '../utils/data-attributes.js'
 import { EMPTY_DIRECTORY_FILTER, type DirectoryFilter } from '../utils/directory-filter.js'
-import {
-  computeFileViewLayout,
-  FILE_GRID_CELL_HEIGHT,
-  FILE_LIST_ROW_HEIGHT,
-  navigationDelta,
-  type ArrowKey,
-} from '../virtualization/layout.js'
+import { directoryScopeKey } from '../utils/directory-scope.js'
+import { applyGroupCollapse, groupFiles, resolveGroupField } from '../utils/file-group.js'
+import { fileKindLabelOf } from '../utils/file-kind-label.js'
+import { resolveSortField, sortFiles } from '../utils/file-sort.js'
+import { computeFileViewGeometry } from '../virtualization/layout.js'
+import { buildFileViewRows, toDragSelectRows } from '../virtualization/rows.js'
+import FileDetails from './FileDetails.js'
+import FileDetailsHeader from './FileDetailsHeader.js'
 import FileExplorerDialogs from './FileExplorerDialogs.js'
 import FileExplorerStatusBar from './FileExplorerStatusBar.js'
-import FileGrid from './FileGrid.js'
-import FileList from './FileList.js'
-import FileListHeader from './FileListHeader.js'
-import {
-  FileExplorerListEmpty,
-  FileExplorerListError,
-  FileExplorerListLoading,
-} from './FileListStates.js'
+import FileIcons from './FileIcons.js'
+import { FileViewEmpty, FileViewError, FileViewLoading } from './FileViewStates.js'
 
 interface FileViewProps {
   sessionId: string
   currentPath: string
   /** 当前目录过滤条件；不传表示不过滤 */
   filter?: DirectoryFilter | undefined
+  /** 清除当前目录过滤（Esc 层级与空状态按钮共同调用）。 */
+  onClearFilter?: (() => void) | undefined
+  /** 打开新建文件夹对话框；由上层单一入口持有状态。 */
+  onRequestNewFolder?: (() => void) | undefined
+  /** 把“聚焦文件列表”的能力注册给外部（工具栏/过滤框）。 */
+  registerFocusList?: ((focus: (() => void) | null) => void) | undefined
 }
 
-const ARROW_KEYS: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
-
-function isArrowKey(key: string): key is ArrowKey {
-  return ARROW_KEYS.includes(key)
-}
-
-/** 翻页步长：列表按可视行数，宫格再乘列数。容器高度拿不到时退化成一行。 */
-function pageStep(
-  mode: FileViewMode,
-  columns: number,
-  rowHeight: number,
-  viewportHeight: number,
-): number {
-  const rows = Math.max(1, Math.floor(viewportHeight / rowHeight))
-  return rows * (mode === FILE_VIEW_MODE.GRID ? columns : 1)
+/** 日期相对分组需要“当前时间”；集中在此处读取，调用方传入 useMemo 保持一次渲染内稳定。 */
+function readGroupingNow(): number {
+  return Date.now()
 }
 
 export const FileView = ({
   sessionId,
   currentPath,
   filter = EMPTY_DIRECTORY_FILTER,
+  onClearFilter,
+  onRequestNewFolder,
+  registerFocusList,
 }: FileViewProps) => {
   const { query, kind } = filter
   const { t } = useTranslation()
   const sessions = useSessionStore((state) => state.sessions)
-  const updateCurrentPath = useSessionStore((state) => state.updateCurrentPath)
   const connections = useConnectionStore((state) => state.connections)
   const session = sessions.find((s) => s.sessionId === sessionId)
-  const mode = useUiStore((state) => state.fileViewModes[sessionId] ?? FILE_VIEW_MODE.LIST)
+  const viewPreferences = useFileViewPreferencesStore((state) =>
+    selectFileViewPreferences(state, session?.connectionId),
+  )
+  const updatePreferences = useFileViewPreferencesStore((state) => state.update)
+  const setColumnWidths = useFileViewPreferencesStore((state) => state.setColumnWidths)
+  const storedColumnWidths = useFileViewPreferencesStore((state) =>
+    selectColumnWidths(state, session?.connectionId),
+  )
+  const { layout, rowDensity, iconSize, sortBy, sortOrder, folderOrder, groupBy } = viewPreferences
   const showHiddenFiles = useUiStore((state) => state.showHiddenFiles)
   const connection = connections.find((c) => c.id === session?.connectionId)
   const isSftp = connection?.protocol === PROTOCOL.SFTP
   const isS3 = connection?.protocol === PROTOCOL.S3
   const { startMixedUpload } = useFileExplorerTransferActions()
-  const [isDragOver, setIsDragOver] = useState(false)
+  const { isDragOver, handleDragOver, handleDragLeave, handleDrop } = useFileDropUpload(
+    (filePaths, folderPaths) => {
+      void startMixedUpload(filePaths, folderPaths, sessionId, currentPath)
+    },
+  )
   const thumbnailService = getSharedThumbnailService()
 
   /** 每个目录各自记住「加载更多」翻了几页，回来时不必从头再列。 */
   const [listPages, setListPages] = useState<Record<string, number>>({})
-  const pageKey = `${sessionId}\u0000${currentPath}`
+  const pageKey = directoryScopeKey(sessionId, currentPath)
   const listPageCount = listPages[pageKey] ?? 1
   const listLimit = listPageCount * MAX_LIST_ENTRIES
 
@@ -113,81 +121,176 @@ export const FileView = ({
     currentPath,
     listLimit,
   )
-  const { markSessionStale } = useDirectoryInvalidation()
-  const listState = useFileListState()
-  // 隐藏文件在排序前就滤掉：条目数、截断提示、框选、状态栏都只认可见项。
+  const listState = useFileListState() // 隐藏文件在排序前就滤掉：条目数、截断提示、框选、状态栏都只认可见项。
   const visibleFiles = useMemo(
     () => (showHiddenFiles ? files : files.filter((file) => !file.isHidden)),
     [files, showHiddenFiles],
   )
   // 过滤插在隐藏文件之后、排序之前：名称与类型筛选叠加，条目数、截断提示、框选都只认可见项。
-  const matchedFiles = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase()
-    return visibleFiles.filter((file) => {
-      if (kind !== undefined && fileKindOf(file) !== kind) return false
-      if (normalizedQuery === '') return true
-      return file.name.toLowerCase().includes(normalizedQuery)
-    })
-  }, [kind, query, visibleFiles])
-  const { sortBy, sortOrder, sortedFiles, handleSort } = useFileSort(matchedFiles)
-  const selection = useSelection(sortedFiles)
+  const normalizedQuery = query.trim().toLowerCase()
+  const highlightQuery = query.trim()
+  const isFiltering = highlightQuery !== '' || kind !== undefined
+  const matchedFiles = useMemo(
+    () =>
+      visibleFiles.filter((file) => {
+        if (kind !== undefined && fileKindOf(file) !== kind) return false
+        if (normalizedQuery === '') return true
+        return file.name.toLowerCase().includes(normalizedQuery)
+      }),
+    [kind, normalizedQuery, visibleFiles],
+  )
+  const effectiveSortBy = resolveSortField(sortBy, isSftp)
+  const groupField = resolveGroupField(groupBy, effectiveSortBy, isSftp)
+  const groupingEnabled = groupField !== null
+  const collapseScopeKey =
+    groupField === null ? '' : directoryScopeKey(sessionId, currentPath, groupField)
+  const { collapsedKeys, toggleGroup } = useGroupCollapse(collapseScopeKey)
+  const sortFolderOrder = groupingEnabled ? FOLDER_ORDER.MIXED : folderOrder
+  const sortedFiles = useMemo(
+    () =>
+      sortFiles(matchedFiles, {
+        sortBy: effectiveSortBy,
+        sortOrder,
+        folderOrder: sortFolderOrder,
+      }),
+    [matchedFiles, effectiveSortBy, sortOrder, sortFolderOrder],
+  )
+  const groupedFiles = useMemo(
+    () =>
+      groupFiles(sortedFiles, {
+        groupField,
+        sortOrder,
+        folderOrder,
+        now: readGroupingNow(),
+        labels: {
+          kind: (kind) => fileKindLabelOf(t, kind),
+          other: t(($) => $.fileView.groupOther),
+          unknownDate: t(($) => $.fileView.unknownDate),
+          today: t(($) => $.fileView.groupToday),
+          yesterday: t(($) => $.fileView.groupYesterday),
+          thisWeek: t(($) => $.fileView.groupThisWeek),
+          lastWeek: t(($) => $.fileView.groupLastWeek),
+          thisMonth: t(($) => $.fileView.groupThisMonth),
+          lastMonth: t(($) => $.fileView.groupLastMonth),
+          thisYear: t(($) => $.fileView.groupThisYear),
+          future: t(($) => $.fileView.groupFuture),
+          year: (year) => t(($) => $.fileView.groupYear, { year }),
+          sizeEmpty: t(($) => $.fileView.sizeEmpty),
+          sizeTiny: t(($) => $.fileView.sizeTiny),
+          sizeSmall: t(($) => $.fileView.sizeSmall),
+          sizeMedium: t(($) => $.fileView.sizeMedium),
+          sizeLarge: t(($) => $.fileView.sizeLarge),
+          sizeHuge: t(($) => $.fileView.sizeHuge),
+          sizeGigantic: t(($) => $.fileView.sizeGigantic),
+        },
+      }),
+    [sortedFiles, groupField, sortOrder, folderOrder, t],
+  )
+  const grouping = useMemo(
+    () => applyGroupCollapse(groupedFiles, collapsedKeys),
+    [groupedFiles, collapsedKeys],
+  )
+  const displayFiles = grouping.files
+  const handleSort = (column: FileExplorerSortField) => {
+    if (!session) return
+    const { sortField, sortOrder: nextOrder } = toggleSortOrder(effectiveSortBy, sortOrder, column)
+    updatePreferences(session.connectionId, { sortBy: sortField, sortOrder: nextOrder })
+  }
+  const selection = useSelection(displayFiles)
   const dragMove = useFileDragMove(sessionId, selection)
   const clearSelection = selection.clear
   const copyMove = useFileCopyMove(sessionId)
   const { copyPaths } = useCopyPath()
   const { bookmarkedPaths } = useConnectionBookmarks(sessionId)
 
-  const { actualColumnWidths, handleResizeStart, containerRef, resetColumnWidths } =
-    useColumnResizing({ isSftp })
+  const { columnWidths, handleResizeStart, containerRef } = useColumnResizing({
+    isSftp,
+    initialWidths: storedColumnWidths,
+    onWidthsCommit: (widths) => {
+      if (session) setColumnWidths(session.connectionId, widths)
+    },
+  })
+  const listElementRef = useRef<HTMLDivElement | null>(null)
+  const setListElement = useCallback(
+    (node: HTMLDivElement | null) => {
+      listElementRef.current = node
+      containerRef(node)
+    },
+    [containerRef],
+  )
   const { play: playMedia } = usePlayerPlayback(sessionId, connection?.protocol)
   const { handleDoubleClick, handleParentDirectory } = useDirectoryNavigation(
     sessionId,
     currentPath,
-    updateCurrentPath,
-    () => markSessionStale(sessionId),
     selection.clear,
   )
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const containerWidth = useElementWidth(scrollRef)
-  const layout = computeFileViewLayout({
-    entryCount: sortedFiles.length,
-    mode,
+  const geometry = computeFileViewGeometry({
+    layout,
+    rowDensity,
+    iconSize,
     containerWidth,
   })
-  const virtualRows = useVirtualRows({
-    rowCount: layout.rowCount,
-    rowHeight: layout.rowHeight,
+  const rowsLayout = useMemo(
+    () =>
+      buildFileViewRows({
+        files: displayFiles,
+        groups: grouping.groups,
+        showGroupHeaders: groupingEnabled,
+        layout,
+        columns: geometry.columns,
+        rowHeight: geometry.rowHeight,
+      }),
+    [displayFiles, grouping.groups, groupingEnabled, layout, geometry.columns, geometry.rowHeight],
+  )
+  const { virtualItems, measure: measureRows } = useVariableVirtualRows({
+    rowCount: rowsLayout.rows.length,
+    estimateSize: (index) => rowsLayout.rows[index]?.height ?? geometry.rowHeight,
     scrollRef,
   })
 
+  useLayoutEffect(() => {
+    measureRows()
+  }, [measureRows, rowsLayout])
+
+  const cellWidth = geometry.columns > 0 ? containerWidth / geometry.columns : containerWidth
+  const dragRows = useMemo(
+    () => toDragSelectRows(rowsLayout.rows, cellWidth),
+    [rowsLayout.rows, cellWidth],
+  )
+
   const { isDragging, hasStartedDrag, dragSelection, handleMouseDown, getDragStyle } =
     useFileDragSelect({
-      entries: sortedFiles,
-      columns: layout.columns,
-      cellWidth: layout.columns > 0 ? containerWidth / layout.columns : containerWidth,
-      rowHeight: layout.rowHeight,
+      rows: dragRows,
+      contentHeight: rowsLayout.totalHeight,
       scrollContainerRef: scrollRef,
       onDragStart: selection.clear,
       onDragSelect: (paths) => selection.replace(paths),
     })
 
   useEffect(() => {
-    if (!isLoading) resetColumnWidths()
-  }, [isLoading, resetColumnWidths])
+    if (!registerFocusList) return
+    const focus = () => {
+      listElementRef.current?.focus({ preventScroll: true })
+    }
+    registerFocusList(focus)
+    return () => registerFocusList(null)
+  }, [registerFocusList])
 
-  // 切 host / 切目录 / 改过滤条件时清掉选择与滚动位置，避免复用残留状态。
+  // 切 host / 切目录时清掉选择与滚动位置；过滤条件由选择裁剪处理，不再整体清空。
   useEffect(() => {
     clearSelection()
     if (typeof scrollRef.current?.scrollTo === 'function') {
       scrollRef.current.scrollTo({ top: 0 })
     }
-  }, [sessionId, currentPath, query, kind, clearSelection])
+  }, [sessionId, currentPath, clearSelection])
 
   // 进入目录后把焦点交给列表容器，方向键不必先点一次；改过滤词时不抢输入框焦点。
   useEffect(() => {
-    containerRef.current?.focus({ preventScroll: true })
-  }, [sessionId, currentPath, containerRef])
+    listElementRef.current?.focus({ preventScroll: true })
+  }, [sessionId, currentPath])
 
   useEffect(() => {
     const focusedPath = selection.focusedPath
@@ -215,10 +318,12 @@ export const FileView = ({
     }
   }
 
-  const viewableImages = sortedFiles.filter((file) => isViewableImageFile(file))
-  const playableMediaFiles = useMemo(
-    () => sortedFiles.filter((file) => isPlayableMediaFile(file)),
-    [sortedFiles],
+  const { viewableImages, playableMediaFiles } = useMemo(
+    () => ({
+      viewableImages: displayFiles.filter((file) => isViewableImageFile(file)),
+      playableMediaFiles: displayFiles.filter((file) => isPlayableMediaFile(file)),
+    }),
+    [displayFiles],
   )
 
   const handleActivate = (file: FileInfo) => {
@@ -238,178 +343,53 @@ export const FileView = ({
     }
   }
 
-  const focusedEntry = sortedFiles.find((file) => file.absolutePath === selection.focusedPath)
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    const target = e.target
-    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
-
-    if (e.ctrlKey || e.metaKey) {
-      const key = e.key.toLowerCase()
-
-      // Ctrl+Shift+C 与资源管理器一致：复制选中项路径，没有选中则复制当前目录。
-      if (key === 'c' && e.shiftKey) {
-        e.preventDefault()
-        const paths = selection.selectedEntries.map((entry) => entry.absolutePath)
-        void copyPaths(paths.length > 0 ? paths : [currentPath])
-        return
-      }
-
-      if (key === 'a') {
-        e.preventDefault()
-        selection.selectAll()
-        return
-      }
-
-      if (key === 'c') {
-        e.preventDefault()
-        copyMove.handleCopy(selection.selectedEntries)
-        return
-      }
-
-      if (key === 'x') {
-        e.preventDefault()
-        copyMove.handleCut(selection.selectedEntries)
-        return
-      }
-
-      if (key === 'v') {
-        e.preventDefault()
-        if (copyMove.canPaste) void copyMove.handlePaste(currentPath)
-        return
-      }
-    }
-
-    if (isArrowKey(e.key)) {
-      // Alt+←/→ 是历史导航，交给全局快捷键；这里不能同时移动选择。
-      if (e.altKey) return
-      const delta = navigationDelta(e.key, { mode, columns: layout.columns })
-      if (delta === 0) return
-      e.preventDefault()
-      selection.moveFocus(delta, { extend: e.shiftKey })
-      return
-    }
-
-    switch (e.key) {
-      case 'Enter':
-        if (!focusedEntry) return
-        e.preventDefault()
-        handleActivate(focusedEntry)
-        return
-
-      case 'Backspace':
-        e.preventDefault()
-        handleParentDirectory()
-        return
-
-      case 'Home':
-        e.preventDefault()
-        selection.focusEdge('start', { extend: e.shiftKey })
-        return
-
-      case 'End':
-        e.preventDefault()
-        selection.focusEdge('end', { extend: e.shiftKey })
-        return
-
-      case 'PageUp':
-      case 'PageDown': {
-        e.preventDefault()
-        const step = pageStep(
-          mode,
-          layout.columns,
-          layout.rowHeight,
-          scrollRef.current?.clientHeight ?? 0,
-        )
-        selection.moveFocus(e.key === 'PageUp' ? -step : step, { extend: e.shiftKey })
-        return
-      }
-
-      case 'Delete':
-        if (selection.selectedEntries.length === 0) return
-        e.preventDefault()
-        listState.openDeleteDialog(selection.selectedEntries)
-        return
-
-      case 'F2': {
-        if (selection.selectedEntries.length !== 1) return
-        const target = focusedEntry ?? selection.selectedEntries[0]
-        if (!target) return
-        e.preventDefault()
-        listState.openRenameDialog(target)
-        return
-      }
-
-      case 'Escape':
-        clearSelection()
-        return
-
-      default:
-        return
-    }
-  }
-
-  /** 行内拖动只认私有 MIME：`Files` 才是从操作系统拖进来的上传。 */
-  const isInternalDrag = (e: React.DragEvent) => e.dataTransfer.types.includes(FILE_DRAG_MIME)
-
-  const handleDragOver = (e: React.DragEvent) => {
-    if (isInternalDrag(e)) return
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(true)
-  }
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    if (isInternalDrag(e)) return
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(false)
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    if (isInternalDrag(e)) return
-    e.preventDefault()
-    e.stopPropagation()
-    setIsDragOver(false)
-
-    const filePaths: string[] = []
-    const folderPaths: string[] = []
-
-    for (const item of Array.from(e.dataTransfer.items)) {
-      const entry = item.webkitGetAsEntry?.()
-      const file = item.getAsFile()
-      if (!file) continue
-
-      const filePath = dialogApi.getPathForFile(file)
-      if (!filePath) continue
-
-      if (entry?.isDirectory) {
-        folderPaths.push(filePath)
-      } else {
-        filePaths.push(filePath)
-      }
-    }
-
-    if (filePaths.length === 0 && folderPaths.length === 0) return
-    void startMixedUpload(filePaths, folderPaths, sessionId, currentPath)
-  }
+  const {
+    typeAheadHint,
+    handleKeyDown,
+    handleCompositionStart,
+    handleCompositionUpdate,
+    handleCompositionEnd,
+  } = useFileListKeyboard({
+    files: displayFiles,
+    selection,
+    currentPath,
+    isFilterActive: isFiltering,
+    layout,
+    columns: geometry.columns,
+    rowHeight: geometry.rowHeight,
+    scrollRef,
+    listElementRef,
+    actions: {
+      clearFilter: onClearFilter,
+      copyPath: (paths) => {
+        void copyPaths(paths)
+      },
+      copy: copyMove.handleCopy,
+      cut: copyMove.handleCut,
+      paste: (targetPath) => {
+        void copyMove.handlePaste(targetPath)
+      },
+      canPaste: copyMove.canPaste,
+      deleteFiles: listState.openDeleteDialog,
+      rename: listState.openRenameDialog,
+      activate: handleActivate,
+      parentDirectory: handleParentDirectory,
+    },
+  })
 
   if (!session) return null
 
   if (isLoading && files.length === 0) {
-    return <FileExplorerListLoading />
+    return <FileViewLoading />
   }
 
   if (error && files.length === 0) {
-    return (
-      <FileExplorerListError error={resolveErrorMessage(t, error)} onRetry={() => void refetch()} />
-    )
+    return <FileViewError error={resolveErrorMessage(t, error)} onRetry={() => void refetch()} />
   }
 
   const truncated = files.length >= listLimit
-  const isFiltering = query.trim() !== '' || kind !== undefined
   // 框选松手前 selection 还没写回，用实时覆盖数，否则拖动时计数会滞后。
-  const selectedCount = hasStartedDrag ? dragSelection.size : selection.selectedPaths.size
+  const selectedCount = hasStartedDrag ? dragSelection.size : selection.selectedEntries.length
   // 文件夹不递归：只报数量，大小只累加文件。
   const selectedSize = selection.selectedEntries.reduce(
     (sum, file) => (file.type === FILE_TYPE.FILE ? sum + (file.size ?? 0) : sum),
@@ -418,6 +398,10 @@ export const FileView = ({
   const selectedFolderCount = selection.selectedEntries.filter(
     (file) => file.type === FILE_TYPE.DIRECTORY,
   ).length
+  const singleSelection =
+    !hasStartedDrag && selection.selectedEntries.length === 1
+      ? selection.selectedEntries[0]
+      : undefined
 
   return (
     <ContextMenuPrimitive.Root
@@ -429,21 +413,42 @@ export const FileView = ({
         className="flex flex-col h-full"
         style={{ width: '100%' }}
         data-testid="file-view"
-        data-view-mode={mode}
+        data-view-layout={layout}
       >
         {(isFetching || session.isOperating) && files.length > 0 && (
           <div className="h-0.5 bg-accent/10 shrink-0 overflow-hidden">
             <div className="h-full bg-accent animate-progress-indeterminate" />
           </div>
         )}
+        {error && files.length > 0 && (
+          <div
+            data-testid="file-list-error"
+            className="flex items-center gap-2 px-4 py-1.5 text-xs text-danger border-b border-border shrink-0"
+          >
+            <span className="min-w-0 flex-1 truncate">{resolveErrorMessage(t, error)}</span>
+            <button
+              type="button"
+              data-testid="file-list-error-retry"
+              onClick={() => void refetch()}
+              className="shrink-0 text-accent hover:underline"
+            >
+              {t(($) => $.fileExplorerList.retry)}
+            </button>
+          </div>
+        )}
         {truncated && (
-          <div className="flex items-center gap-2 px-4 py-1.5 text-xs text-text-muted border-b border-border shrink-0">
-            <span>{t(($) => $.fileExplorerList.truncated, { limit: listLimit })}</span>
+          <div
+            data-testid="file-list-truncated"
+            className="flex items-center gap-2 px-4 py-1.5 text-xs text-text-muted border-b border-border shrink-0"
+          >
+            <span className="min-w-0 flex-1 truncate">
+              {t(($) => $.fileExplorerList.truncated, { limit: listLimit })}
+            </span>
             <button
               type="button"
               data-testid="file-list-load-more"
               onClick={() => setListPages((prev) => ({ ...prev, [pageKey]: listPageCount + 1 }))}
-              className="text-accent hover:underline"
+              className="shrink-0 text-accent hover:underline"
             >
               {t(($) => $.fileExplorerList.loadMore)}
             </button>
@@ -451,9 +456,9 @@ export const FileView = ({
         )}
         <ContextMenuPrimitive.Trigger asChild>
           <div
-            ref={containerRef}
+            ref={setListElement}
             tabIndex={0}
-            className="flex-1 min-h-10 relative overflow-hidden outline-none"
+            className="flex-1 min-h-10 relative overflow-hidden focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:-outline-offset-2"
             onContextMenu={(e) => {
               const target = e.target as HTMLElement
               if (!target.closest(FILE_DATA_SELECTOR.ITEM)) {
@@ -465,7 +470,20 @@ export const FileView = ({
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             onKeyDown={handleKeyDown}
+            onCompositionStart={handleCompositionStart}
+            onCompositionUpdate={handleCompositionUpdate}
+            onCompositionEnd={handleCompositionEnd}
           >
+            {typeAheadHint !== '' && (
+              <div
+                data-testid="type-ahead-hint"
+                role="status"
+                aria-live="polite"
+                className="pointer-events-none absolute right-3 top-3 z-20 rounded-md border border-border bg-surface px-2 py-1 text-xs text-text shadow-sm"
+              >
+                {typeAheadHint}
+              </div>
+            )}
             {isDragOver && (
               <div className="absolute inset-0 z-50 flex items-center justify-center bg-accent/5 border-2 border-dashed border-accent rounded pointer-events-none">
                 <div className="flex flex-col items-center gap-2 text-accent">
@@ -475,10 +493,10 @@ export const FileView = ({
               </div>
             )}
             <div className="flex flex-col h-full">
-              {mode === FILE_VIEW_MODE.LIST && (
-                <FileListHeader
-                  columnWidths={actualColumnWidths}
-                  sortBy={sortBy}
+              {layout === FILE_VIEW_LAYOUT.DETAILS && (
+                <FileDetailsHeader
+                  columnWidths={columnWidths}
+                  sortBy={effectiveSortBy}
                   sortOrder={sortOrder}
                   onSort={handleSort}
                   onResizeStart={handleResizeStart}
@@ -486,49 +504,55 @@ export const FileView = ({
                 />
               )}
 
-              {sortedFiles.length === 0 ? (
-                <FileExplorerListEmpty filtered={isFiltering} />
+              {rowsLayout.rows.length === 0 ? (
+                <FileViewEmpty
+                  filtered={isFiltering}
+                  onClearFilter={onClearFilter}
+                  onNewFolder={onRequestNewFolder}
+                />
               ) : (
                 <div className="flex-1 min-h-0 relative">
-                  {mode === FILE_VIEW_MODE.GRID ? (
-                    <FileGrid
+                  {layout === FILE_VIEW_LAYOUT.ICONS ? (
+                    <FileIcons
                       sessionId={sessionId}
                       thumbnailService={thumbnailService}
-                      entries={sortedFiles}
-                      virtualRows={virtualRows}
-                      totalSize={layout.totalSize}
-                      columns={layout.columns}
-                      rowHeight={FILE_GRID_CELL_HEIGHT}
+                      rows={rowsLayout.rows}
+                      virtualRows={virtualItems}
+                      totalHeight={rowsLayout.totalHeight}
+                      columns={geometry.columns}
+                      iconSize={iconSize}
                       selection={selection}
                       dragSelection={dragSelection}
                       cutSelection={copyMove.cutPaths}
                       bookmarkedPaths={bookmarkedPaths}
                       dragMove={dragMove}
+                      highlightQuery={highlightQuery}
                       scrollRef={scrollRef}
                       containerWidth={containerWidth}
                       onActivate={handleActivate}
                       onContextMenu={handleContextMenu}
+                      onToggleGroup={toggleGroup}
                       onMouseDown={handleMouseDown}
                     />
                   ) : (
-                    <FileList
+                    <FileDetails
                       sessionId={sessionId}
                       thumbnailService={thumbnailService}
-                      entries={sortedFiles}
-                      virtualRows={virtualRows}
-                      totalSize={layout.totalSize}
-                      rowHeight={FILE_LIST_ROW_HEIGHT}
-                      columnWidths={actualColumnWidths}
+                      rows={rowsLayout.rows}
+                      virtualRows={virtualItems}
+                      totalHeight={rowsLayout.totalHeight}
+                      columnWidths={columnWidths}
                       isSftp={isSftp}
                       selection={selection}
                       dragSelection={dragSelection}
                       cutSelection={copyMove.cutPaths}
                       bookmarkedPaths={bookmarkedPaths}
                       dragMove={dragMove}
+                      highlightQuery={highlightQuery}
                       scrollRef={scrollRef}
                       onActivate={handleActivate}
                       onContextMenu={handleContextMenu}
-                      onHover={(name) => listState.setHoveredFile(name)}
+                      onToggleGroup={toggleGroup}
                       onMouseDown={handleMouseDown}
                     />
                   )}
@@ -550,7 +574,8 @@ export const FileView = ({
           selectedCount={selectedCount}
           selectedSize={selectedSize}
           selectedFolderCount={selectedFolderCount}
-          visibleCount={sortedFiles.length}
+          singleSelection={singleSelection}
+          visibleCount={displayFiles.length}
           listedCount={files.length}
           isFiltering={isFiltering}
           sessionId={sessionId}
@@ -567,6 +592,7 @@ export const FileView = ({
           isS3={isS3}
           imageViewerFiles={viewableImages}
           playableMediaFiles={playableMediaFiles}
+          onRequestNewFolder={onRequestNewFolder}
           onClearSelection={selection.clear}
         />
       </div>

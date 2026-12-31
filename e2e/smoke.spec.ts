@@ -436,12 +436,12 @@ test.describe.serial('smoke', () => {
     await expect(page.getByTestId('file-row').first()).toBeVisible()
   })
 
-  test('switches list/grid and keeps the selection', async () => {
+  test('switches details/icons layout and keeps the selection', async () => {
     await page.getByTestId('file-row').first().click()
-    await page.getByTestId('view-mode-grid').click()
-    await expect(page.getByTestId('file-view')).toHaveAttribute('data-view-mode', 'grid')
-    await page.getByTestId('view-mode-list').click()
-    await expect(page.getByTestId('file-view')).toHaveAttribute('data-view-mode', 'list')
+    await page.getByTestId('view-layout-icons').click()
+    await expect(page.getByTestId('file-view')).toHaveAttribute('data-view-layout', 'icons')
+    await page.getByTestId('view-layout-details').click()
+    await expect(page.getByTestId('file-view')).toHaveAttribute('data-view-layout', 'details')
   })
 
   test('creates, renames and deletes a folder', async () => {

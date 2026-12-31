@@ -208,22 +208,4 @@ describe('ConnectionItem', () => {
     expect(onCancelConnect).toHaveBeenCalledOnce()
     expect(screen.queryByText('connection.connect')).toBeNull()
   })
-
-  it('should call onDisconnect callback', () => {
-    const onDisconnect = vi.fn()
-    render(
-      <ConnectionItem
-        {...defaultProps}
-        session={mockConnectedSession}
-        onDisconnect={onDisconnect}
-      />,
-    )
-    expect(onDisconnect).not.toHaveBeenCalled()
-  })
-
-  it('should call onReconnect callback', () => {
-    const onReconnect = vi.fn()
-    render(<ConnectionItem {...defaultProps} onReconnect={onReconnect} />)
-    expect(onReconnect).not.toHaveBeenCalled()
-  })
 })

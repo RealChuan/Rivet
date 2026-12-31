@@ -1,7 +1,7 @@
 /**
  * 文件列表的 DOM 契约。
  *
- * 生产者（FileListItem / FileGridItem / FileView / FileListHeader）写入属性，
+ * 生产者（FileDetailsItem / FileIconsItem / FileView / FileDetailsHeader）写入属性，
  * 消费者（use-file-drag-select / use-file-dragging）用选择器读取。
  * `data-drag-source` 决定「拖动移动」与「框选」的互斥分支：只改一侧会让两种行为
  * 同时触发，裸字符串对此没有任何编译期保护。

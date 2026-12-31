@@ -1,16 +1,12 @@
 import { LAST_DIR_KEY } from '@shared/constants/transfer.js'
-import { FILE_TYPE, type FileType } from '@shared/constants/ui.js'
+import { FILE_TYPE } from '@shared/constants/ui.js'
 import { dialogApi } from '../../../api/dialog.js'
 import { systemApi } from '../../../api/system.js'
 import { transferApi } from '../../../api/transfer.js'
-import { useFileExplorerTransferActions } from '../contexts/transfer-actions.js'
-
-interface RemoteItem {
-  path: string
-  name: string
-  type: FileType
-  size: number
-}
+import {
+  type TransferDownloadItem,
+  useFileExplorerTransferActions,
+} from '../contexts/transfer-actions.js'
 
 interface UseTransferDialogOptions {
   sessionId: string
@@ -65,7 +61,7 @@ export function useTransferDialog({ sessionId, currentPath }: UseTransferDialogO
     await startUpload(result.filePaths, sessionId, currentPath, FILE_TYPE.DIRECTORY)
   }
 
-  const openDownloadDialog = async (remoteItems: RemoteItem[]) => {
+  const openDownloadDialog = async (remoteItems: TransferDownloadItem[]) => {
     if (remoteItems.length === 0) return
 
     const defaultPath = await getDefaultPath('DOWNLOAD')

@@ -55,4 +55,14 @@ describe('useFileListState', () => {
     act(() => result.current.closeContextMenu())
     expect(result.current.contextMenu).toBeNull()
   })
+
+  it('快速删除对话框记录目标文件并在关闭时清空', () => {
+    const { result } = renderHook(() => useFileListState())
+
+    act(() => result.current.openFastDeleteDialog(file))
+    expect(result.current.fastDeleteFile).toEqual(file)
+
+    act(() => result.current.closeFastDeleteDialog())
+    expect(result.current.fastDeleteFile).toBeNull()
+  })
 })

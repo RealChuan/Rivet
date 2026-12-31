@@ -4,43 +4,19 @@ import { describe, expect, it, vi } from 'vitest'
 import type { FileInfo } from '@shared/types/index.js'
 import FilePropertiesDialog from './FilePropertiesDialog.js'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string | ((ns: unknown) => unknown)) => {
-      if (typeof key === 'function') {
-        const path: string[] = []
-        const proxy = new Proxy(
-          {},
-          {
-            get(_target, prop) {
-              if (typeof prop === 'string') path.push(prop)
-              return proxy
-            },
-          },
-        )
-        key(proxy)
-        return path.join('.')
-      }
-      return key
-    },
-    i18n: { language: 'en-US' },
-  }),
-  initReactI18next: vi.fn(),
-}))
-
-vi.mock('../../session/stores/session.js', () => ({
-  useSessionStore: (selector: (state: { activeSessionId: string }) => unknown) =>
-    selector({ activeSessionId: 's1' }),
-}))
+const folderStatsMock = vi.hoisted(() => vi.fn())
 
 vi.mock('../hooks/use-folder-stats.js', () => ({
-  useFolderStats: () => ({
-    progress: null,
-    isCalculating: false,
-    error: null,
-    start: vi.fn(),
-    cancel: vi.fn(),
-  }),
+  useFolderStats: (options: unknown) => {
+    folderStatsMock(options)
+    return {
+      progress: null,
+      isCalculating: false,
+      error: null,
+      start: vi.fn(),
+      cancel: vi.fn(),
+    }
+  },
 }))
 
 const noop = () => {}
@@ -70,8 +46,19 @@ const DIRECTORY: FileInfo = {
 }
 
 describe('FilePropertiesDialog', () => {
+  it('把显式传入的 sessionId 交给目录统计，而不是读全局活动会话', () => {
+    folderStatsMock.mockClear()
+    render(<FilePropertiesDialog open onClose={noop} file={DIRECTORY} sessionId="s2" />)
+
+    expect(folderStatsMock).toHaveBeenCalledWith({
+      sessionId: 's2',
+      path: DIRECTORY.absolutePath,
+      enabled: true,
+    })
+  })
+
   it('文件显示大小与元数据，不显示目录统计', () => {
-    render(<FilePropertiesDialog open onClose={noop} file={FILE} isSftp />)
+    render(<FilePropertiesDialog open onClose={noop} file={FILE} sessionId="s1" isSftp />)
 
     expect(screen.getByText('properties.size')).not.toBeNull()
     expect(screen.getByText('2 KB')).not.toBeNull()
@@ -81,7 +68,7 @@ describe('FilePropertiesDialog', () => {
   })
 
   it('目录保留统计区块', () => {
-    render(<FilePropertiesDialog open onClose={noop} file={DIRECTORY} isSftp />)
+    render(<FilePropertiesDialog open onClose={noop} file={DIRECTORY} sessionId="s1" isSftp />)
 
     expect(screen.getByText('properties.fileCount')).not.toBeNull()
     expect(screen.getByText('properties.folderCount')).not.toBeNull()
@@ -94,6 +81,7 @@ describe('FilePropertiesDialog', () => {
         open
         onClose={noop}
         file={FILE}
+        sessionId="s1"
         isSftp
         onEditPermissions={onEditPermissions}
       />,
@@ -105,7 +93,7 @@ describe('FilePropertiesDialog', () => {
   })
 
   it('非 SFTP 会话不显示权限与所有者', () => {
-    render(<FilePropertiesDialog open onClose={noop} file={FILE} />)
+    render(<FilePropertiesDialog open onClose={noop} file={FILE} sessionId="s1" />)
 
     expect(screen.queryByText('properties.permissions')).toBeNull()
     expect(screen.queryByText('properties.owner')).toBeNull()

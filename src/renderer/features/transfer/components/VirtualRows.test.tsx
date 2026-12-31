@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { VirtualRows } from './VirtualRows.js'
 
-vi.mock('../../file-explorer/hooks/use-virtual-rows.js', () => ({
+vi.mock('../../../hooks/use-virtual-rows.js', () => ({
   useVariableVirtualRows: () => ({
     virtualItems: [
       { index: 0, key: 0, start: 0, size: 50 },

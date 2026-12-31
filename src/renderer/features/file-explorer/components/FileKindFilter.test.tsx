@@ -3,29 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { FILE_KIND, FILE_KIND_ORDER } from '@shared/constants/index.js'
 import { FileKindFilter } from './FileKindFilter.js'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string | ((ns: unknown) => unknown)) => {
-      if (typeof key === 'function') {
-        const path: string[] = []
-        const proxy = new Proxy(
-          {},
-          {
-            get(_target, prop) {
-              if (typeof prop === 'string') path.push(prop)
-              return proxy
-            },
-          },
-        )
-        key(proxy)
-        return path.join('.')
-      }
-      return key
-    },
-    i18n: { language: 'en-US' },
-  }),
-}))
-
 interface MockSelectProps {
   value: string
   onChange: (value: string) => void

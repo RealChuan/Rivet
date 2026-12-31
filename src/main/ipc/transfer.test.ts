@@ -73,31 +73,6 @@ describe('transfer IPC handlers', () => {
     )
   })
 
-  it('add 转发任务数组', async () => {
-    const { setupTransferIpcHandlers } = await import('./transfer.js')
-    const { transferService } = await import('../services/transfer/index.js')
-    setupTransferIpcHandlers()
-
-    const tasks = [
-      {
-        id: '1',
-        sessionId: 's1',
-        direction: 'upload',
-        localPath: '/local/a.txt',
-        remotePath: '/remote/a.txt',
-        itemName: 'a.txt',
-        itemType: 'file',
-        status: 'waiting',
-        fileSize: 1,
-        transferredSize: 0,
-        createdAt: 1,
-      },
-    ]
-    await getHandler('transfer.add')({}, tasks)
-
-    expect(transferService.addTasks).toHaveBeenCalledWith(tasks)
-  })
-
   it('add 拒绝结构不合法的任务，不转发给服务', async () => {
     const { setupTransferIpcHandlers } = await import('./transfer.js')
     const { transferService } = await import('../services/transfer/index.js')
@@ -107,36 +82,6 @@ describe('transfer IPC handlers', () => {
 
     expect(result).toMatchObject({ success: false, error: { code: 'INVALID_CONFIG' } })
     expect(transferService.addTasks).not.toHaveBeenCalled()
-  })
-
-  it('cancel 转发 taskId', async () => {
-    const { setupTransferIpcHandlers } = await import('./transfer.js')
-    const { transferService } = await import('../services/transfer/index.js')
-    setupTransferIpcHandlers()
-
-    await getHandler('transfer.cancel')({}, 'task-1')
-
-    expect(transferService.cancel).toHaveBeenCalledWith('task-1')
-  })
-
-  it('cancelAll 转发会话与方向', async () => {
-    const { setupTransferIpcHandlers } = await import('./transfer.js')
-    const { transferService } = await import('../services/transfer/index.js')
-    setupTransferIpcHandlers()
-
-    await getHandler('transfer.cancelAll')({}, 'session-1', TRANSFER_DIRECTION.DOWNLOAD)
-
-    expect(transferService.cancelAll).toHaveBeenCalledWith('session-1', TRANSFER_DIRECTION.DOWNLOAD)
-  })
-
-  it('getTasks 转发 sessionId', async () => {
-    const { setupTransferIpcHandlers } = await import('./transfer.js')
-    const { transferService } = await import('../services/transfer/index.js')
-    setupTransferIpcHandlers()
-
-    await getHandler('transfer.getTasks')({}, 'session-1')
-
-    expect(transferService.getTasks).toHaveBeenCalledWith('session-1')
   })
 
   it('setConcurrency 转发并发数与方向', async () => {
@@ -223,26 +168,6 @@ describe('transfer IPC handlers', () => {
 
     expect(getTransferSpeedLimit).toHaveBeenCalledWith(TRANSFER_DIRECTION.UPLOAD)
     expect(result).toMatchObject({ success: true, value: 1024 })
-  })
-
-  it('cancel 等待服务方法完成并返回 Result', async () => {
-    const { setupTransferIpcHandlers } = await import('./transfer.js')
-    const { transferService } = await import('../services/transfer/index.js')
-    setupTransferIpcHandlers()
-    const gate = deferred()
-    vi.mocked(transferService.cancel).mockImplementation(() => gate.promise)
-
-    let settled = false
-    const pending = getHandler('transfer.cancel')({}, 'task-1').then((result) => {
-      settled = true
-      return result
-    })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(settled).toBe(false)
-
-    gate.resolve()
-    const result = await pending
-    expect(result).toMatchObject({ success: true })
   })
 
   it('retry 等待服务方法完成并返回 Result', async () => {

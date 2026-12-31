@@ -29,35 +29,11 @@ vi.mock('../../../api/protocol.js', () => ({
   protocolApi: { list: vi.fn(), mkdir: vi.fn() },
 }))
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string | ((ns: unknown) => unknown)) => {
-      if (typeof key === 'function') {
-        const path: string[] = []
-        const proxy = new Proxy(
-          {},
-          {
-            get(_target, prop) {
-              if (typeof prop === 'string') path.push(prop)
-              return proxy
-            },
-          },
-        )
-        key(proxy)
-        return path.join('.')
-      }
-      return key
-    },
-    i18n: { language: 'en-US' },
-  }),
-  initReactI18next: vi.fn(),
-}))
-
 vi.mock('../hooks/use-element-width.js', () => ({
   useElementWidth: () => 800,
 }))
 
-vi.mock('../hooks/use-virtual-rows.js', () => ({
+vi.mock('../../../hooks/use-virtual-rows.js', () => ({
   useVirtualRows: ({ rowCount, rowHeight }: { rowCount: number; rowHeight: number }) =>
     Array.from({ length: rowCount }, (_, index) => ({
       index,
@@ -100,7 +76,7 @@ describe('TargetFolderDialog', () => {
     )
   })
 
-  it('新建文件夹成功后失效当前路径缓存', async () => {
+  it('新建文件夹成功后失效会话目录缓存', async () => {
     mkdirMock.mockResolvedValue(undefined)
     const { client } = renderWithQueryClient(
       <TargetFolderDialog open onClose={noop} onConfirm={noop} sessionId="s1" />,
@@ -109,12 +85,12 @@ describe('TargetFolderDialog', () => {
 
     await userEvent.click(await screen.findByLabelText('file.action.newFolder'))
     await userEvent.type(screen.getByRole('textbox'), 'new')
-    const confirmButtons = screen.getAllByRole('button', { name: 'common.action.confirm' })
-    const confirmButton = confirmButtons[confirmButtons.length - 1]
-    if (!confirmButton) throw new Error('confirm button not found')
-    await userEvent.click(confirmButton)
+    const createButtons = screen.getAllByRole('button', { name: 'common.action.create' })
+    const createButton = createButtons[createButtons.length - 1]
+    if (!createButton) throw new Error('create button not found')
+    await userEvent.click(createButton)
 
     await waitFor(() => expect(mkdirMock).toHaveBeenCalledWith('s1', '/new'))
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['list', 's1', '/'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['list', 's1'] })
   })
 })

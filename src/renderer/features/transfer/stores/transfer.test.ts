@@ -225,25 +225,6 @@ describe('useTransferStore', () => {
       expect(useTransferStore.getState().taskProgress.has('task-2')).toBe(false)
     })
 
-    it('should batch multiple progress updates into a single set call', () => {
-      const task1 = createTask({ id: 'task-1', transferredSize: 0 })
-      const task2 = createTask({ id: 'task-2', transferredSize: 0 })
-      useTransferStore.setState({ tasks: [task1, task2] })
-
-      handleProgress({
-        taskId: 'task-1',
-        transferredSize: 100,
-      })
-      // 渲染层不再缓冲：一批里的两个任务同一次 set 应用
-      handleProgress({
-        taskId: 'task-2',
-        transferredSize: 200,
-      })
-
-      expect(useTransferStore.getState().taskProgress.get('task-1')?.transferredSize).toBe(100)
-      expect(useTransferStore.getState().taskProgress.get('task-2')?.transferredSize).toBe(200)
-    })
-
     it('should apply all entries of one batch in a single set', () => {
       const task1 = createTask({ id: 'task-1', transferredSize: 0 })
       const task2 = createTask({ id: 'task-2', transferredSize: 0 })

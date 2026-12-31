@@ -1,6 +1,10 @@
 import path from 'node:path'
 import { ERROR_CODE } from '@shared/constants/index.js'
-import { connectionsFileSchema, type ConnectionsFile } from '@shared/schemas/config.js'
+import {
+  CONNECTIONS_SCHEMA_VERSION,
+  connectionsFileSchema,
+  type ConnectionsFile,
+} from '@shared/schemas/config.js'
 import {
   createErrorInfo,
   err,
@@ -26,7 +30,11 @@ export function initializeConnections(baseDir: string): void {
   connectionsStore = new JsonStore<ConnectionsFile>({
     filePath: path.join(baseDir, 'connections.json'),
     schema: connectionsFileSchema,
-    createDefault: () => ({ schemaVersion: 1, connections: [], secrets: {} }),
+    createDefault: () => ({
+      schemaVersion: CONNECTIONS_SCHEMA_VERSION,
+      connections: [],
+      secrets: {},
+    }),
   })
 }
 

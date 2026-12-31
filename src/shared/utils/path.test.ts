@@ -175,7 +175,7 @@ describe('path utilities', () => {
       expect(isSubPath('/home/user', '/home/user_backup')).toBe(false)
     })
 
-    it('should return false for root comparing to root', () => {
+    it('should return true for root comparing to root', () => {
       expect(isSubPath('/', '/')).toBe(true)
     })
 

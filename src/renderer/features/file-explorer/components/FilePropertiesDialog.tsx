@@ -9,13 +9,13 @@ import { FileIcon } from '../../../components/common/index.js'
 import { Button, DialogFooter, DialogHeader, GlassDialog } from '../../../components/ui/index.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { cn } from '../../../utils/index.js'
-import { useSessionStore } from '../../session/stores/session.js'
 import { useFolderStats } from '../hooks/use-folder-stats.js'
 
 interface FilePropertiesDialogProps {
   open: boolean
   onClose: () => void
   file: FileInfo | null
+  sessionId: string
   isSftp?: boolean | undefined
   onEditPermissions?: ((file: FileInfo) => void) | undefined
 }
@@ -47,6 +47,7 @@ const StatCard = ({ label, value, icon, highlight }: StatCardProps) => (
 interface FilePropertiesDialogContentProps {
   file: FileInfo
   onClose: () => void
+  sessionId: string
   isSftp?: boolean | undefined
   onEditPermissions?: ((file: FileInfo) => void) | undefined
   open: boolean
@@ -55,16 +56,16 @@ interface FilePropertiesDialogContentProps {
 const FilePropertiesDialogContent = ({
   file,
   onClose,
+  sessionId,
   isSftp,
   onEditPermissions,
   open,
 }: FilePropertiesDialogContentProps) => {
   const { i18n, t } = useTranslation()
   const lng = i18n.language
-  const sessionId = useSessionStore((state) => state.activeSessionId)
   // 文件不统计目录大小，但 hook 必须无条件调用；未 start 时它什么都不做。
   const { progress, isCalculating, error, start, cancel } = useFolderStats({
-    sessionId: sessionId ?? '',
+    sessionId,
     path: file.absolutePath,
     enabled: open,
   })
@@ -237,6 +238,7 @@ export const FilePropertiesDialog = ({
   open,
   onClose,
   file,
+  sessionId,
   isSftp,
   onEditPermissions,
 }: FilePropertiesDialogProps) => {
@@ -252,6 +254,7 @@ export const FilePropertiesDialog = ({
         key={file.absolutePath}
         file={file}
         onClose={handleClose}
+        sessionId={sessionId}
         isSftp={isSftp}
         onEditPermissions={onEditPermissions}
         open={open}

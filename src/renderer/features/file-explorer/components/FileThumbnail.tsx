@@ -42,7 +42,7 @@ const ImageThumbnail = ({
   )
 }
 
-/** 文件列表/宫格中的缩略图：仅可解码的图片触发加载，加载中与失败均回退到默认图标。 */
+/** 详细信息/图标布局中的缩略图：仅可解码的图片触发加载，加载中与失败均回退到默认图标。 */
 export const FileThumbnail = ({
   sessionId,
   file,

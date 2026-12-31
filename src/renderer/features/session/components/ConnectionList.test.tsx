@@ -1,5 +1,6 @@
 import type React from 'react'
 import { render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConnectionConfig, Session } from '@shared/types/index.js'
 import { ConnectionList } from './ConnectionList.js'
@@ -88,6 +89,7 @@ const defaultProps = {
   onEdit: vi.fn(),
   onDelete: vi.fn(),
   getSessionByConnectionId: vi.fn(() => undefined),
+  onCollapseSidebar: vi.fn(),
 }
 
 describe('ConnectionList', () => {
@@ -152,6 +154,16 @@ describe('ConnectionList', () => {
     const parent = nameElement.closest('div')
     if (!parent) throw new Error('Parent not found')
     expect(parent.className).toContain('text-accent')
+  })
+
+  it('折叠按钮悬浮时显示文字提示', async () => {
+    render(<ConnectionList {...defaultProps} connections={[mockConnection1]} />)
+    const button = screen.getByRole('button', { name: 'connection.collapseSidebar' })
+
+    await userEvent.hover(button)
+
+    const tooltip = await screen.findByRole('tooltip', {}, { timeout: 2000 })
+    expect(tooltip.textContent).toContain('connection.collapseSidebar')
   })
 
   it('should not cause infinite re-renders with dnd-kit sortable context', () => {

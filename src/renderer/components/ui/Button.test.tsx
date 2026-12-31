@@ -3,29 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { Button } from './Button.js'
 
 describe('Button component', () => {
-  it('should render with default variant', () => {
-    render(<Button>Click me</Button>)
-    const button = screen.getByRole('button', { name: 'Click me' })
-    expect(button).not.toBeNull()
-  })
-
-  it('should render with secondary variant', () => {
-    render(<Button variant="secondary">Secondary</Button>)
-    const button = screen.getByRole('button', { name: 'Secondary' })
-    expect(button).not.toBeNull()
-  })
-
-  it('should render with danger variant', () => {
-    render(<Button variant="danger">Danger</Button>)
-    const button = screen.getByRole('button', { name: 'Danger' })
-    expect(button).not.toBeNull()
-  })
-
-  it('should render with warning variant', () => {
-    render(<Button variant="warning">Warning</Button>)
-    const button = screen.getByRole('button', { name: 'Warning' })
-    expect(button).not.toBeNull()
-  })
+  it.each(['primary', 'secondary', 'danger', 'warning'] as const)(
+    'should render %s variant',
+    (variant) => {
+      render(<Button variant={variant}>{variant}</Button>)
+      expect(screen.getByRole('button', { name: variant })).not.toBeNull()
+    },
+  )
 
   it('should show loading spinner', () => {
     render(<Button isLoading>Loading</Button>)

@@ -1,6 +1,13 @@
 import { createContext, useContext } from 'react'
 import type { FileType } from '@shared/constants/ui.js'
 
+export interface TransferDownloadItem {
+  path: string
+  name: string
+  type: FileType
+  size: number
+}
+
 interface TransferActions {
   startUpload: (
     localPaths: string[],
@@ -15,7 +22,7 @@ interface TransferActions {
     remoteDir: string,
   ) => Promise<void>
   startDownload: (
-    remoteItems: { path: string; name: string; type: FileType; size: number }[],
+    remoteItems: TransferDownloadItem[],
     sessionId: string,
     localDir: string,
   ) => Promise<void>

@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useElementWidth } from './use-element-width.js'
 
 let observerCallback: ResizeObserverCallback | null = null
+let observerCount = 0
 
 class MockResizeObserver {
   constructor(callback: ResizeObserverCallback) {
+    observerCount += 1
     observerCallback = callback
   }
   observe = vi.fn()
@@ -15,6 +17,7 @@ class MockResizeObserver {
 
 afterEach(() => {
   observerCallback = null
+  observerCount = 0
   vi.unstubAllGlobals()
 })
 
@@ -55,5 +58,21 @@ describe('useElementWidth', () => {
     rerender()
 
     await waitFor(() => expect(result.current).toBe(480))
+  })
+
+  it('同一元素重渲染时不重建 ResizeObserver', async () => {
+    vi.stubGlobal('ResizeObserver', MockResizeObserver)
+    const element = document.createElement('div')
+    Object.defineProperty(element, 'clientWidth', { value: 320, configurable: true })
+    const ref = { current: element }
+
+    const { result, rerender } = renderHook(() => useElementWidth(ref))
+    await waitFor(() => expect(result.current).toBe(320))
+    expect(observerCount).toBe(1)
+
+    rerender()
+    rerender()
+
+    expect(observerCount).toBe(1)
   })
 })

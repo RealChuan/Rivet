@@ -42,6 +42,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: mockT,
     i18n: {
+      language: 'en-US',
       changeLanguage: vi.fn().mockResolvedValue({}),
     },
   }),

@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useLayoutEffect, useRef, type ReactElement } from 'react'
-import { useVariableVirtualRows } from '../../file-explorer/hooks/use-virtual-rows.js'
+import { useVariableVirtualRows } from '../../../hooks/use-virtual-rows.js'
 
 interface VirtualRowsProps<T> {
   items: T[]

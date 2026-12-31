@@ -1,14 +1,16 @@
 import { Plug } from 'lucide-react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import TextInputDialog from '../../../components/common/TextInputDialog.js'
 import { useSessionStore } from '../../session/stores/session.js'
 import { useTransferActions } from '../../transfer/hooks/use-transfer-actions.js'
 import { TransferActionsContext } from '../contexts/transfer-actions.js'
-import { useDirectoryFilter, useNavigationHistory } from '../hooks/index.js'
+import { useDirectoryFilter, useFolderCreation, useNavigationHistory } from '../hooks/index.js'
+import { directoryScopeKey } from '../utils/directory-scope.js'
 import FileExplorerAddressBar from './FileExplorerAddressBar.js'
-import FileExplorerFilter from './FileExplorerFilter.js'
 import FileExplorerNavigation from './FileExplorerNavigation.js'
+import FileExplorerRefreshButton from './FileExplorerRefreshButton.js'
 import FileExplorerToolbar from './FileExplorerToolbar.js'
-import FileKindFilter from './FileKindFilter.js'
 import FileView from './FileView.js'
 
 interface FileExplorerAreaProps {
@@ -26,7 +28,24 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
     activeSession?.currentPath ?? '/',
   )
   const currentPath = activeSession?.currentPath ?? ''
-  const { filter, setQuery, setKind } = useDirectoryFilter(`${sessionId}\u0000${currentPath}`)
+  const { filter, setQuery, setKind } = useDirectoryFilter(
+    directoryScopeKey(sessionId, currentPath),
+  )
+  const { handleCreateFolder } = useFolderCreation(sessionId)
+  const [newFolderDialogOpen, setNewFolderDialogOpen] = useState(false)
+  const openNewFolderDialog = useCallback(() => setNewFolderDialogOpen(true), [])
+  const closeNewFolderDialog = useCallback(() => setNewFolderDialogOpen(false), [])
+  const focusListRef = useRef<(() => void) | null>(null)
+  const registerFocusList = useCallback((focus: (() => void) | null) => {
+    focusListRef.current = focus
+  }, [])
+  const clearFilter = useCallback(() => {
+    setQuery('')
+    setKind(undefined)
+  }, [setQuery, setKind])
+  const focusList = useCallback(() => {
+    focusListRef.current?.()
+  }, [])
 
   if (!activeSession?.isConnected) {
     return (
@@ -54,7 +73,7 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
     <TransferActionsContext value={transferActions}>
       <div className="flex-1 flex flex-col bg-transparent overflow-hidden">
         <div className="border-b border-border bg-transparent shrink-0">
-          <div className="flex items-center gap-2 px-3 py-2">
+          <div className="flex h-12 items-center gap-2 px-3">
             <FileExplorerNavigation
               canGoBack={history.canGoBack}
               canGoForward={history.canGoForward}
@@ -63,13 +82,20 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
             />
             <FileExplorerAddressBar
               sessionId={activeSession.sessionId}
+              connectionId={activeSession.connectionId}
               currentPath={activeSession.currentPath}
             />
-            <FileExplorerFilter value={filter.query} onChange={setQuery} />
-            <FileKindFilter value={filter.kind} onChange={setKind} />
+            <FileExplorerRefreshButton sessionId={activeSession.sessionId} />
           </div>
-          <div className="flex items-center px-3 py-1.5 border-t border-border">
-            <FileExplorerToolbar sessionId={activeSession.sessionId} />
+          <div className="flex h-10 items-center border-t border-border px-3">
+            <FileExplorerToolbar
+              sessionId={activeSession.sessionId}
+              filter={filter}
+              onQueryChange={setQuery}
+              onKindChange={setKind}
+              onRequestNewFolder={openNewFolderDialog}
+              onFocusList={focusList}
+            />
           </div>
         </div>
         <div className="flex-1 overflow-hidden bg-transparent">
@@ -77,8 +103,19 @@ export const FileExplorerArea = ({ sessionId }: FileExplorerAreaProps) => {
             sessionId={activeSession.sessionId}
             currentPath={activeSession.currentPath}
             filter={filter}
+            onClearFilter={clearFilter}
+            onRequestNewFolder={openNewFolderDialog}
+            registerFocusList={registerFocusList}
           />
         </div>
+        <TextInputDialog
+          open={newFolderDialogOpen}
+          onClose={closeNewFolderDialog}
+          onSubmit={(folderName) => void handleCreateFolder(currentPath, folderName)}
+          title={t(($) => $.file.action.newFolder)}
+          placeholder={t(($) => $.textInputDialog.newFolderPlaceholder)}
+          submitText={t(($) => $.common.action.create)}
+        />
       </div>
     </TransferActionsContext>
   )

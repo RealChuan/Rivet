@@ -4,6 +4,12 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_UI_FONT_FAMILY,
+  FILE_VIEW_LAYOUT,
+  FOLDER_ORDER,
+  GROUP_BY,
+  ICON_SIZE,
+  ROW_DENSITY,
+  SORT_FIELD,
   SORT_ORDER,
   TRANSFER_CONFIG,
   UI_FONT_SIZE,
@@ -13,6 +19,7 @@ import {
   flushSettings,
   getBookmarks,
   getConnectionSortOrder,
+  getFileViewPreferences,
   getLastPaths,
   getPlayerSettings,
   getTransferSettings,
@@ -20,6 +27,7 @@ import {
   initializeSettings,
   setBookmarks,
   setConnectionSortOrder,
+  setFileViewPreferences,
   setLastPaths,
   setPlayerSettings,
   setTransferSettings,
@@ -50,6 +58,9 @@ describe('settings-repository', () => {
       maxUploadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
       maxDownloadFolderConcurrency: TRANSFER_CONFIG.DEFAULT_CONCURRENCY,
     })
+
+    expect(getLastPaths()).toEqual({})
+    expect(getFileViewPreferences()).toEqual({})
 
     await flushSettings()
 
@@ -134,6 +145,22 @@ describe('settings-repository', () => {
   it('persists the last path per connection', () => {
     expect(setLastPaths({ c1: '/home/user/work' }).success).toBe(true)
     expect(getLastPaths()).toEqual({ c1: '/home/user/work' })
+  })
+
+  it('persists file view preferences per connection', () => {
+    const preferences = {
+      c1: {
+        layout: FILE_VIEW_LAYOUT.ICONS,
+        rowDensity: ROW_DENSITY.COMPACT,
+        iconSize: ICON_SIZE.LARGE,
+        sortBy: SORT_FIELD.SIZE,
+        sortOrder: SORT_ORDER.DESC,
+        folderOrder: FOLDER_ORDER.MIXED,
+        groupBy: GROUP_BY.SORT,
+      },
+    }
+    expect(setFileViewPreferences(preferences).success).toBe(true)
+    expect(getFileViewPreferences()).toEqual(preferences)
   })
 
   it('clamps concurrency into MIN/MAX before writing', () => {

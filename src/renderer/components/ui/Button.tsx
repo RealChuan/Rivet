@@ -6,6 +6,7 @@ import { LoaderIcon } from '../common/index.js'
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger' | 'warning'
   isLoading?: boolean
+  ref?: React.Ref<HTMLButtonElement>
 }
 
 const baseClasses = `
@@ -43,12 +44,13 @@ export const Button = ({
   className = '',
   children,
   disabled,
+  ref,
   ...props
 }: ButtonProps) => {
   const classes = cn(baseClasses, variantClasses[variant], className)
 
   return (
-    <button className={classes} disabled={isLoading || disabled} {...props}>
+    <button ref={ref} className={classes} disabled={isLoading || disabled} {...props}>
       {isLoading ? (
         <>
           <LoaderIcon className="size-3.5 stroke-current stroke-3" />

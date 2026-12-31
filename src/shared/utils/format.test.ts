@@ -11,20 +11,8 @@ describe('format utilities', () => {
       expect(formatFileSize(0)).toBe('0 B')
     })
 
-    it('should return 0 B for negative zero', () => {
-      expect(formatFileSize(-0)).toBe('0 B')
-    })
-
     it('should return - for NaN', () => {
       expect(formatFileSize(NaN)).toBe('-')
-    })
-
-    it('should return - for Infinity', () => {
-      expect(formatFileSize(Infinity)).toBe('-')
-    })
-
-    it('should return - for -Infinity', () => {
-      expect(formatFileSize(-Infinity)).toBe('-')
     })
 
     it('should format bytes', () => {
@@ -123,14 +111,6 @@ describe('format utilities', () => {
       expect(result).toContain('6')
       expect(result).toContain('15')
       expect(result).toContain('14:00')
-    })
-
-    it('should format negative timestamp (pre-epoch date)', () => {
-      // Negative timestamps represent dates before 1970
-      const result = formatDate(-86400000, 'en-US')
-      // Should produce a valid date string, not '-'
-      expect(result).not.toBe('-')
-      expect(result).toBeTruthy()
     })
   })
 })

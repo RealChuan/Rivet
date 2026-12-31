@@ -12,6 +12,7 @@ import {
 import { type UiSettings } from '@shared/types/index.js'
 import { configApi } from '../api/config.js'
 import { useBookmarkStore } from '../features/file-explorer/stores/bookmarks.js'
+import { useFileViewPreferencesStore } from '../features/file-explorer/stores/view-preferences.js'
 import { useConnectionStore } from '../features/session/stores/connection.js'
 import { useLastPathsStore } from '../features/session/stores/last-paths.js'
 import { useTransferStore } from '../features/transfer/stores/transfer.js'
@@ -37,6 +38,7 @@ export const useApplicationInitialization = () => {
   const loadSortOrderFromSettings = useConnectionStore((state) => state.loadSortOrderFromSettings)
   const loadBookmarks = useBookmarkStore((state) => state.load)
   const loadLastPaths = useLastPathsStore((state) => state.load)
+  const loadFileViewPreferences = useFileViewPreferencesStore((state) => state.load)
   const startTransferListening = useTransferStore((state) => state.startListening)
   const restoreActiveTasks = useTransferStore((state) => state.restoreActiveTasks)
   const loadConcurrency = useTransferStore((state) => state.loadConcurrency)
@@ -64,6 +66,7 @@ export const useApplicationInitialization = () => {
     void loadSortOrderFromSettings()
     void loadBookmarks()
     void loadLastPaths()
+    void loadFileViewPreferences()
     const unsubscribe = startTransferListening()
     void restoreActiveTasks()
     void loadConcurrency()
@@ -75,6 +78,7 @@ export const useApplicationInitialization = () => {
     loadSortOrderFromSettings,
     loadBookmarks,
     loadLastPaths,
+    loadFileViewPreferences,
     startTransferListening,
     restoreActiveTasks,
     loadConcurrency,

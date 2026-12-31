@@ -1,6 +1,13 @@
 import type {
   CloseBehavior,
+  FileExplorerSortField,
+  FileGroupBy,
+  FileViewLayout,
+  FolderOrder,
+  IconSize,
   PlayerId,
+  RowDensity,
+  SortOrderWithDirection,
   SupportedLanguageLiteral,
   Theme,
 } from '@shared/constants/index.js'
@@ -45,6 +52,22 @@ export interface UiSettings {
   /** 界面最小字号（px），其余字号按比例缩放 */
   minFontSize: number
 }
+
+/**
+ * 文件浏览区单个连接的显示与排序偏好。
+ */
+export interface FileViewPreferences {
+  layout: FileViewLayout
+  rowDensity: RowDensity
+  iconSize: IconSize
+  sortBy: FileExplorerSortField
+  sortOrder: SortOrderWithDirection
+  folderOrder: FolderOrder
+  groupBy: FileGroupBy
+}
+
+/** connectionId → 该连接的文件浏览显示偏好。 */
+export type FileViewPreferencesMap = Record<string, FileViewPreferences>
 
 /**
  * 传输设置接口

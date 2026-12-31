@@ -17,3 +17,16 @@ export const SORT_FIELD = {
 } as const
 
 export type FileExplorerSortField = (typeof SORT_FIELD)[keyof typeof SORT_FIELD]
+
+export const SORT_FIELD_VALUES = [
+  SORT_FIELD.NAME,
+  SORT_FIELD.PERMISSIONS,
+  SORT_FIELD.OWNER,
+  SORT_FIELD.KIND,
+  SORT_FIELD.SIZE,
+  SORT_FIELD.MODIFY_TIME,
+] as const
+
+export const SORT_ORDER_VALUES = [SORT_ORDER.NONE, SORT_ORDER.ASC, SORT_ORDER.DESC] as const
+
+export const SORT_DIRECTION_VALUES = [SORT_ORDER.ASC, SORT_ORDER.DESC] as const

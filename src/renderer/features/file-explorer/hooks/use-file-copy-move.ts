@@ -1,14 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  ERROR_CODE,
-  FILE_OPERATION,
-  FILE_TYPE,
-  type FileType,
-  ROOT_PATH,
-  TOAST_TYPE,
-} from '@shared/constants/index.js'
-import { toAppError } from '@shared/domain/error.js'
+import { ERROR_CODE, FILE_OPERATION, type FileType, TOAST_TYPE } from '@shared/constants/index.js'
 import {
   createErrorInfo,
   err,
@@ -20,24 +12,23 @@ import {
   ok,
   type Result,
 } from '@shared/types/index.js'
-import {
-  generateUniqueFilename,
-  getParentPath,
-  isSubPath,
-  joinPaths,
-  pathBasename,
-} from '@shared/utils/index.js'
 import { protocolApi } from '../../../api/protocol.js'
-import { isApiError } from '../../../api/result.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import { logger } from '../../../utils/index.js'
 import { type ConflictItem, type ConflictResolution } from '../components/ConflictDialog.js'
 import { CLIPBOARD_MODE, useFileClipboardStore } from '../stores/clipboard.js'
+import {
+  detectCopyMoveConflicts,
+  filterMoveCandidates,
+  hasSelfContainedTarget,
+  planCopyMoveItems,
+  type CopyMoveOperation,
+} from '../utils/copy-move-plan.js'
+import { directoryEntryOf } from '../utils/directory-entry.js'
+import { batchFailureMessage, batchFailuresOf } from '../utils/file-operation-outcome.js'
 import { useDirectoryInvalidation } from './use-directory-invalidation.js'
 import { useFileOperation } from './use-file-operation.js'
-
-type CopyMoveOperation = typeof FILE_OPERATION.COPY | typeof FILE_OPERATION.MOVE
 
 const EMPTY_PATHS: ReadonlySet<string> = new Set()
 
@@ -55,7 +46,7 @@ export interface UseFileCopyMoveReturn {
   /** 粘贴到指定目录 */
   handlePaste: (targetPath: string) => Promise<Result<void, ErrorInfo>>
   canPaste: boolean
-  /** 剪贴板中被剪切的条目，供列表/宫格置灰 */
+  /** 剪贴板中被剪切的条目，供各布局置灰 */
   cutPaths: ReadonlySet<string>
   handleSelectTargetFolder: (targetDir: FileInfo) => Promise<Result<void, ErrorInfo>>
   handleConflictResolution: (
@@ -70,8 +61,10 @@ export interface UseFileCopyMoveReturn {
   pendingOperation: CopyMoveOperation | null | undefined
   pendingFiles: FileInfo[]
   pendingTargetDir: FileInfo | null | undefined
-  setTargetFolderDialogOpen: (open: boolean) => void
-  setConflictDialogOpen: (open: boolean) => void
+  /** 关闭“复制/移动到...”对话框并放弃本次待处理操作。 */
+  closeTargetFolderDialog: () => void
+  /** 关闭冲突对话框并清理待处理状态。 */
+  closeConflictDialog: () => void
 }
 
 export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
@@ -99,6 +92,26 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
 
   const canPaste = clipboardSessionId === sessionId && clipboardFiles.length > 0
 
+  const resetPending = () => {
+    setPendingOperation(null)
+    setPendingFiles([])
+    setPendingTargetDir(null)
+    setPendingFromClipboard(false)
+    setPendingFast(false)
+    setConflicts([])
+    setTargetFilesCache(new Map())
+  }
+
+  const closeTargetFolderDialog = () => {
+    setTargetFolderDialogOpen(false)
+    resetPending()
+  }
+
+  const closeConflictDialog = () => {
+    setConflictDialogOpen(false)
+    resetPending()
+  }
+
   const cutPaths = useMemo(() => {
     if (clipboardMode !== CLIPBOARD_MODE.CUT || clipboardSessionId !== sessionId) {
       return EMPTY_PATHS
@@ -123,24 +136,16 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       )
     }
 
-    for (const file of files) {
-      if (
-        file.type === FILE_TYPE.DIRECTORY &&
-        isSubPath(file.absolutePath, targetDir.absolutePath)
-      ) {
-        const errorMessage =
-          operation === FILE_OPERATION.COPY
-            ? t(($) => $.toast.cannotCopyToSelf)
-            : t(($) => $.toast.cannotMoveToSelf)
-        return err(createErrorInfo(ERROR_CODE.SELF_CONTAINED, errorMessage))
-      }
+    if (hasSelfContainedTarget(files, targetDir.absolutePath)) {
+      const errorMessage =
+        operation === FILE_OPERATION.COPY
+          ? t(($) => $.toast.cannotCopyToSelf)
+          : t(($) => $.toast.cannotMoveToSelf)
+      return err(createErrorInfo(ERROR_CODE.SELF_CONTAINED, errorMessage))
     }
 
     // 移动到自身所在目录是空操作，Windows 下同样直接忽略。
-    const candidates =
-      operation === FILE_OPERATION.MOVE
-        ? files.filter((file) => getParentPath(file.absolutePath) !== targetDir.absolutePath)
-        : files
+    const candidates = filterMoveCandidates(files, operation, targetDir.absolutePath)
 
     if (candidates.length === 0) return ok(undefined)
 
@@ -152,23 +157,10 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       return err(createErrorInfo(ERROR_CODE.LIST_FAILED, msg))
     }
 
-    const existingFiles = new Map(targetFiles.map((f) => [f.name, f]))
     const existingTypes = new Map(targetFiles.map((f) => [f.name, f.type]))
     setTargetFilesCache(existingTypes)
 
-    const foundConflicts: ConflictItem[] = []
-    for (const file of candidates) {
-      const existingFile = existingFiles.get(file.name)
-      // 复制到自身所在目录时自动生成副本名，不弹覆盖确认。
-      const isSelfTarget = joinPaths(targetDir.absolutePath, file.name) === file.absolutePath
-      if (existingFile && !isSelfTarget) {
-        foundConflicts.push({
-          sourceFile: file,
-          targetFile: existingFile,
-          targetExists: true,
-        })
-      }
-    }
+    const foundConflicts = detectCopyMoveConflicts(candidates, targetFiles, targetDir.absolutePath)
 
     setTargetFolderDialogOpen(false)
 
@@ -178,6 +170,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       setPendingFiles(candidates)
       setPendingTargetDir(targetDir)
       setPendingFromClipboard(fromClipboard)
+      setPendingFast(fast)
       setConflictDialogOpen(true)
       return ok(undefined)
     }
@@ -227,17 +220,6 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     setClipboard(sessionId, CLIPBOARD_MODE.CUT, files)
   }
 
-  const toTargetDir = (path: string): FileInfo => ({
-    name: path === ROOT_PATH ? ROOT_PATH : pathBasename(path),
-    type: FILE_TYPE.DIRECTORY,
-    size: 0,
-    modifyTime: 0,
-    permissions: '',
-    owner: '',
-    absolutePath: path,
-    isHidden: false,
-  })
-
   const handlePaste = async (targetPath: string): Promise<Result<void, ErrorInfo>> => {
     if (!canPaste || !clipboardMode) {
       const error = createErrorInfo(
@@ -250,17 +232,13 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
 
     const operation =
       clipboardMode === CLIPBOARD_MODE.CUT ? FILE_OPERATION.MOVE : FILE_OPERATION.COPY
-    const result = await runOperation(clipboardFiles, operation, toTargetDir(targetPath), true)
+    const result = await runOperation(clipboardFiles, operation, directoryEntryOf(targetPath), true)
 
     if (!isOk(result)) {
       addToast({ type: TOAST_TYPE.ERROR, message: resolveErrorMessage(t, result.error) })
     }
 
     return result
-  }
-
-  const getTargetPath = (fileName: string, targetDir: string): string => {
-    return joinPaths(targetDir, fileName)
   }
 
   const executeOperation = async (
@@ -273,41 +251,14 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     fast = false,
   ) => {
     const op = operation ?? pendingOperation
-    const targetFilesMap = existingNames ?? new Map()
-    const existingNamesSet = new Set<string>(targetFilesMap.keys())
+    const existingNamesSet = new Set<string>(existingNames?.keys() ?? [])
 
-    const itemsToProcess: Array<{ file: FileInfo; targetPath: string }> = []
-
-    for (const file of files) {
-      const defaultTargetPath = getTargetPath(file.name, targetDir.absolutePath)
-      const resolution = resolutionsMap.get(file.absolutePath)
-
-      let targetPath = defaultTargetPath
-      let shouldProcess = true
-
-      if (defaultTargetPath === file.absolutePath) {
-        // 复制回原目录：换名而不是覆盖自己。
-        const uniqueName = generateUniqueFilename(file.name)
-        targetPath = getTargetPath(uniqueName, targetDir.absolutePath)
-        existingNamesSet.add(uniqueName)
-      } else if (resolution) {
-        if (resolution.strategy === 'skip') {
-          shouldProcess = false
-        } else if (resolution.strategy === 'keepBoth') {
-          const uniqueName = generateUniqueFilename(file.name)
-          targetPath = getTargetPath(uniqueName, targetDir.absolutePath)
-          existingNamesSet.add(uniqueName)
-        }
-      } else if (existingNamesSet.has(file.name)) {
-        const uniqueName = generateUniqueFilename(file.name)
-        targetPath = getTargetPath(uniqueName, targetDir.absolutePath)
-        existingNamesSet.add(uniqueName)
-      }
-
-      if (!shouldProcess) continue
-
-      itemsToProcess.push({ file, targetPath })
-    }
+    const itemsToProcess = planCopyMoveItems({
+      files,
+      targetDirPath: targetDir.absolutePath,
+      existingNames: existingNamesSet,
+      resolutions: resolutionsMap,
+    })
 
     logger.info(`[${op?.toUpperCase() ?? 'Unknown'}] Processing ${itemsToProcess.length} items`)
 
@@ -331,35 +282,23 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
                 : await protocolApi.copy(sessionId, items)
               : await protocolApi.move(sessionId, items)
         } catch (error) {
-          const fallback =
-            op === FILE_OPERATION.COPY ? ERROR_CODE.COPY_ERROR : ERROR_CODE.MOVE_ERROR
-          const errorInfo = isApiError(error) ? error.appError : toAppError(error, fallback)
-          failures = items.map(({ file }) => ({ path: file.absolutePath, error: errorInfo }))
+          failures = batchFailuresOf(
+            items.map(({ file }) => file),
+            error,
+            op === FILE_OPERATION.COPY ? ERROR_CODE.COPY_ERROR : ERROR_CODE.MOVE_ERROR,
+          )
         }
       }
       const succeeded = itemsToProcess.length - failures.length
 
-      const [firstFailure] = failures
-      if (firstFailure) {
-        const firstFile = itemsToProcess.find(
-          ({ file }) => file.absolutePath === firstFailure.path,
-        )?.file
-        const name = firstFile?.name ?? pathBasename(firstFailure.path)
-        const reason = resolveErrorMessage(t, firstFailure.error)
-        const message =
-          failures.length === 1
-            ? t(($) => $.toast.failureWithName, {
-                failed: failedPrefix,
-                name,
-                message: reason,
-              })
-            : t(($) => $.toast.partialFailure, {
-                failed: failedPrefix,
-                count: failures.length,
-                name,
-                message: reason,
-              })
-        addToast({ type: TOAST_TYPE.ERROR, message })
+      const failureMessage = batchFailureMessage(
+        items.map(({ file }) => file),
+        failures,
+        failedPrefix,
+        t,
+      )
+      if (failureMessage !== null) {
+        addToast({ type: TOAST_TYPE.ERROR, message: failureMessage })
       } else if (fast) {
         addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.fastCopySuccess) })
       } else if (op === FILE_OPERATION.COPY) {
@@ -394,7 +333,15 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     const fromClipboard = pendingFromClipboard
     setPendingFromClipboard(false)
 
-    return runOperation(pendingFiles, pendingOperation, targetDir, fromClipboard, pendingFast)
+    const result = await runOperation(
+      pendingFiles,
+      pendingOperation,
+      targetDir,
+      fromClipboard,
+      pendingFast,
+    )
+    if (isOk(result)) setTargetFolderDialogOpen(false)
+    return result
   }
 
   const handleConflictResolution = async (
@@ -410,13 +357,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
 
     if (!op || !pendingFilesList || pendingFilesList.length === 0 || !pendingTargetDirValue) {
       setConflictDialogOpen(false)
-      setPendingOperation(null)
-      setPendingFiles([])
-      setPendingTargetDir(null)
-      setPendingFromClipboard(false)
-      setPendingFast(false)
-      setConflicts([])
-      setTargetFilesCache(new Map())
+      resetPending()
       return
     }
 
@@ -434,13 +375,7 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
       )
     } finally {
       setConflictDialogOpen(false)
-      setPendingOperation(null)
-      setPendingFiles([])
-      setPendingTargetDir(null)
-      setPendingFromClipboard(false)
-      setPendingFast(false)
-      setConflicts([])
-      setTargetFilesCache(new Map())
+      resetPending()
     }
   }
 
@@ -461,8 +396,8 @@ export const useFileCopyMove = (sessionId: string): UseFileCopyMoveReturn => {
     pendingOperation,
     pendingFiles,
     pendingTargetDir,
-    setTargetFolderDialogOpen,
-    setConflictDialogOpen,
+    closeTargetFolderDialog,
+    closeConflictDialog,
   }
 }
 

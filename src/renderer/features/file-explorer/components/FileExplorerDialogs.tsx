@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
@@ -23,7 +23,6 @@ import { useFileDeletion } from '../hooks/use-file-deletion.js'
 import { type UseFileListStateReturn } from '../hooks/use-file-list-state.js'
 import { useFilePermissions } from '../hooks/use-file-permissions.js'
 import { useFileRenaming } from '../hooks/use-file-renaming.js'
-import { useFolderCreation } from '../hooks/use-folder-creation.js'
 import { usePlayerPlayback } from '../hooks/use-player-playback.js'
 import { useTransferDialog } from '../hooks/use-transfer-dialog.js'
 import ConflictDialog from './ConflictDialog.js'
@@ -42,6 +41,7 @@ interface FileExplorerDialogsProps {
   isS3?: boolean | undefined
   imageViewerFiles: FileInfo[]
   playableMediaFiles: FileInfo[]
+  onRequestNewFolder?: (() => void) | undefined
   onClearSelection: () => void
 }
 
@@ -55,6 +55,7 @@ export const FileExplorerDialogs = ({
   isS3,
   imageViewerFiles,
   playableMediaFiles,
+  onRequestNewFolder,
   onClearSelection,
 }: FileExplorerDialogsProps) => {
   const { t } = useTranslation()
@@ -108,10 +109,8 @@ export const FileExplorerDialogs = ({
   }
   const { bookmarkedPaths, toggleBookmark } = useConnectionBookmarks(sessionId)
   const { handleDelete, handleFastDelete } = useFileDeletion(sessionId)
-  const [fastDeleteFile, setFastDeleteFile] = useState<FileInfo | null>(null)
   const { handleRename } = useFileRenaming(sessionId)
   const { handleChangePermissions } = useFilePermissions(sessionId)
-  const { handleCreateFolder } = useFolderCreation(sessionId)
   const { openFilePicker, openFolderPicker, openDownloadDialog } = useTransferDialog({
     sessionId,
     currentPath,
@@ -124,11 +123,12 @@ export const FileExplorerDialogs = ({
     renameDialogOpen,
     renameTarget,
     closeRenameDialog,
-    newFolderDialogOpen,
-    setNewFolderDialogOpen,
     contextMenu,
     openDeleteDialog,
     openRenameDialog,
+    fastDeleteFile,
+    openFastDeleteDialog,
+    closeFastDeleteDialog,
     propertiesDialogOpen,
     propertiesDialogFile,
     openPropertiesDialog,
@@ -157,8 +157,9 @@ export const FileExplorerDialogs = ({
     conflicts,
     pendingFiles,
     pendingTargetDir,
-    setTargetFolderDialogOpen,
-    setConflictDialogOpen,
+    pendingOperation,
+    closeTargetFolderDialog,
+    closeConflictDialog,
   } = copyMove
 
   const handlePasteHere = () => {
@@ -170,10 +171,6 @@ export const FileExplorerDialogs = ({
       void handleRename(renameTarget, newName)
       closeRenameDialog()
     }
-  }
-
-  const handleCreateFolderWrapper = (folderName: string) => {
-    void handleCreateFolder(currentPath, folderName)
   }
 
   return (
@@ -207,7 +204,7 @@ export const FileExplorerDialogs = ({
 
       <ConfirmationDialog
         open={fastDeleteFile !== null}
-        onClose={() => setFastDeleteFile(null)}
+        onClose={closeFastDeleteDialog}
         title={t(($) => $.confirmationDialog.confirmFastDeleteTitle)}
         message={t(($) => $.confirmationDialog.confirmFastDeleteMessage, {
           name: fastDeleteFile?.name ?? '',
@@ -220,7 +217,7 @@ export const FileExplorerDialogs = ({
               if (deleted) onClearSelection()
             })
           }
-          setFastDeleteFile(null)
+          closeFastDeleteDialog()
         }}
       />
 
@@ -234,25 +231,17 @@ export const FileExplorerDialogs = ({
         onSubmit={handleRenameWrapper}
       />
 
-      <TextInputDialog
-        open={newFolderDialogOpen}
-        onClose={() => setNewFolderDialogOpen(false)}
-        title={t(($) => $.file.action.newFolder)}
-        placeholder={t(($) => $.textInputDialog.folderNamePlaceholder)}
-        submitText={t(($) => $.common.action.create)}
-        onSubmit={handleCreateFolderWrapper}
-      />
-
       {targetFolderDialogOpen && (
         <TargetFolderDialog
           open
-          onClose={() => setTargetFolderDialogOpen(false)}
+          onClose={closeTargetFolderDialog}
           onConfirm={(targetDir) => {
             void handleSelectTargetFolder(targetDir).then((result) => {
-              if (isOk(result)) {
-                setTargetFolderDialogOpen(false)
-              } else {
-                addToast({ type: TOAST_TYPE.ERROR, message: resolveErrorMessage(t, result.error) })
+              if (!isOk(result)) {
+                addToast({
+                  type: TOAST_TYPE.ERROR,
+                  message: resolveErrorMessage(t, result.error),
+                })
               }
             })
           }}
@@ -262,9 +251,10 @@ export const FileExplorerDialogs = ({
 
       <ConflictDialog
         open={conflictDialogOpen}
-        onClose={() => setConflictDialogOpen(false)}
+        onClose={closeConflictDialog}
         conflicts={conflicts}
         onConfirm={handleConflictResolution}
+        operation={pendingOperation ?? undefined}
         targetDir={pendingTargetDir ?? null}
         files={pendingFiles}
       />
@@ -273,6 +263,7 @@ export const FileExplorerDialogs = ({
         open={propertiesDialogOpen}
         onClose={closePropertiesDialog}
         file={propertiesDialogFile}
+        sessionId={sessionId}
         isSftp={isSftp}
         onEditPermissions={(file) => {
           closePropertiesDialog()
@@ -312,9 +303,9 @@ export const FileExplorerDialogs = ({
         onMoveTo={handleMoveTo}
         onDelete={openDeleteDialog}
         onFastCopyTo={handleFastCopyTo}
-        onFastDelete={setFastDeleteFile}
+        onFastDelete={openFastDeleteDialog}
         onRename={openRenameDialog}
-        onCreateFolder={() => setNewFolderDialogOpen(true)}
+        onCreateFolder={() => onRequestNewFolder?.()}
         onUploadFiles={() => void openFilePicker()}
         onUploadFolder={() => void openFolderPicker()}
         onDownload={(files) => {

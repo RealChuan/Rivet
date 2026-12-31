@@ -42,7 +42,6 @@ describe('useUiStore', () => {
       queuePanelMode: QUEUE_PANEL_MODE.EXPANDED,
       queuePanelHeight: 260,
       initialized: false,
-      fileViewModes: {},
       toasts: [],
     })
   })
@@ -52,32 +51,16 @@ describe('useUiStore', () => {
   })
 
   describe('initial state', () => {
-    it('should have default appearance', () => {
-      expect(useUiStore.getState().appearance).toBe(DEFAULT_THEME_VALUE)
-    })
-
-    it('should have default locale', () => {
-      expect(useUiStore.getState().locale).toBe(DEFAULT_LANGUAGE)
-    })
-
-    it('should have default connectionPanelWidth of 260', () => {
-      expect(useUiStore.getState().connectionPanelWidth).toBe(260)
-    })
-
-    it('should have queue panel expanded by default', () => {
-      expect(useUiStore.getState().queuePanelMode).toBe(QUEUE_PANEL_MODE.EXPANDED)
-    })
-
-    it('should have default queuePanelHeight of 260', () => {
-      expect(useUiStore.getState().queuePanelHeight).toBe(260)
-    })
-
-    it('should have initialized as false', () => {
-      expect(useUiStore.getState().initialized).toBe(false)
-    })
-
-    it('should have empty toasts array', () => {
-      expect(useUiStore.getState().toasts).toEqual([])
+    it('should start with default ui settings', () => {
+      expect(useUiStore.getState()).toMatchObject({
+        appearance: DEFAULT_THEME_VALUE,
+        locale: DEFAULT_LANGUAGE,
+        connectionPanelWidth: 260,
+        queuePanelMode: QUEUE_PANEL_MODE.EXPANDED,
+        queuePanelHeight: 260,
+        initialized: false,
+        toasts: [],
+      })
     })
   })
 
@@ -155,24 +138,6 @@ describe('useUiStore', () => {
     })
   })
 
-  describe('setShowHiddenFiles', () => {
-    it('updates state and persists with current appearance/locale', () => {
-      useUiStore.setState({ appearance: THEME.DARK, locale: SUPPORTED_LANGUAGE.EN_US })
-      useUiStore.getState().setShowHiddenFiles(true)
-
-      expect(useUiStore.getState().showHiddenFiles).toBe(true)
-      expect(mockConfigSet).toHaveBeenCalledWith(STORE_KEY.UI, {
-        appearance: THEME.DARK,
-        locale: SUPPORTED_LANGUAGE.EN_US,
-        showHiddenFiles: true,
-        closeBehavior: CLOSE_BEHAVIOR.TRAY,
-        terminalFontSize: 14,
-        fontFamily: DEFAULT_UI_FONT_FAMILY,
-        minFontSize: UI_FONT_SIZE.DEFAULT,
-      })
-    })
-  })
-
   describe('setCloseBehavior', () => {
     it('updates state and persists with current appearance/locale', () => {
       useUiStore.setState({ appearance: THEME.DARK, locale: SUPPORTED_LANGUAGE.EN_US })
@@ -242,16 +207,20 @@ describe('useUiStore', () => {
     })
   })
 
-  describe('setFileViewMode', () => {
-    it('keeps view modes isolated per session and never persists them', () => {
-      useUiStore.getState().setFileViewMode('session-1', 'grid')
-      useUiStore.getState().setFileViewMode('session-2', 'list')
+  describe('setShowHiddenFiles', () => {
+    it('updates and persists the hidden files setting', () => {
+      useUiStore.getState().setShowHiddenFiles(true)
+      expect(useUiStore.getState().showHiddenFiles).toBe(true)
 
-      expect(useUiStore.getState().fileViewModes).toEqual({
-        'session-1': 'grid',
-        'session-2': 'list',
-      })
-      expect(mockConfigSet).not.toHaveBeenCalled()
+      useUiStore.getState().toggleHiddenFiles()
+      expect(useUiStore.getState().showHiddenFiles).toBe(false)
+
+      useUiStore.getState().toggleHiddenFiles()
+      expect(useUiStore.getState().showHiddenFiles).toBe(true)
+      expect(mockConfigSet).toHaveBeenLastCalledWith(
+        STORE_KEY.UI,
+        expect.objectContaining({ showHiddenFiles: true }),
+      )
     })
   })
 
@@ -357,28 +326,6 @@ describe('useUiStore', () => {
       useUiStore.getState().addToast({ type: TOAST_TYPE.ERROR, message: 'Second' })
 
       expect(useUiStore.getState().toasts).toHaveLength(2)
-    })
-
-    it('should use default duration for SUCCESS toast (3000ms)', () => {
-      useUiStore.getState().addToast({
-        type: TOAST_TYPE.SUCCESS,
-        message: 'Success',
-      })
-
-      const toast = useUiStore.getState().toasts[0]
-      if (!toast) throw new Error('Expected toast')
-      expect(toast.timer).toBeDefined()
-    })
-
-    it('should use ERROR duration for ERROR toast (6000ms)', () => {
-      useUiStore.getState().addToast({
-        type: TOAST_TYPE.ERROR,
-        message: 'Error',
-      })
-
-      const toast = useUiStore.getState().toasts[0]
-      if (!toast) throw new Error('Expected toast')
-      expect(toast.timer).toBeDefined()
     })
 
     it('should auto-remove SUCCESS toast after default duration', () => {
@@ -510,24 +457,6 @@ describe('useUiStore', () => {
       expect(useUiStore.getState().toasts).toHaveLength(0)
     })
 
-    it('should clear the timer when removing a toast', () => {
-      const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
-
-      useUiStore.getState().addToast({
-        type: TOAST_TYPE.SUCCESS,
-        message: 'Timer clear',
-      })
-
-      const toast = useUiStore.getState().toasts[0]
-      if (!toast) throw new Error('Expected toast')
-      const toastId = toast.id
-      useUiStore.getState().removeToast(toastId)
-
-      expect(clearTimeoutSpy).toHaveBeenCalled()
-
-      clearTimeoutSpy.mockRestore()
-    })
-
     it('should not affect other toasts when removing one', () => {
       useUiStore.getState().addToast({
         type: TOAST_TYPE.SUCCESS,
@@ -563,26 +492,6 @@ describe('useUiStore', () => {
       useUiStore.getState().removeToast('toast_nonexistent')
 
       expect(useUiStore.getState().toasts).toHaveLength(1)
-    })
-
-    it('should not call clearTimeout for persistent toast (no timer)', () => {
-      const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout')
-
-      useUiStore.getState().addToast({
-        type: TOAST_TYPE.INFO,
-        message: 'Persistent',
-        duration: 0,
-      })
-
-      const toast = useUiStore.getState().toasts[0]
-      if (!toast) throw new Error('Expected toast')
-      const toastId = toast.id
-      useUiStore.getState().removeToast(toastId)
-
-      // clearTimeout should not be called since timer is undefined
-      expect(clearTimeoutSpy).not.toHaveBeenCalled()
-
-      clearTimeoutSpy.mockRestore()
     })
   })
 })

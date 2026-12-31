@@ -132,13 +132,11 @@ describe('ImageService', () => {
       },
     })
     await writeOriginal(cache)
-    const target = path.join(rootDir, 'saved.png')
     await expect(service.saveAs('s-1', FILE)).rejects.toMatchObject({
       code: ERROR_CODE.SAVE_ERROR,
     })
     expect(await fs.promises.readdir(rootDir)).not.toContain('saved.png.rivet-download')
     expect(await fs.promises.readdir(rootDir)).not.toContain('saved.png')
-    expect(target).toBeTruthy()
   })
 
   it('propagates save dialog failures', async () => {

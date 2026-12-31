@@ -4,16 +4,18 @@ import { useTranslation } from 'react-i18next'
 interface FileExplorerFilterProps {
   value: string
   onChange: (value: string) => void
+  /** 从过滤框把焦点交回文件列表（方向键/Enter）。 */
+  onFocusList?: (() => void) | undefined
 }
 
 /** 当前目录过滤：只作用于已列出的条目，不触发远端查询。 */
-export const FileExplorerFilter = ({ value, onChange }: FileExplorerFilterProps) => {
+export const FileExplorerFilter = ({ value, onChange, onFocusList }: FileExplorerFilterProps) => {
   const { t } = useTranslation()
 
   return (
     <div
       className={`
-        relative shrink-0 w-44 h-8 rounded-md bg-bg-secondary transition-shadow
+        relative h-7 min-w-0 flex-1 max-w-64 rounded-md bg-bg-secondary transition-shadow
         focus-within:ring-2 focus-within:ring-ring
       `}
     >
@@ -25,8 +27,14 @@ export const FileExplorerFilter = ({ value, onChange }: FileExplorerFilterProps)
           if (e.key === 'Escape') {
             onChange('')
             e.currentTarget.blur()
+            return
+          }
+          if (e.key === 'ArrowDown' || e.key === 'Enter') {
+            e.preventDefault()
+            onFocusList?.()
           }
         }}
+        onMouseDown={(e) => e.stopPropagation()}
         placeholder={t(($) => $.fileExplorerList.filterPlaceholder)}
         aria-label={t(($) => $.fileExplorerList.filterPlaceholder)}
         data-testid="file-filter"

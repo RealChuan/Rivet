@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { open, readdir, stat, unlink } from 'node:fs/promises'
+import { open, readdir, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { PlayerId } from '@shared/constants/index.js'
@@ -62,14 +62,6 @@ export function watchPlayerLog(
   const decoder = new StringDecoder('utf8')
 
   const poll = async (): Promise<void> => {
-    let size: number
-    try {
-      size = (await stat(logPath)).size
-    } catch {
-      return
-    }
-    if (size <= offset) return
-
     let handle
     try {
       handle = await open(logPath, 'r')
@@ -77,6 +69,8 @@ export function watchPlayerLog(
       return
     }
     try {
+      const { size } = await handle.stat()
+      if (size <= offset) return
       const length = size - offset
       const buffer = Buffer.alloc(length)
       const { bytesRead } = await handle.read(buffer, 0, length, offset)

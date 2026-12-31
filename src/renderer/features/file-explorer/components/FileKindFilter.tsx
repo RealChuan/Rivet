@@ -32,7 +32,7 @@ export const FileKindFilter = ({ value, onChange }: FileKindFilterProps) => {
       value={value ?? ALL_KINDS_VALUE}
       onChange={handleChange}
       options={options}
-      className="w-32 shrink-0"
+      className="h-7 min-h-0 w-32 shrink-0 py-0 pl-2.5 pr-7"
       testId="file-kind-filter"
       ariaLabel={t(($) => $.fileExplorerList.typeFilter)}
     />

@@ -1,15 +1,33 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SharedConstants from '@shared/constants/index.js'
-import type { FileKind } from '@shared/constants/index.js'
-import type { ConnectionConfig, FileInfo, Session } from '@shared/types/index.js'
+import type {
+  ConnectionConfig,
+  FileInfo,
+  FileViewPreferences,
+  Session,
+} from '@shared/types/index.js'
+import {
+  DEFAULT_FILE_VIEW_PREFERENCES,
+  FILE_VIEW_LAYOUT,
+  FOLDER_ORDER,
+  GROUP_BY,
+  ICON_SIZE,
+  ROW_DENSITY,
+  SORT_FIELD,
+  SORT_ORDER,
+  type FileKind,
+} from '@shared/constants/index.js'
 import type * as FileExplorerHooks from '../hooks/index.js'
 import { imageApi, type imageApi as ImageApiType } from '../../../api/image.js'
+import { createQueryClient } from '../../../api/query-client.js'
 import { getSharedThumbnailService, thumbnailKeyOf } from '../../../utils/thumbnail-service.js'
 import { TransferActionsContext } from '../contexts/transfer-actions.js'
+import { clearGroupCollapseMemory } from '../hooks/use-group-collapse.js'
 import { useBookmarkStore } from '../stores/bookmarks.js'
+import { useFileViewPreferencesStore } from '../stores/view-preferences.js'
 import { FileView } from './FileView.js'
 
 const transferActions = {
@@ -20,10 +38,16 @@ const transferActions = {
 
 const mockUpdateCurrentPath = vi.fn()
 
-let queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+let queryClient = createQueryClient()
 
 const viewElement = (
-  options: { filterQuery?: string; filterKind?: FileKind; currentPath?: string } = {},
+  options: {
+    filterQuery?: string
+    filterKind?: FileKind
+    currentPath?: string
+    onClearFilter?: () => void
+    onRequestNewFolder?: () => void
+  } = {},
 ) => (
   <QueryClientProvider client={queryClient}>
     <TransferActionsContext value={transferActions}>
@@ -31,13 +55,21 @@ const viewElement = (
         sessionId="s1"
         currentPath={options.currentPath ?? '/'}
         filter={{ query: options.filterQuery ?? '', kind: options.filterKind }}
+        onClearFilter={options.onClearFilter}
+        onRequestNewFolder={options.onRequestNewFolder}
       />
     </TransferActionsContext>
   </QueryClientProvider>
 )
 
 const renderFileView = (
-  options: { filterQuery?: string; filterKind?: FileKind; currentPath?: string } = {},
+  options: {
+    filterQuery?: string
+    filterKind?: FileKind
+    currentPath?: string
+    onClearFilter?: () => void
+    onRequestNewFolder?: () => void
+  } = {},
 ) => render(viewElement(options))
 
 const mockDirectory = {
@@ -49,9 +81,13 @@ const mockDirectory = {
 }
 
 const mockUi = {
-  fileViewModes: {} as Record<string, 'list' | 'grid'>,
-  setFileViewMode: vi.fn(),
   showHiddenFiles: false,
+}
+
+const setPreferences = (patch: Partial<FileViewPreferences>) => {
+  useFileViewPreferencesStore.setState({
+    preferences: { c1: { ...DEFAULT_FILE_VIEW_PREFERENCES, ...patch } },
+  })
 }
 
 const mockDragSelection = new Set<string>()
@@ -81,8 +117,8 @@ const mockCopyMove = {
   pendingOperation: null,
   pendingFiles: [],
   pendingTargetDir: null,
-  setTargetFolderDialogOpen: vi.fn(),
-  setConflictDialogOpen: vi.fn(),
+  closeTargetFolderDialog: vi.fn(),
+  closeConflictDialog: vi.fn(),
 }
 
 const mockSessions: Session[] = [
@@ -115,28 +151,11 @@ vi.mock('../../../api/image.js', async (importOriginal) => {
   }
 })
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string | ((ns: unknown) => unknown)) => {
-      if (typeof key === 'function') {
-        const path: string[] = []
-        const proxy = new Proxy(
-          {},
-          {
-            get(_target, prop) {
-              if (typeof prop === 'string') path.push(prop)
-              return proxy
-            },
-          },
-        )
-        key(proxy)
-        return path.join('.')
-      }
-      return key
-    },
-    i18n: { language: 'en-US' },
-  }),
-  initReactI18next: vi.fn(),
+vi.mock('../../../api/config.js', () => ({
+  configApi: {
+    get: vi.fn(() => Promise.resolve(null)),
+    set: vi.fn(() => Promise.resolve()),
+  },
 }))
 
 vi.mock('../../session/stores/session.js', () => ({
@@ -178,32 +197,8 @@ vi.mock('../hooks/index.js', async (importOriginal) => {
         size: 100,
         modifyTime: 150,
       },
-      actualColumnWidths: {
-        name: 300,
-        permissions: 100,
-        owner: 100,
-        kind: 100,
-        size: 100,
-        modifyTime: 150,
-      },
       handleResizeStart: vi.fn(),
-      containerRef: { current: null },
-      resetColumnWidths: vi.fn(),
-    }),
-    useVirtualRows: ({ rowCount, rowHeight }: { rowCount: number; rowHeight: number }) =>
-      Array.from({ length: rowCount }, (_, index) => ({
-        index,
-        start: index * rowHeight,
-        size: rowHeight,
-        key: index,
-        end: (index + 1) * rowHeight,
-        lane: 0,
-      })),
-    useFileSort: (files: FileInfo[]) => ({
-      sortBy: 'name' as const,
-      sortOrder: 'asc' as const,
-      sortedFiles: files,
-      handleSort: vi.fn(),
+      containerRef: () => undefined,
     }),
     useFileDragMove: () => ({
       draggingPaths: new Set<string>(),
@@ -228,6 +223,21 @@ vi.mock('../hooks/use-file-copy-move.js', () => ({
   useFileCopyMove: () => mockCopyMove,
 }))
 
+vi.mock('../../../hooks/use-virtual-rows.js', () => ({
+  useVariableVirtualRows: ({ rowCount }: { rowCount: number }) => ({
+    virtualItems: Array.from({ length: rowCount }, (_, index) => ({
+      index,
+      start: 0,
+      size: 0,
+      key: index,
+      end: 0,
+      lane: 0,
+    })),
+    totalSize: 0,
+    measure: vi.fn(),
+  }),
+}))
+
 vi.mock('./FileExplorerDialogs.js', () => ({ default: () => null }))
 vi.mock('./ParentDirectoryButton.js', () => ({ default: () => null }))
 
@@ -241,14 +251,14 @@ const FILE: FileInfo = {
 }
 
 const cellByName = (name: string): HTMLElement | null =>
-  screen.getByText(name).closest('[role="gridcell"]')
+  document.querySelector<HTMLElement>(`[data-file-item="${name}"]`)
 
 beforeEach(() => {
-  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient = createQueryClient()
   mockDirectory.files = [FILE]
   mockDirectory.isLoading = false
   mockDirectory.error = null
-  mockUi.fileViewModes = {}
+  useFileViewPreferencesStore.setState({ preferences: {}, columnWidths: {} })
   mockUi.showHiddenFiles = false
   mockDragSelection.clear()
   mockCopyMove.canPaste = false
@@ -257,6 +267,7 @@ beforeEach(() => {
   mockMpvPlayback.play.mockClear()
   mockMpvPlayback.copyAddress.mockClear()
   useBookmarkStore.setState({ bookmarks: {} })
+  clearGroupCollapseMemory()
   getSharedThumbnailService().dispose()
   vi.mocked(imageApi.getThumbnail).mockReset()
   vi.mocked(imageApi.getThumbnail).mockResolvedValue(null)
@@ -302,8 +313,8 @@ describe('FileView', () => {
     expect(cellByName('b.txt')?.getAttribute('aria-selected')).toBe('true')
   })
 
-  it('框选进行中宫格条目即时高亮', () => {
-    mockUi.fileViewModes = { s1: 'grid' }
+  it('框选进行中图标布局条目即时高亮', () => {
+    setPreferences({ layout: FILE_VIEW_LAYOUT.ICONS })
     mockDirectory.files = [
       { ...FILE, name: 'a.txt', type: 'file', absolutePath: '/a.txt' },
       { ...FILE, name: 'b.txt', type: 'file', absolutePath: '/b.txt' },
@@ -316,17 +327,18 @@ describe('FileView', () => {
     expect(cellByName('b.txt')?.getAttribute('aria-selected')).toBe('false')
   })
 
-  it('切换到宫格后选中项保持', async () => {
-    const { rerender } = renderFileView()
+  it('切换到图标布局后选中项保持', async () => {
+    renderFileView()
     await userEvent.click(screen.getByText('docs'))
 
-    mockUi.fileViewModes = { s1: 'grid' }
-    rerender(viewElement())
+    act(() => {
+      setPreferences({ layout: FILE_VIEW_LAYOUT.ICONS })
+    })
 
     await waitFor(() => expect(cellByName('docs')?.getAttribute('aria-selected')).toBe('true'))
   })
 
-  it('列表视图下键移动选中项', async () => {
+  it('详细信息布局下方向键移动选中项', async () => {
     mockDirectory.files = [FILE, { ...FILE, name: 'next', absolutePath: '/next' }]
     renderFileView()
 
@@ -427,7 +439,7 @@ describe('FileView', () => {
 
     renderFileView({ filterQuery: 'pho' })
 
-    expect(screen.getByText('photos')).not.toBeNull()
+    expect(cellByName('photos')).not.toBeNull()
     expect(screen.queryByText('docs')).toBeNull()
   })
 
@@ -451,7 +463,7 @@ describe('FileView', () => {
     )
   })
 
-  it('列表视图按粗分类显示类型列，未知文件归入 other', () => {
+  it('详细信息布局按粗分类显示类型列，未知文件归入 other', () => {
     vi.mocked(imageApi.getThumbnail).mockReturnValue(
       new Promise<Uint8Array | null>(() => undefined),
     )
@@ -486,7 +498,7 @@ describe('FileView', () => {
 
     rerender(viewElement({ filterKind: 'image', filterQuery: 'logo' }))
     expect(screen.queryByText('photo.png')).toBeNull()
-    expect(screen.getByText('logo.png')).not.toBeNull()
+    expect(cellByName('logo.png')).not.toBeNull()
 
     rerender(viewElement({ filterKind: 'directory' }))
     expect(screen.getByText('docs')).not.toBeNull()
@@ -573,8 +585,8 @@ describe('FileView', () => {
     expect(screen.getByTestId('bookmark-star')).not.toBeNull()
   })
 
-  it('宫格视图下书签标记跟随名称行', () => {
-    mockUi.fileViewModes = { s1: 'grid' }
+  it('图标布局下书签标记跟随名称行', () => {
+    setPreferences({ layout: FILE_VIEW_LAYOUT.ICONS })
     useBookmarkStore.setState({ bookmarks: { c1: ['/docs'] } })
     renderFileView()
 
@@ -591,7 +603,7 @@ describe('FileView', () => {
     expect(cellByName('docs')?.getAttribute('aria-selected')).toBe('false')
   })
 
-  it('列表视图图片文件先显示默认图标，缩略图就绪后替换', async () => {
+  it('详细信息布局图片文件先显示默认图标，缩略图就绪后替换', async () => {
     let resolveThumbnail: (value: Uint8Array | null) => void = () => undefined
     vi.mocked(imageApi.getThumbnail).mockReturnValue(
       new Promise<Uint8Array | null>((resolve) => {
@@ -610,22 +622,168 @@ describe('FileView', () => {
 
     const image = cell?.querySelector('img')
     expect(image?.getAttribute('src')).toBe('data:image/webp;base64,AQID')
-    expect(image?.className).toContain('size-6')
-    expect(image?.className).toContain('object-cover')
-    expect(image?.className).not.toContain('rounded')
   })
 
-  it('宫格视图图片文件在缩略图就绪后替换默认图标', async () => {
-    mockUi.fileViewModes = { s1: 'grid' }
+  it('图标布局图片文件在缩略图就绪后替换默认图标', async () => {
+    setPreferences({ layout: FILE_VIEW_LAYOUT.ICONS })
     vi.mocked(imageApi.getThumbnail).mockResolvedValue(new Uint8Array([1, 2, 3]))
     mockDirectory.files = [{ ...FILE, name: 'photo.png', type: 'file', absolutePath: '/photo.png' }]
     renderFileView()
 
     await waitFor(() => expect(cellByName('photo.png')?.querySelector('img')).not.toBeNull())
-    const image = cellByName('photo.png')?.querySelector('img')
-    expect(image?.className).toContain('size-14')
-    expect(image?.className).toContain('object-cover')
-    expect(image?.className).not.toContain('rounded')
+  })
+
+  it('按连接偏好切换布局与行密度', () => {
+    mockDirectory.files = [
+      { ...FILE, name: 'a.txt', type: 'file', absolutePath: '/a.txt' },
+      { ...FILE, name: '.env', type: 'file', absolutePath: '/.env', isHidden: true },
+    ]
+
+    renderFileView()
+    expect(screen.getByTestId('file-view').getAttribute('data-view-layout')).toBe('details')
+    expect(screen.getByTestId('file-row').style.height).toBe('32px')
+
+    act(() => {
+      setPreferences({ rowDensity: ROW_DENSITY.COMPACT })
+    })
+    expect(screen.getByTestId('file-row').style.height).toBe('28px')
+
+    act(() => {
+      setPreferences({ layout: FILE_VIEW_LAYOUT.ICONS })
+    })
+    expect(screen.getByTestId('file-view').getAttribute('data-view-layout')).toBe('icons')
+    expect(screen.queryByTestId('file-row')).toBeNull()
+  })
+
+  it('图标布局按图标大小档位渲染缩略图尺寸', async () => {
+    setPreferences({ layout: FILE_VIEW_LAYOUT.ICONS, iconSize: ICON_SIZE.LARGE })
+    vi.mocked(imageApi.getThumbnail).mockResolvedValue(new Uint8Array([1, 2, 3]))
+    mockDirectory.files = [{ ...FILE, name: 'photo.png', type: 'file', absolutePath: '/photo.png' }]
+    renderFileView()
+
+    await waitFor(() => expect(cellByName('photo.png')?.querySelector('img')).not.toBeNull())
+  })
+
+  it('按连接偏好排序并在图标布局生效', () => {
+    setPreferences({
+      layout: FILE_VIEW_LAYOUT.ICONS,
+      sortBy: SORT_FIELD.SIZE,
+      sortOrder: SORT_ORDER.DESC,
+      folderOrder: FOLDER_ORDER.MIXED,
+    })
+    mockDirectory.files = [
+      { ...FILE, name: 'small.txt', type: 'file', size: 10, absolutePath: '/small.txt' },
+      { ...FILE, name: 'big.txt', type: 'file', size: 300, absolutePath: '/big.txt' },
+      { ...FILE, name: 'empty-dir', type: 'directory', size: 0, absolutePath: '/empty-dir' },
+    ]
+
+    renderFileView()
+
+    const rendered = Array.from(document.querySelectorAll('[data-file-item]')).map((node) =>
+      node.getAttribute('data-file-item'),
+    )
+    expect(rendered).toEqual(['big.txt', 'small.txt', 'empty-dir'])
+  })
+
+  it('分组显示按排序字段插入组标题并保持文件顺序', () => {
+    setPreferences({
+      groupBy: GROUP_BY.SORT,
+      sortBy: SORT_FIELD.KIND,
+      folderOrder: FOLDER_ORDER.MIXED,
+    })
+    mockDirectory.files = [
+      { ...FILE, name: 'a.zip', type: 'file', absolutePath: '/a.zip' },
+      { ...FILE, name: 'c.txt', type: 'file', absolutePath: '/c.txt' },
+      { ...FILE, name: 'd.js', type: 'file', absolutePath: '/d.js' },
+    ]
+
+    renderFileView()
+
+    expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual([
+      'fileKind.document1',
+      'fileKind.code1',
+      'fileKind.archive1',
+    ])
+    const rendered = Array.from(document.querySelectorAll('[data-file-item]')).map((node) =>
+      node.getAttribute('data-file-item'),
+    )
+    expect(rendered).toEqual(['c.txt', 'd.js', 'a.zip'])
+  })
+
+  it('点击详细信息表头把排序写回连接偏好', () => {
+    renderFileView()
+
+    const nameHeader = screen
+      .getAllByRole('button')
+      .find((button) => button.textContent?.includes('fileExplorerList.name'))
+    if (!nameHeader) throw new Error('Name header not found')
+    fireEvent.click(nameHeader)
+
+    expect(useFileViewPreferencesStore.getState().preferences.c1).toMatchObject({
+      sortBy: SORT_FIELD.NAME,
+      sortOrder: SORT_ORDER.DESC,
+    })
+  })
+
+  it('分组依据与排序字段解耦', () => {
+    setPreferences({
+      groupBy: SORT_FIELD.KIND,
+      sortBy: SORT_FIELD.SIZE,
+      folderOrder: FOLDER_ORDER.MIXED,
+    })
+    mockDirectory.files = [
+      { ...FILE, name: 'big.txt', type: 'file', size: 300, absolutePath: '/big.txt' },
+      { ...FILE, name: 'small.png', type: 'file', size: 10, absolutePath: '/small.png' },
+      { ...FILE, name: 'mid.zip', type: 'file', size: 100, absolutePath: '/mid.zip' },
+    ]
+
+    renderFileView()
+
+    expect(screen.getAllByRole('rowheader').map((header) => header.textContent)).toEqual([
+      'fileKind.image1',
+      'fileKind.archive1',
+      'fileKind.document1',
+    ])
+    const rendered = Array.from(document.querySelectorAll('[data-file-item]')).map((node) =>
+      node.getAttribute('data-file-item'),
+    )
+    expect(rendered).toEqual(['small.png', 'mid.zip', 'big.txt'])
+  })
+
+  it('点击分组标题折叠/展开分组，折叠组不显示且不计入选择', async () => {
+    setPreferences({ groupBy: SORT_FIELD.KIND, folderOrder: FOLDER_ORDER.MIXED })
+    mockDirectory.files = [
+      { ...FILE, name: 'a.txt', type: 'file', absolutePath: '/a.txt' },
+      { ...FILE, name: 'b.js', type: 'file', absolutePath: '/b.js' },
+      { ...FILE, name: 'c.zip', type: 'file', absolutePath: '/c.zip' },
+    ]
+
+    renderFileView()
+    await userEvent.click(cellByName('a.txt') ?? screen.getByRole('grid'))
+    expect(cellByName('a.txt')?.getAttribute('aria-selected')).toBe('true')
+
+    const toggles = screen.getAllByTestId('group-toggle')
+    expect(toggles).toHaveLength(3)
+    expect(toggles[0]?.getAttribute('aria-expanded')).toBe('true')
+
+    await userEvent.click(toggles[0] ?? screen.getByRole('grid'))
+    expect(cellByName('a.txt')).toBeNull()
+    expect(cellByName('b.js')).not.toBeNull()
+    expect(screen.getAllByTestId('group-toggle')[0]?.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getAllByRole('rowheader')[0]?.textContent).toBe('fileKind.document1')
+    expect(screen.getByTestId('file-explorer-count').textContent).toBe(
+      'fileExplorerList.totalCount',
+    )
+
+    await userEvent.click(screen.getAllByTestId('group-toggle')[1] ?? screen.getByRole('grid'))
+    await userEvent.click(screen.getAllByTestId('group-toggle')[2] ?? screen.getByRole('grid'))
+    expect(document.querySelectorAll('[data-file-item]').length).toBe(0)
+    expect(screen.getAllByRole('rowheader')).toHaveLength(3)
+    expect(screen.queryByTestId('empty-new-folder')).toBeNull()
+
+    await userEvent.click(screen.getAllByTestId('group-toggle')[0] ?? screen.getByRole('grid'))
+    expect(cellByName('a.txt')).not.toBeNull()
+    expect(cellByName('a.txt')?.getAttribute('aria-selected')).toBe('false')
   })
 
   it('缩略图失败后保持默认图标，重新挂载时重试', async () => {
@@ -663,5 +821,114 @@ describe('FileView', () => {
     expect(imageApi.getThumbnail).not.toHaveBeenCalled()
     expect(cellByName('raw.heic')?.querySelector('img')).toBeNull()
     expect(cellByName('raw.heic')?.querySelector('svg')).not.toBeNull()
+  })
+
+  it('Ctrl+方向只移动光标，Ctrl+Space 切换焦点项选中', async () => {
+    mockDirectory.files = ['a', 'b', 'c'].map((name) => ({
+      ...FILE,
+      name,
+      absolutePath: `/${name}`,
+    }))
+    renderFileView()
+    await userEvent.click(screen.getByText('a'))
+
+    fireEvent.keyDown(cellByName('a') ?? document.body, { key: 'ArrowDown', ctrlKey: true })
+    await waitFor(() => expect(document.activeElement).toBe(cellByName('b')))
+    expect(cellByName('a')?.getAttribute('aria-selected')).toBe('true')
+    expect(cellByName('b')?.getAttribute('aria-selected')).toBe('false')
+
+    fireEvent.keyDown(cellByName('b') ?? document.body, { key: ' ', code: 'Space', ctrlKey: true })
+    await waitFor(() => expect(cellByName('b')?.getAttribute('aria-selected')).toBe('true'))
+  })
+
+  it('键入跳转按前缀匹配并在组合结束后跳转', async () => {
+    mockDirectory.files = ['alpha', 'beta', 'gamma'].map((name) => ({
+      ...FILE,
+      name,
+      absolutePath: `/${name}`,
+    }))
+    const first = renderFileView()
+    await userEvent.click(screen.getByText('alpha'))
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'b' })
+    await waitFor(() => expect(cellByName('beta')?.getAttribute('aria-selected')).toBe('true'))
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'e' })
+    await waitFor(() => expect(screen.getByTestId('type-ahead-hint').textContent).toBe('be'))
+
+    first.unmount()
+    renderFileView()
+    await userEvent.click(screen.getByText('alpha'))
+    const view = screen.getByTestId('file-view')
+    const container = view.querySelector<HTMLElement>('[tabindex="0"]')
+    if (!container) throw new Error('missing list container')
+    fireEvent.compositionStart(container)
+    fireEvent.compositionUpdate(container, { data: 'ga' })
+    fireEvent.compositionEnd(container, { data: 'ga' })
+    await waitFor(() => expect(cellByName('gamma')?.getAttribute('aria-selected')).toBe('true'))
+  })
+
+  it('Esc 在过滤激活时先清除过滤而不是清空选择', async () => {
+    const onClearFilter = vi.fn()
+    mockDirectory.files = [
+      { ...FILE, name: 'photos', type: 'file', absolutePath: '/photos' },
+      { ...FILE, name: 'docs', absolutePath: '/docs' },
+    ]
+    renderFileView({ filterQuery: 'pho', onClearFilter })
+    await userEvent.click(cellByName('photos') ?? screen.getByRole('grid'))
+
+    fireEvent.keyDown(cellByName('photos') ?? document.body, { key: 'Escape' })
+    expect(onClearFilter).toHaveBeenCalledTimes(1)
+    expect(cellByName('photos')?.getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('过滤变化裁掉不可见选择但保留仍可见的选择', async () => {
+    mockDirectory.files = [
+      { ...FILE, name: 'a.txt', type: 'file', absolutePath: '/a.txt' },
+      { ...FILE, name: 'b.txt', type: 'file', absolutePath: '/b.txt' },
+    ]
+    const { rerender } = renderFileView()
+    await userEvent.click(screen.getByText('a.txt'))
+
+    rerender(viewElement({ filterQuery: 'a' }))
+    expect(cellByName('a.txt')?.getAttribute('aria-selected')).toBe('true')
+
+    rerender(viewElement({ filterQuery: 'b' }))
+    expect(cellByName('a.txt')).toBeNull()
+    expect(screen.getByTestId('file-explorer-count').textContent).toBe(
+      'fileExplorerList.filteredCount',
+    )
+  })
+
+  it('过滤命中片段用 mark 高亮', () => {
+    mockDirectory.files = [
+      { ...FILE, name: 'photos', type: 'file', absolutePath: '/photos' },
+      { ...FILE, name: 'docs', absolutePath: '/docs' },
+    ]
+    renderFileView({ filterQuery: 'pho' })
+
+    expect(cellByName('photos')?.querySelector('mark')?.textContent).toBe('pho')
+  })
+
+  it('有数据且刷新失败时保留列表并显示非阻塞错误与重试', async () => {
+    mockDirectory.error = new Error('offline')
+    renderFileView()
+
+    expect(screen.getByTestId('file-list-error')).not.toBeNull()
+    expect(screen.getByText('docs')).not.toBeNull()
+    await userEvent.click(screen.getByTestId('file-list-error-retry'))
+    expect(mockDirectory.refetch).toHaveBeenCalled()
+  })
+
+  it('过滤无匹配时可直接清除过滤，空目录时可新建文件夹', async () => {
+    const onClearFilter = vi.fn()
+    const onRequestNewFolder = vi.fn()
+    const { rerender } = renderFileView({ filterQuery: 'zzz', onClearFilter })
+    await userEvent.click(screen.getByTestId('empty-clear-filter'))
+    expect(onClearFilter).toHaveBeenCalledTimes(1)
+
+    mockDirectory.files = []
+    rerender(viewElement({ onRequestNewFolder }))
+    await userEvent.click(screen.getByTestId('empty-new-folder'))
+    expect(onRequestNewFolder).toHaveBeenCalledTimes(1)
   })
 })

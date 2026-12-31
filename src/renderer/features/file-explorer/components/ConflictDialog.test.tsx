@@ -3,30 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { FileInfo } from '@shared/types/index.js'
 import { ConflictDialog } from './ConflictDialog.js'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string | ((ns: unknown) => unknown)) => {
-      if (typeof key === 'function') {
-        const path: string[] = []
-        const proxy = new Proxy(
-          {},
-          {
-            get(_target, prop) {
-              if (typeof prop === 'string') path.push(prop)
-              return proxy
-            },
-          },
-        )
-        key(proxy)
-        return path.join('.')
-      }
-      return key
-    },
-    i18n: { language: 'en-US' },
-  }),
-  initReactI18next: vi.fn(),
-}))
-
 vi.mock('../../../utils/index.js', () => ({
   cn: (...args: unknown[]) => args.filter(Boolean).join(' '),
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), catch: vi.fn() },

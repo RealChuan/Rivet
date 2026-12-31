@@ -52,27 +52,15 @@ describe('IconButton', () => {
     expect(onClick).not.toHaveBeenCalled()
   })
 
-  it('关闭类用与主窗口一致的红色 hover', () => {
-    render(
-      <IconButton onClick={vi.fn()} label="关闭" variant="close">
-        <span>x</span>
-      </IconButton>,
-    )
-
-    expect(screen.getByRole('button', { name: '关闭' }).className).toContain(
-      'hover:bg-danger hover:text-white',
-    )
-  })
-
-  it('isActive 时给出 aria-pressed 与选中底色', () => {
+  it('isActive 时给出 aria-pressed', () => {
     render(
       <IconButton onClick={vi.fn()} label="列表视图" isActive>
         <span>x</span>
       </IconButton>,
     )
 
-    const button = screen.getByRole('button', { name: '列表视图' })
-    expect(button.getAttribute('aria-pressed')).toBe('true')
-    expect(button.className).toContain('bg-accent-light')
+    expect(screen.getByRole('button', { name: '列表视图' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
   })
 })

@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { IconButton } from '../../../components/ui/index.js'
+import { formatCommandShortcut } from '../../../commands/shortcuts.js'
+import { IconButton, Tooltip } from '../../../components/ui/index.js'
 
 interface FileExplorerNavigationProps {
   canGoBack: boolean
@@ -19,26 +20,38 @@ export const FileExplorerNavigation = ({
 
   return (
     <div className="flex items-center gap-0.5 shrink-0">
-      <IconButton
-        onClick={onBack}
-        disabled={!canGoBack}
-        size="lg"
-        label={`${t(($) => $.fileExplorerList.back)} (Alt+←)`}
-        ariaLabel={t(($) => $.fileExplorerList.back)}
-        testId="navigate-back"
+      <Tooltip
+        label={t(($) => $.fileExplorerList.back)}
+        shortcut={formatCommandShortcut('navigate.back')}
       >
-        <ArrowLeft className="size-4 stroke-current stroke-2" />
-      </IconButton>
-      <IconButton
-        onClick={onForward}
-        disabled={!canGoForward}
-        size="lg"
-        label={`${t(($) => $.fileExplorerList.forward)} (Alt+→)`}
-        ariaLabel={t(($) => $.fileExplorerList.forward)}
-        testId="navigate-forward"
+        <IconButton
+          onClick={onBack}
+          disabled={!canGoBack}
+          size="lg"
+          label={t(($) => $.fileExplorerList.back)}
+          nativeTitle={false}
+          ariaLabel={t(($) => $.fileExplorerList.back)}
+          testId="navigate-back"
+        >
+          <ArrowLeft className="size-4 stroke-current stroke-2" />
+        </IconButton>
+      </Tooltip>
+      <Tooltip
+        label={t(($) => $.fileExplorerList.forward)}
+        shortcut={formatCommandShortcut('navigate.forward')}
       >
-        <ArrowRight className="size-4 stroke-current stroke-2" />
-      </IconButton>
+        <IconButton
+          onClick={onForward}
+          disabled={!canGoForward}
+          size="lg"
+          label={t(($) => $.fileExplorerList.forward)}
+          nativeTitle={false}
+          ariaLabel={t(($) => $.fileExplorerList.forward)}
+          testId="navigate-forward"
+        >
+          <ArrowRight className="size-4 stroke-current stroke-2" />
+        </IconButton>
+      </Tooltip>
     </div>
   )
 }

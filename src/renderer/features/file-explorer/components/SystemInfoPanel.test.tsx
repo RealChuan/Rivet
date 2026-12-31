@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { I18nextProvider } from 'react-i18next'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n/config.js'
+import { renderWithQueryClient } from '../../../test-utils/render-with-query-client.js'
 import { SystemInfoPanel } from './SystemInfoPanel.js'
 
 vi.unmock('i18next')
@@ -28,16 +28,12 @@ beforeEach(() => {
   mockSystemInfo.mockReset()
 })
 
-const renderPanel = (currentPath = '/') => {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
-    <QueryClientProvider client={client}>
-      <I18nextProvider i18n={i18n}>
-        <SystemInfoPanel sessionId="sess-1" currentPath={currentPath} />
-      </I18nextProvider>
-    </QueryClientProvider>,
+const renderPanel = (currentPath = '/') =>
+  renderWithQueryClient(
+    <I18nextProvider i18n={i18n}>
+      <SystemInfoPanel sessionId="sess-1" currentPath={currentPath} />
+    </I18nextProvider>,
   )
-}
 
 describe('SystemInfoPanel', () => {
   it('打开后展示系统与资源信息', async () => {

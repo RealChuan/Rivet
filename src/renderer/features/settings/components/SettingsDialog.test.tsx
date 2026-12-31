@@ -54,11 +54,11 @@ describe('SettingsDialog', () => {
     expect(screen.queryByText('settings.terminal')).toBeNull()
   })
 
-  it('默认落在通用分区并同时展示隐藏文件开关', () => {
+  it('默认落在通用分区并展示关闭行为设置', () => {
     render(<SettingsDialog open onClose={vi.fn()} />)
 
     expect(screen.getByTestId('close-behavior')).not.toBeNull()
-    expect(screen.getByText('settings.hiddenFiles.label')).not.toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.queryByTestId('upload-concurrency')).toBeNull()
   })
 

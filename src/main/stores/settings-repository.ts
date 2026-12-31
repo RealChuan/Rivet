@@ -13,7 +13,9 @@ import {
 import {
   bookmarksSchema,
   defaultUiSettings,
+  fileViewPreferencesMapSchema,
   lastPathsSchema,
+  SETTINGS_SCHEMA_VERSION,
   settingsFileSchema,
   type SettingsFile,
 } from '@shared/schemas/config.js'
@@ -21,6 +23,7 @@ import {
   createErrorInfo,
   err,
   type ErrorInfo,
+  type FileViewPreferencesMap,
   ok,
   type PlayerConfig,
   type PlayerSettings,
@@ -61,7 +64,7 @@ export function initializeSettings(baseDir: string): void {
     filePath: path.join(baseDir, 'settings.json'),
     schema: settingsFileSchema,
     createDefault: () => ({
-      schemaVersion: 1,
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
       ui: {
         ...defaultUiSettings,
         locale: detectSystemLanguage(),
@@ -75,6 +78,7 @@ export function initializeSettings(baseDir: string): void {
       connectionSortOrder: SORT_ORDER.NONE,
       bookmarks: {},
       lastPaths: {},
+      fileViewPreferences: {},
     }),
   })
 }
@@ -150,6 +154,25 @@ export function setLastPaths(value: Record<string, string>): Result<void, ErrorI
   } catch (error) {
     logger.catch(error, { action: 'set-last-paths' })
     return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Failed to persist lastPaths'))
+  }
+}
+
+export function getFileViewPreferences(): FileViewPreferencesMap {
+  return requireStore().get().fileViewPreferences
+}
+
+export function setFileViewPreferences(value: FileViewPreferencesMap): Result<void, ErrorInfo> {
+  const parsed = fileViewPreferencesMapSchema.safeParse(value)
+  if (!parsed.success) {
+    return err(createErrorInfo(ERROR_CODE.INVALID_CONFIG, 'Invalid file view preferences value'))
+  }
+
+  try {
+    requireStore().update((current) => ({ ...current, fileViewPreferences: parsed.data }))
+    return ok(undefined)
+  } catch (error) {
+    logger.catch(error, { action: 'set-file-view-preferences' })
+    return err(createErrorInfo(ERROR_CODE.CONFIG_ERROR, 'Failed to persist file view preferences'))
   }
 }
 

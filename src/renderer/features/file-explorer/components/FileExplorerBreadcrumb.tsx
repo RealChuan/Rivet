@@ -3,21 +3,14 @@ import { Fragment, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ROOT_PATH } from '@shared/constants/index.js'
 import { cn } from '../../../utils/index.js'
-import { useSessionStore } from '../../session/stores/session.js'
 
 interface FileExplorerBreadcrumbProps {
   path: string
-  sessionId: string
-  onNavigate?: (path: string) => void
+  onNavigate: (path: string) => void
 }
 
-export const FileExplorerBreadcrumb = ({
-  path,
-  sessionId,
-  onNavigate,
-}: FileExplorerBreadcrumbProps) => {
+export const FileExplorerBreadcrumb = ({ path, onNavigate }: FileExplorerBreadcrumbProps) => {
   const { t } = useTranslation()
-  const updateCurrentPath = useSessionStore((state) => state.updateCurrentPath)
   const navRef = useRef<HTMLElement>(null)
 
   const pathParts = path.split('/').filter(Boolean)
@@ -28,14 +21,6 @@ export const FileExplorerBreadcrumb = ({
     if (!nav) return
     nav.scrollLeft = nav.scrollWidth
   }, [path])
-
-  const handleNavigate = (targetPath: string) => {
-    if (onNavigate) {
-      onNavigate(targetPath)
-      return
-    }
-    updateCurrentPath(sessionId, targetPath)
-  }
 
   return (
     <nav
@@ -53,7 +38,7 @@ export const FileExplorerBreadcrumb = ({
     >
       <button
         type="button"
-        onClick={() => void handleNavigate(ROOT_PATH)}
+        onClick={() => onNavigate(ROOT_PATH)}
         title={t(($) => $.fileExplorerList.parentDirectory)}
         aria-label={t(($) => $.fileExplorerList.parentDirectory)}
         className={`
@@ -73,7 +58,7 @@ export const FileExplorerBreadcrumb = ({
             <ChevronRight className="size-3 stroke-text-muted stroke-2 shrink-0 opacity-60" />
             <button
               type="button"
-              onClick={() => void handleNavigate(fullPath)}
+              onClick={() => onNavigate(fullPath)}
               title={fullPath}
               aria-current={isLast ? 'page' : undefined}
               className={cn(

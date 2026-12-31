@@ -34,6 +34,9 @@ export const MIN_MAIN_WINDOW_HEIGHT = 600
 
 export const MIN_PANEL_WIDTH = 100
 
+/** 侧栏折叠为图标列时的宽度（px）。 */
+export const COLLAPSED_SIDEBAR_WIDTH = 56
+
 export const MAX_PANEL_WIDTH = 400
 
 export const STORE_KEY = {
@@ -44,6 +47,7 @@ export const STORE_KEY = {
   BOOKMARKS: 'bookmarks',
   LAST_PATHS: 'lastPaths',
   PLAYER: 'player',
+  FILE_VIEW_PREFERENCES: 'fileViewPreferences',
 } as const
 
 export type StoreKey = (typeof STORE_KEY)[keyof typeof STORE_KEY]

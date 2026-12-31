@@ -17,20 +17,10 @@
 
 `TransferTask`（[`src/shared/types/transfer.ts`](../src/shared/types/transfer.ts)）同时描述单文件与单文件夹任务：方向、条目类型、远端/本地路径、冲突策略、进度字段与错误码。状态集合见 [`src/shared/constants/transfer.ts`](../src/shared/constants/transfer.ts)。
 
-```
-WAITING ─ 取消 ─→ CANCELLED（移除）
-   │
-   ▼
-RUNNING ─ 完成 ─→ COMPLETED（通知后移除）
-   │
-   ├─ 失败 ─→ FAILED ─ 重试 ─→ WAITING
-   ├─ 暂停（仅下载）─→ PAUSED ─ 继续 ─→ WAITING
-   └─ 取消 ─→ CANCELLED（移除）
-```
-
-- 状态与移除规则只由 `TransferService` 维护；执行器只返回 `TaskOutcome`（completed / failed / paused / cancelled），不改任务状态。
+- 任务从等待进入运行；运行中可完成、失败（可重试）、暂停（仅下载，可继续）或取消；完成、取消、暂停后的任务从列表移除，失败任务保留供查看与重试。
+- 状态与移除规则只由 `TransferService` 维护；执行器只返回完成/失败/暂停/取消的结果，不改任务状态。
 - 同一 `(sessionId, localPath, remotePath)` 只允许一个任务；入队时去重并返回重复项，由渲染层提示。
-- 失败任务保留在列表中供查看与重试，数量有上限；完成、取消、暂停后移除的任务会从列表消失，并在需要时清理本地半成品。系统通知与任务终结事件由服务统一触发。
+- 失败任务数量有上限；任务终结事件与系统通知由服务统一触发，未完成的本地半成品按任务状态清理或保留。
 
 ## 3. 调度、并发与限速
 
@@ -48,17 +38,14 @@ RUNNING ─ 完成 ─→ COMPLETED（通知后移除）
 
 ### 文件夹任务
 
-- 文件夹任务本身不做整目录搬移，而是展开为若干子文件操作并共享单文件执行路径；父任务维护子文件计数、汇总进度与 `scanCompleted`（扫描结束前 `totalFileCount` 是已发现数量，不代表总数）。
+- 文件夹任务本身不做整目录搬移，而是展开为若干子文件操作并共享单文件执行路径；父任务维护子文件计数与汇总进度，扫描结束前已发现数量不代表最终总数。
 - 目录层级先建目录（上传）或枚举（下载），再按准入窗口登记文件；扫描或任一子文件失败会中止该文件夹任务，已完成子文件的结果保留。
-- 下载续传：
-  - 首次执行解析并记住最终落盘根目录（`resolvedLocalPath`），之后的暂停继续/重试沿用该目录，不再重新询问冲突；
-  - 续传时重扫远端：本地文件已存在且没有半成品视为已完成并跳过，存在半成品则从其已有字节数继续读远端并追加写入；
-  - 暂停/取消/失败时，未完成的本地半成品由服务统一回收（[`src/main/transfer/temp-cleanup.ts`](../src/main/transfer/temp-cleanup.ts)）；远端变化不会触发重下。
+- 下载续传：首次执行确定最终落盘根目录并在暂停继续/重试间沿用，不再重复询问冲突；续传时重扫远端，已完成文件跳过、半成品从已有字节继续写入；未完成半成品在暂停/取消/失败时由服务统一回收（[`src/main/transfer/temp-cleanup.ts`](../src/main/transfer/temp-cleanup.ts)），远端变化不会触发重下。
 - 上传方向没有写偏移入口，只支持取消与重试，不支持暂停后续传。
 
 ## 5. 暂停、取消与错误
 
-- 每个运行任务持有独立 `AbortController`；暂停与取消都通过 `abort` 打断，执行器用 `signal.reason` 区分（见 [`src/main/transfer/abort-reason.ts`](../src/main/transfer/abort-reason.ts)）：暂停保留本地半成品并返回 `paused`，取消清理并返回 `cancelled`。
+- 每个运行任务持有独立的中止控制；暂停与取消都通过中止打断并用原因区分（见 [`src/main/transfer/abort-reason.ts`](../src/main/transfer/abort-reason.ts)）：暂停保留本地半成品并返回暂停，取消清理并返回取消。
 - 下载允许暂停（运行中或排队中）；上传只有取消/重试。暂停后的任务再次进入 `WAITING` 等待调度，重试会清零失败任务的进度并重新调度。
 - 错误码优先保留 `ProviderError.code`，否则按方向回落到 `UPLOAD_ERROR` / `DOWNLOAD_ERROR`；渲染层只使用任务携带的 `errorCode` 做本地化展示。
 - 会话关闭（主动断开或心跳掉线）会清理该会话名下所有任务并中止在途操作；应用退出时由清理流程统一中止任务并串行清理本地半成品（[`src/main/app/lifecycle.ts`](../src/main/app/lifecycle.ts)）。

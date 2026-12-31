@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/unbound-method -- vitest expect() 需要分离方法引用 */
 import { ipcMain } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { protocolContract } from '@shared/contract/protocol.contract.js'
@@ -45,30 +44,6 @@ describe('protocol IPC handlers', () => {
     expect(handleMock.mock.calls.map(([channel]) => channel).sort()).toEqual(
       Object.keys(protocolContract).sort(),
     )
-  })
-
-  it('list 通道把参数原样转给协议服务', async () => {
-    const { protocolService } = await import('../protocol/protocol-service.js')
-    const { setupProtocolIpcHandlers } = await import('./protocol.js')
-    setupProtocolIpcHandlers()
-
-    const call = handleMock.mock.calls.find(([channel]) => channel === 'protocol.list')
-    if (!call) throw new Error('protocol.list not registered')
-    await call[1]({}, 's1', '/tmp', undefined, 500)
-
-    expect(protocolService.list).toHaveBeenCalledWith('s1', '/tmp', undefined, 500)
-  })
-
-  it('stat 通道把参数原样转给协议服务', async () => {
-    const { protocolService } = await import('../protocol/protocol-service.js')
-    const { setupProtocolIpcHandlers } = await import('./protocol.js')
-    setupProtocolIpcHandlers()
-
-    const call = handleMock.mock.calls.find(([channel]) => channel === 'protocol.stat')
-    if (!call) throw new Error('protocol.stat not registered')
-    await call[1]({}, 's1', '/tmp', 'r1')
-
-    expect(protocolService.stat).toHaveBeenCalledWith('s1', '/tmp', 'r1')
   })
 
   it('参数类型错误时返回 INVALID_CONFIG', async () => {

@@ -16,29 +16,6 @@ vi.mock('./use-directory-invalidation.js', () => ({
   }),
 }))
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string | ((ns: unknown) => unknown)) => {
-      if (typeof key === 'function') {
-        const path: string[] = []
-        const proxy = new Proxy(
-          {},
-          {
-            get(_target, prop) {
-              if (typeof prop === 'string') path.push(prop)
-              return proxy
-            },
-          },
-        )
-        key(proxy)
-        return path.join('.')
-      }
-      return key
-    },
-  }),
-  initReactI18next: vi.fn(),
-}))
-
 vi.mock('../../session/stores/session.js', () => ({
   useSessionStore: (selector: (state: Record<string, unknown>) => unknown) =>
     selector({
@@ -603,7 +580,67 @@ describe('useFileCopyMove', () => {
     expect(useFileClipboardStore.getState().mode).toBe('copy')
   })
 
-  // 19. 剪切粘贴成功后清空剪贴板
+  // 19. 取消快速复制后再普通粘贴，冲突确认仍走普通复制
+  it('取消快速复制后普通粘贴遇冲突仍走普通复制', async () => {
+    const { result } = renderHook(() => useFileCopyMove('test-session'))
+    const sourceFile = createMockFile('a.txt', 'file', '/src/a.txt')
+    const targetFile = createMockFile('a.txt', 'file', '/target/a.txt')
+    const targetDir = createMockFile('target', 'directory', '/target')
+
+    act(() => {
+      result.current.handleFastCopyTo([sourceFile])
+    })
+    act(() => {
+      result.current.closeTargetFolderDialog()
+    })
+
+    act(() => {
+      result.current.handleCopy([sourceFile])
+    })
+
+    mockProtocolList.mockResolvedValue(successListResponse([targetFile]))
+    await act(async () => {
+      await result.current.handlePaste(targetDir.absolutePath)
+    })
+    expect(result.current.conflictDialogOpen).toBe(true)
+
+    mockProtocolCopy.mockResolvedValue(successVoidResponse)
+    await act(async () => {
+      await result.current.handleConflictResolution([
+        { sourceFile, targetFile, strategy: 'keepBoth' },
+      ])
+    })
+
+    expect(mockProtocolCopy).toHaveBeenCalledTimes(1)
+    expect(mockProtocolCopyFast).not.toHaveBeenCalled()
+  })
+
+  it('closeConflictDialog 清理待处理状态', async () => {
+    const { result } = renderHook(() => useFileCopyMove('test-session'))
+    const sourceFile = createMockFile('a.txt', 'file', '/src/a.txt')
+    const targetFile = createMockFile('a.txt', 'file', '/target/a.txt')
+    const targetDir = createMockFile('target', 'directory', '/target')
+
+    act(() => {
+      result.current.handleFastCopyTo([sourceFile])
+    })
+    mockProtocolList.mockResolvedValue(successListResponse([targetFile]))
+    await act(async () => {
+      await result.current.handleSelectTargetFolder(targetDir)
+    })
+    expect(result.current.conflictDialogOpen).toBe(true)
+
+    act(() => {
+      result.current.closeConflictDialog()
+    })
+
+    expect(result.current.conflictDialogOpen).toBe(false)
+    expect(result.current.pendingOperation).toBeNull()
+    expect(result.current.pendingFiles).toEqual([])
+    expect(result.current.pendingTargetDir).toBeNull()
+    expect(result.current.conflicts).toEqual([])
+  })
+
   it('handlePaste: 剪切粘贴成功后清空剪贴板', async () => {
     const { result } = renderHook(() => useFileCopyMove('test-session'))
     const sourceFile = createMockFile('a.txt', 'file', '/src/a.txt')

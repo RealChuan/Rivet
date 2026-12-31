@@ -8,9 +8,11 @@ export default interface Resources {
     },
     "bookmarks": {
       "add": "Add bookmark",
+      "addCurrent": "Bookmark current folder",
       "empty": "No bookmarks yet",
-      "hint": "Right-click a folder to bookmark it",
+      "hint": "Right-click a folder, or bookmark the current folder here",
       "remove": "Remove bookmark",
+      "removeCurrent": "Remove current bookmark",
       "title": "Bookmarks"
     },
     "common": {
@@ -53,11 +55,13 @@ export default interface Resources {
     },
     "connection": {
       "cancelConnect": "Cancel connection",
+      "collapseSidebar": "Collapse sidebar",
       "connect": "Connect",
       "connecting": "Connecting to {{host}}…",
       "connections": "Connections",
       "disconnect": "Disconnect",
       "edit": "Edit",
+      "expandSidebar": "Expand sidebar",
       "moreActions": "More actions",
       "newConnection": "New Connection",
       "newConnectionHint": "Create your first connection",
@@ -245,6 +249,7 @@ export default interface Resources {
       "editAddress": "Edit path",
       "empty": "Empty directory",
       "error": "Error",
+      "errorHint": "Check your network connection or try again later.",
       "filterPlaceholder": "Filter current folder",
       "filteredCount": "{{count}} of {{total}} matched" | "{{count}} of {{total}} matched",
       "forward": "Forward",
@@ -258,18 +263,19 @@ export default interface Resources {
       "notDirectory": "That path is not a directory",
       "owner": "Owner",
       "parentDirectory": "Parent Directory",
+      "pathSuggestions": "Path suggestions",
       "permissions": "Permissions",
+      "recentPaths": "Recent paths",
       "reconnectHint": "Click to reconnect",
       "retry": "Retry",
       "selectedCount": "{{count}} of {{total}} selected" | "{{count}} of {{total}} selected",
       "selectedFolders": "{{count}} folder" | "{{count}} folders",
+      "singleModifiedAt": "Modified {{date}}",
       "size": "Size",
       "totalCount": "{{count}} item" | "{{count}} items",
-      "truncated": "Directory has more than {{limit}} entries; showing the first {{limit}}.",
+      "truncated": "Showing the first {{limit}} items; more may exist. Sorting and filtering apply only to the loaded {{limit}} items.",
       "type": "Type",
-      "typeFilter": "Filter by type",
-      "viewGrid": "Grid view",
-      "viewList": "List view"
+      "typeFilter": "Filter by type"
     },
     "fileKind": {
       "archive": "Archive",
@@ -289,6 +295,50 @@ export default interface Resources {
       "spreadsheet": "Spreadsheet",
       "subtitle": "Subtitle",
       "video": "Video"
+    },
+    "fileView": {
+      "densityComfortable": "Comfortable",
+      "densityCompact": "Compact",
+      "densityStandard": "Standard",
+      "foldersAlwaysFirst": "Always first",
+      "foldersFollow": "Follow sort",
+      "foldersMixed": "Mixed",
+      "foldersTitle": "Folders",
+      "groupBy": "Group by",
+      "groupFuture": "In the future",
+      "groupLastMonth": "Last month",
+      "groupLastWeek": "Last week",
+      "groupNone": "None",
+      "groupOther": "Other",
+      "groupSameAsSort": "Same as sort",
+      "groupThisMonth": "Earlier this month",
+      "groupThisWeek": "Earlier this week",
+      "groupThisYear": "Earlier this year",
+      "groupToday": "Today",
+      "groupToggle": "fileView.groupToggle" | "fileView.groupToggle",
+      "groupYear": "{{year}}",
+      "groupYesterday": "Yesterday",
+      "iconSizeLarge": "Large",
+      "iconSizeMedium": "Medium",
+      "iconSizeSmall": "Small",
+      "iconSizeTitle": "Icon size",
+      "layout": "Layout",
+      "layoutDetails": "Details",
+      "layoutIcons": "Icons",
+      "listDensity": "List density",
+      "options": "View options",
+      "showHidden": "Show hidden items",
+      "sizeEmpty": "Empty (0 KB)",
+      "sizeGigantic": "Gigantic (> 4 GB)",
+      "sizeHuge": "Huge (1 – 4 GB)",
+      "sizeLarge": "Large (128 MB – 1 GB)",
+      "sizeMedium": "Medium (1 – 128 MB)",
+      "sizeSmall": "Small (16 KB – 1 MB)",
+      "sizeTiny": "Tiny (0 – 16 KB)",
+      "sort": "Sort",
+      "sortBy": "Sort by",
+      "sortDirection": "Sort direction",
+      "unknownDate": "Unknown"
     },
     "hostKey": {
       "algorithm": "Key algorithm",
@@ -426,10 +476,6 @@ export default interface Resources {
         "tray": "Minimize to tray"
       },
       "general": "General",
-      "hiddenFiles": {
-        "hint": "Files and folders whose name starts with a dot",
-        "label": "Show hidden files"
-      },
       "log": {
         "dir": "Log location",
         "open": "Open containing folder"
@@ -517,7 +563,6 @@ export default interface Resources {
       "title": "Terminal"
     },
     "textInputDialog": {
-      "folderNamePlaceholder": "Folder name",
       "newFolderPlaceholder": "Enter folder name",
       "newNamePlaceholder": "New name"
     },

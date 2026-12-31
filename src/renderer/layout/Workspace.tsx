@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Group, Panel } from 'react-resizable-panels'
+import { Group, Panel, type PanelImperativeHandle, type PanelSize } from 'react-resizable-panels'
 import {
+  COLLAPSED_SIDEBAR_WIDTH,
   DEFAULT_QUEUE_PANEL_HEIGHT,
   MAX_PANEL_WIDTH,
   MAX_QUEUE_PANEL_HEIGHT_RATIO,
@@ -129,7 +130,27 @@ const WorkspaceContent = () => {
 export const Workspace = () => {
   const panelWidth = useUiStore((state) => state.connectionPanelWidth)
   const setPanelWidth = useUiStore((state) => state.setConnectionPanelWidth)
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed)
+  const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed)
+  const sidebarPanelRef = useRef<PanelImperativeHandle | null>(null)
   const sidebarPct = (panelWidth / window.innerWidth) * 100
+
+  useEffect(() => {
+    const panel = sidebarPanelRef.current
+    if (panel === null) return
+    if (sidebarCollapsed) panel.collapse()
+    else panel.expand()
+  }, [sidebarCollapsed])
+
+  const handleSidebarResize = (size: PanelSize) => {
+    const collapsedNow = size.inPixels <= COLLAPSED_SIDEBAR_WIDTH + 1
+    if (collapsedNow) {
+      if (!sidebarCollapsed) setSidebarCollapsed(true)
+      return
+    }
+    if (sidebarCollapsed) setSidebarCollapsed(false)
+    setPanelWidth(Math.round(size.inPixels))
+  }
 
   return (
     <Group
@@ -139,9 +160,12 @@ export const Workspace = () => {
     >
       <Panel
         id="connection-sidebar"
+        panelRef={sidebarPanelRef}
+        collapsible
+        collapsedSize={`${COLLAPSED_SIDEBAR_WIDTH}px`}
         minSize={`${MIN_PANEL_WIDTH}px`}
         maxSize={`${MAX_PANEL_WIDTH}px`}
-        onResize={(s) => setPanelWidth(Math.round(s.inPixels))}
+        onResize={handleSidebarResize}
       >
         <ConnectionSidebar />
       </Panel>

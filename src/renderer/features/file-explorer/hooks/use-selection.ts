@@ -23,17 +23,58 @@ export interface SelectionModel {
   clear: () => void
   moveFocus: (delta: number, options?: SelectionMoveOptions) => void
   focusEdge: (edge: 'start' | 'end', options?: SelectionMoveOptions) => void
+  /** 仅移动键盘光标，不改选中集合与锚点（Ctrl+方向键语义）。 */
+  moveCursor: (delta: number) => void
+  /** 仅把键盘光标移到首尾，不改选中集合（Ctrl+Home/End 语义）。 */
+  moveCursorTo: (edge: 'start' | 'end') => void
+  /** 切换当前焦点项的选中状态，并把锚点设为焦点项（Ctrl+Space 语义）。 */
+  toggleFocused: () => void
   focus: (path: string) => void
 }
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(Math.max(value, min), max)
 
-/** 选择模型只认 `absolutePath`，与列表/宫格布局无关。 */
+/** 列表条目的鼠标选择接线：应用 Ctrl/Meta/Shift 修饰键并聚焦当前条目。 */
+export function selectFileItem(
+  event: {
+    currentTarget: HTMLElement
+    ctrlKey: boolean
+    metaKey: boolean
+    shiftKey: boolean
+  },
+  selection: SelectionModel,
+  path: string,
+): void {
+  selection.select(path, {
+    ctrl: event.ctrlKey || event.metaKey,
+    shift: event.shiftKey,
+  })
+  event.currentTarget.focus()
+}
+
+/** 选择模型只认 `absolutePath`，与布局无关。 */
 export function useSelection(entries: FileInfo[]): SelectionModel {
+  const [knownEntries, setKnownEntries] = useState(entries)
   const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(() => new Set())
   const [anchorPath, setAnchorPath] = useState<string | null>(null)
   const [focusedPath, setFocusedPath] = useState<string | null>(null)
+
+  // 条目集合变化（刷新/过滤/删除）时裁剪失效路径，保留仍存在的选择与光标；
+  // 渲染期同步是仓库既有模式，避免先渲染一帧残留状态再被 effect 清掉。
+  if (knownEntries !== entries) {
+    setKnownEntries(entries)
+    const validPaths = new Set(entries.map((entry) => entry.absolutePath))
+    setSelectedPaths((previous) => {
+      const next = new Set<string>()
+      for (const path of previous) {
+        if (validPaths.has(path)) next.add(path)
+      }
+      return next.size === previous.size ? previous : next
+    })
+    setFocusedPath((previous) => (previous !== null && validPaths.has(previous) ? previous : null))
+    setAnchorPath((previous) => (previous !== null && validPaths.has(previous) ? previous : null))
+  }
 
   const select = useCallback(
     (path: string, modifiers: SelectionModifiers) => {
@@ -127,6 +168,39 @@ export function useSelection(entries: FileInfo[]): SelectionModel {
     [applyFocus, entries.length],
   )
 
+  const moveCursor = useCallback(
+    (delta: number) => {
+      if (delta === 0 || entries.length === 0) return
+      const base = focusedPath
+        ? entries.findIndex((entry) => entry.absolutePath === focusedPath)
+        : -1
+      const nextIndex = clamp(base + delta, 0, entries.length - 1)
+      const next = entries[nextIndex]
+      if (next !== undefined) setFocusedPath(next.absolutePath)
+    },
+    [entries, focusedPath],
+  )
+
+  const moveCursorTo = useCallback(
+    (edge: 'start' | 'end') => {
+      if (entries.length === 0) return
+      const next = edge === 'start' ? entries[0] : entries[entries.length - 1]
+      if (next !== undefined) setFocusedPath(next.absolutePath)
+    },
+    [entries],
+  )
+
+  const toggleFocused = useCallback(() => {
+    if (focusedPath === null) return
+    setSelectedPaths((previous) => {
+      const next = new Set(previous)
+      if (next.has(focusedPath)) next.delete(focusedPath)
+      else next.add(focusedPath)
+      return next
+    })
+    setAnchorPath(focusedPath)
+  }, [focusedPath])
+
   const focus = useCallback((path: string) => {
     setFocusedPath(path)
   }, [])
@@ -145,6 +219,9 @@ export function useSelection(entries: FileInfo[]): SelectionModel {
     clear,
     moveFocus,
     focusEdge,
+    moveCursor,
+    moveCursorTo,
+    toggleFocused,
     focus,
   }
 }

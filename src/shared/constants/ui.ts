@@ -51,13 +51,6 @@ export const HOST_KEY_DIALOG_TYPE = {
 
 export type HostKeyDialogType = (typeof HOST_KEY_DIALOG_TYPE)[keyof typeof HOST_KEY_DIALOG_TYPE]
 
-export const FILE_VIEW_MODE = {
-  LIST: 'list',
-  GRID: 'grid',
-} as const
-
-export type FileViewMode = (typeof FILE_VIEW_MODE)[keyof typeof FILE_VIEW_MODE]
-
 export const SETTINGS_SECTION = {
   GENERAL: 'general',
   APPEARANCE: 'appearance',

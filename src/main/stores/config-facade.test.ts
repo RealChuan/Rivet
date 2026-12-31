@@ -2,7 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { SORT_ORDER, STORE_KEY } from '@shared/constants/index.js'
+import {
+  FILE_VIEW_LAYOUT,
+  FOLDER_ORDER,
+  GROUP_BY,
+  ICON_SIZE,
+  ROW_DENSITY,
+  SORT_FIELD,
+  SORT_ORDER,
+  STORE_KEY,
+} from '@shared/constants/index.js'
 import { getConfigurationValue, setConfigurationValue } from './config-facade.js'
 import { disposeStores, initializeStores } from './index.js'
 
@@ -39,6 +48,21 @@ describe('config-facade', () => {
     expect(setConfigurationValue(STORE_KEY.UI, { appearance: 'neon' }).success).toBe(false)
     expect(setConfigurationValue(STORE_KEY.CONNECTIONS, {}).success).toBe(false)
     expect(setConfigurationValue(STORE_KEY.LAST_PATHS, { c1: 1 }).success).toBe(false)
+    expect(
+      setConfigurationValue(STORE_KEY.FILE_VIEW_PREFERENCES, { c1: { layout: 'grid' } }).success,
+    ).toBe(false)
+    expect(
+      setConfigurationValue(STORE_KEY.FILE_VIEW_PREFERENCES, {
+        c1: {
+          layout: FILE_VIEW_LAYOUT.ICONS,
+          rowDensity: ROW_DENSITY.STANDARD,
+          iconSize: ICON_SIZE.MEDIUM,
+          sortBy: SORT_FIELD.NAME,
+          sortOrder: SORT_ORDER.ASC,
+          folderOrder: FOLDER_ORDER.FOLLOW,
+        },
+      }).success,
+    ).toBe(false)
   })
 
   it('reads default player settings and rejects invalid player values', () => {
@@ -89,6 +113,26 @@ describe('config-facade', () => {
     expect(getConfigurationValue(STORE_KEY.LAST_PATHS)).toEqual({
       success: true,
       value: { c1: '/home/user/work' },
+      error: null,
+    })
+  })
+
+  it('round-trips file view preferences per connection', () => {
+    const preferences = {
+      c1: {
+        layout: FILE_VIEW_LAYOUT.ICONS,
+        rowDensity: ROW_DENSITY.COMFORTABLE,
+        iconSize: ICON_SIZE.SMALL,
+        sortBy: SORT_FIELD.MODIFY_TIME,
+        sortOrder: SORT_ORDER.DESC,
+        folderOrder: FOLDER_ORDER.MIXED,
+        groupBy: GROUP_BY.SORT,
+      },
+    }
+    expect(setConfigurationValue(STORE_KEY.FILE_VIEW_PREFERENCES, preferences).success).toBe(true)
+    expect(getConfigurationValue(STORE_KEY.FILE_VIEW_PREFERENCES)).toEqual({
+      success: true,
+      value: preferences,
       error: null,
     })
   })

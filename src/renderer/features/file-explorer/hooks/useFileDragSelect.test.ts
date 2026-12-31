@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest'
 import type { FileInfo } from '@shared/types/index.js'
+import type { DragSelectRow } from '../virtualization/layout.js'
 import { useFileDragSelect } from './use-file-drag-select.js'
 
 const files: FileInfo[] = Array.from({ length: 6 }, (_, index) => ({
@@ -11,6 +12,34 @@ const files: FileInfo[] = Array.from({ length: 6 }, (_, index) => ({
   absolutePath: `/f${index}`,
   isHidden: false,
 }))
+
+function buildRows(
+  columns: number,
+  cellWidth: number,
+  rowHeight: number,
+  paths: readonly string[] = files.map((file) => file.absolutePath),
+): DragSelectRow[] {
+  const rows: DragSelectRow[] = []
+  for (let start = 0; start < paths.length; start += columns) {
+    const rowIndex = Math.floor(start / columns)
+    const entries = paths.slice(start, start + columns)
+    rows.push({
+      top: rowIndex * rowHeight,
+      height: rowHeight,
+      cells: entries.map((path, column) => ({
+        path,
+        left: column * cellWidth,
+        width: cellWidth,
+      })),
+    })
+  }
+  return rows
+}
+
+const contentHeightOf = (rows: readonly DragSelectRow[]) => {
+  const last = rows.at(-1)
+  return last ? last.top + last.height : 0
+}
 
 interface ContainerMetrics {
   scrollX?: number
@@ -80,18 +109,18 @@ describe('useFileDragSelect', () => {
   const renderWith = (
     ref: ReturnType<typeof createContainer>,
     { columns = 1, cellWidth = 800, rowHeight = 32, onDragStart }: RenderOptions = {},
-  ) =>
-    renderHook(() =>
+  ) => {
+    const rows = buildRows(columns, cellWidth, rowHeight)
+    return renderHook(() =>
       useFileDragSelect({
-        entries: files,
-        columns,
-        cellWidth,
-        rowHeight,
+        rows,
+        contentHeight: contentHeightOf(rows),
         scrollContainerRef: ref,
         onDragSelect,
         ...(onDragStart ? { onDragStart } : {}),
       }),
     )
+  }
 
   const renderDragSelect = (columns = 1, cellWidth = 800, rowHeight = 32) =>
     renderWith(scrollContainerRef, { columns, cellWidth, rowHeight })
@@ -202,5 +231,30 @@ describe('useFileDragSelect', () => {
     act(() => dispatchMouse('mouseup', 11, 11))
 
     expect(onDragSelect).not.toHaveBeenCalled()
+  })
+
+  it('分组标题行不参与框选，跨组拖拽仍按单元格返回路径', () => {
+    const scrollContainerRef = createContainer()
+    const onDragSelect = vi.fn<(paths: string[]) => void>()
+    const rows: DragSelectRow[] = [
+      { top: 0, height: 28, cells: [] },
+      { top: 28, height: 32, cells: [{ path: '/f0', left: 0, width: 800 }] },
+      { top: 60, height: 28, cells: [] },
+      { top: 88, height: 32, cells: [{ path: '/f1', left: 0, width: 800 }] },
+    ]
+    const { result } = renderHook(() =>
+      useFileDragSelect({
+        rows,
+        contentHeight: contentHeightOf(rows),
+        scrollContainerRef,
+        onDragSelect,
+      }),
+    )
+
+    act(() => result.current.handleMouseDown(mouseDownEvent(10, 5)))
+    act(() => dispatchMouse('mousemove', 100, 110))
+    act(() => dispatchMouse('mouseup', 100, 110))
+
+    expect(onDragSelect).toHaveBeenCalledWith(['/f0', '/f1'])
   })
 })

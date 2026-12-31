@@ -8,7 +8,6 @@ import {
   DEFAULT_QUEUE_PANEL_HEIGHT,
   DEFAULT_THEME_VALUE,
   DEFAULT_UI_FONT_FAMILY,
-  type FileViewMode,
   type SettingsSection,
   STORE_KEY,
   type SupportedLanguageLiteral,
@@ -36,25 +35,27 @@ interface UiStore {
   /** 界面最小字号（px） */
   minFontSize: number
   connectionPanelWidth: number
+  /** 侧栏折叠为图标列；与面板宽度一样只保留本次运行内存状态。 */
+  sidebarCollapsed: boolean
   queuePanelMode: QueuePanelMode
   queuePanelHeight: number
   initialized: boolean
-  /** 每个 session/页面独立的视图模式；仅内存，默认 list */
-  fileViewModes: Record<string, FileViewMode>
   /** 正在编辑地址栏的 sessionId；null 表示全部处于面包屑状态 */
   addressEditingSessionId: string | null
   settingsOpen: boolean
   settingsSection: SettingsSection | null
   toasts: Toast[]
   setAppearance: (appearance: Theme) => void
-  setFileViewMode: (sessionId: string, mode: FileViewMode) => void
   setAddressEditing: (sessionId: string | null) => void
   openSettings: (section?: SettingsSection) => void
   closeSettings: () => void
   setLocale: (locale: SupportedLanguageLiteral) => void
   setShowHiddenFiles: (showHiddenFiles: boolean) => void
+  toggleHiddenFiles: () => void
   setCloseBehavior: (closeBehavior: CloseBehavior) => void
   setConnectionPanelWidth: (width: number) => void
+  setSidebarCollapsed: (collapsed: boolean) => void
+  toggleSidebar: () => void
   setTerminalFontSize: (fontSize: number) => void
   setFontFamily: (fontFamily: string) => void
   setMinFontSize: (minFontSize: number) => void
@@ -108,10 +109,10 @@ export const useUiStore = create<UiStore>((set, get) => ({
   fontFamily: DEFAULT_UI_FONT_FAMILY,
   minFontSize: UI_FONT_SIZE.DEFAULT,
   connectionPanelWidth: DEFAULT_CONNECTION_PANEL_WIDTH,
+  sidebarCollapsed: false,
   queuePanelMode: QUEUE_PANEL_MODE.EXPANDED,
   queuePanelHeight: DEFAULT_QUEUE_PANEL_HEIGHT,
   initialized: false,
-  fileViewModes: {},
   addressEditingSessionId: null,
   settingsOpen: false,
   settingsSection: null,
@@ -134,12 +135,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
     persistUiSettings(get())
   },
 
-  setFileViewMode: (sessionId, fileViewMode) => {
-    set((state) => ({
-      fileViewModes: { ...state.fileViewModes, [sessionId]: fileViewMode },
-    }))
-  },
-
   setLocale: (locale) => {
     set({ locale })
     persistUiSettings(get())
@@ -150,6 +145,11 @@ export const useUiStore = create<UiStore>((set, get) => ({
     persistUiSettings(get())
   },
 
+  toggleHiddenFiles: () => {
+    set({ showHiddenFiles: !get().showHiddenFiles })
+    persistUiSettings(get())
+  },
+
   setCloseBehavior: (closeBehavior) => {
     set({ closeBehavior })
     persistUiSettings(get())
@@ -157,6 +157,14 @@ export const useUiStore = create<UiStore>((set, get) => ({
 
   setConnectionPanelWidth: (connectionPanelWidth) => {
     set({ connectionPanelWidth })
+  },
+
+  setSidebarCollapsed: (sidebarCollapsed) => {
+    set({ sidebarCollapsed })
+  },
+
+  toggleSidebar: () => {
+    set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }))
   },
 
   setTerminalFontSize: (terminalFontSize) => {
@@ -198,7 +206,6 @@ export const useUiStore = create<UiStore>((set, get) => ({
       terminalFontSize: settings.terminalFontSize ?? TERMINAL_FONT_SIZE.DEFAULT,
       fontFamily: settings.fontFamily ?? DEFAULT_UI_FONT_FAMILY,
       minFontSize: settings.minFontSize ?? UI_FONT_SIZE.DEFAULT,
-      fileViewModes: {},
       initialized: true,
     })
   },

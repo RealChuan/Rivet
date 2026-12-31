@@ -64,7 +64,7 @@ interface MemoryEntry {
 }
 
 /**
- * 缩略图调度 + 内存 LRU 缓存，由文件列表/宫格与图片查看器共享。
+ * 缩略图调度 + 内存 LRU 缓存，由文件浏览布局与图片查看器共享。
  * 磁盘命中直接转 data URL；未命中则取原图生成、回写磁盘并写入内存。
  */
 export class ThumbnailService {
@@ -304,7 +304,7 @@ export function createThumbnailService(): ThumbnailService {
 let sharedThumbnailService: ThumbnailService | undefined
 
 /**
- * 文件列表/宫格与图片查看器共享的缩略图服务：卸载界面只释放需求与未完成任务，
+ * 文件浏览布局与图片查看器共享的缩略图服务：卸载界面只释放需求与未完成任务，
  * 已生成的 LRU 结果保留供再次显示命中；超出预算时优先淘汰当前无需求的旧条目。
  */
 export function getSharedThumbnailService(): ThumbnailService {

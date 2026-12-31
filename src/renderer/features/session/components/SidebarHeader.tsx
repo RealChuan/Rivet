@@ -18,7 +18,7 @@ export const SidebarHeader = ({ onNewConnection, onPasteAddress }: SidebarHeader
         data-testid="connection-new"
         onClick={onNewConnection}
       >
-        <Plus className="size-3.5" />
+        <Plus className="size-3.5 shrink-0" />
         {t(($) => $.connection.newConnection)}
       </Button>
       <button

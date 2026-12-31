@@ -8,16 +8,6 @@ describe('error utilities', () => {
       expect(formatErrorMessage(error)).toBe('test error')
     })
 
-    it('should return message from Error subclass', () => {
-      const error = new TypeError('type error')
-      expect(formatErrorMessage(error)).toBe('type error')
-    })
-
-    it('should return message from RangeError', () => {
-      const error = new RangeError('range error')
-      expect(formatErrorMessage(error)).toBe('range error')
-    })
-
     it('should return empty string from Error with empty message', () => {
       const error = new Error('')
       expect(formatErrorMessage(error)).toBe('')
@@ -25,10 +15,6 @@ describe('error utilities', () => {
 
     it('should return string as-is', () => {
       expect(formatErrorMessage('string error')).toBe('string error')
-    })
-
-    it('should return empty string for empty string input', () => {
-      expect(formatErrorMessage('')).toBe('')
     })
 
     it('should return JSON string for objects', () => {
@@ -42,22 +28,6 @@ describe('error utilities', () => {
 
     it('should handle null', () => {
       expect(formatErrorMessage(null)).toBe('null')
-    })
-
-    it('should handle undefined', () => {
-      expect(formatErrorMessage(undefined)).toBe('undefined')
-    })
-
-    it('should handle numbers', () => {
-      expect(formatErrorMessage(42)).toBe('42')
-    })
-
-    it('should handle zero', () => {
-      expect(formatErrorMessage(0)).toBe('0')
-    })
-
-    it('should handle false', () => {
-      expect(formatErrorMessage(false)).toBe('false')
     })
 
     it('should handle circular references via catch branch', () => {

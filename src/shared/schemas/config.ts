@@ -4,9 +4,15 @@ import {
   CLOSE_BEHAVIOR,
   DEFAULT_THEME_VALUE,
   DEFAULT_UI_FONT_FAMILY,
-  FILE_VIEW_MODE,
+  FILE_VIEW_LAYOUT_VALUES,
+  FOLDER_ORDER_VALUES,
+  GROUP_BY_VALUES,
+  ICON_SIZE_VALUES,
   PROTOCOL,
-  SORT_ORDER,
+  ROW_DENSITY_VALUES,
+  SORT_DIRECTION_VALUES,
+  SORT_FIELD_VALUES,
+  SORT_ORDER_VALUES,
   SUPPORTED_LANGUAGE,
   TERMINAL_FONT_SIZE,
   THEME,
@@ -14,12 +20,12 @@ import {
   UI_FONT_SIZE,
 } from '@shared/constants/index.js'
 
-export const CURRENT_SCHEMA_VERSION = 1
+export const SETTINGS_SCHEMA_VERSION = 1
+export const CONNECTIONS_SCHEMA_VERSION = 1
+export const KNOWN_HOSTS_SCHEMA_VERSION = 1
 
 const themeValues = [THEME.LIGHT, THEME.DARK, THEME.SYSTEM] as const
 const localeValues = [SUPPORTED_LANGUAGE.ZH_CN, SUPPORTED_LANGUAGE.EN_US, ''] as const
-const fileViewModeValues = [FILE_VIEW_MODE.LIST, FILE_VIEW_MODE.GRID] as const
-const sortOrderValues = [SORT_ORDER.NONE, SORT_ORDER.ASC, SORT_ORDER.DESC] as const
 const protocolValues = [PROTOCOL.SFTP, PROTOCOL.SMB, PROTOCOL.WEBDAV, PROTOCOL.S3] as const
 const schemeValues = ['http', 'https'] as const
 const authKindValues = ['password', 'privateKey', 'agent', 'accessKey'] as const
@@ -27,10 +33,21 @@ const closeBehaviorValues = [CLOSE_BEHAVIOR.TRAY, CLOSE_BEHAVIOR.QUIT] as const
 
 export const themeSchema = z.enum(themeValues)
 export const localeSchema = z.enum(localeValues)
-export const fileViewModeSchema = z.enum(fileViewModeValues)
-export const sortOrderSchema = z.enum(sortOrderValues)
+export const sortOrderSchema = z.enum(SORT_ORDER_VALUES)
 
 export const closeBehaviorSchema = z.enum(closeBehaviorValues)
+
+export const fileViewPreferencesSchema = z.object({
+  layout: z.enum(FILE_VIEW_LAYOUT_VALUES),
+  rowDensity: z.enum(ROW_DENSITY_VALUES),
+  iconSize: z.enum(ICON_SIZE_VALUES),
+  sortBy: z.enum(SORT_FIELD_VALUES),
+  sortOrder: z.enum(SORT_DIRECTION_VALUES),
+  folderOrder: z.enum(FOLDER_ORDER_VALUES),
+  groupBy: z.enum(GROUP_BY_VALUES),
+})
+
+export const fileViewPreferencesMapSchema = z.record(z.string(), fileViewPreferencesSchema)
 
 export const uiSettingsSchema = z.object({
   appearance: themeSchema,
@@ -57,7 +74,6 @@ export const bookmarksSchema = z.record(z.string(), z.array(z.string()))
 
 /** 最后停留目录：connectionId → 远端路径。 */
 export const lastPathsSchema = z.record(z.string(), z.string())
-
 export const transferSettingsSchema = z.object({
   maxUploadConcurrency: z
     .number()
@@ -124,17 +140,18 @@ export const connectionSchema = z.object({
 })
 
 export const settingsFileSchema = z.object({
-  schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
+  schemaVersion: z.literal(SETTINGS_SCHEMA_VERSION),
   ui: uiSettingsSchema,
   transfer: transferSettingsSchema,
   player: playerSettingsSchema,
   connectionSortOrder: sortOrderSchema,
   bookmarks: bookmarksSchema,
   lastPaths: lastPathsSchema,
+  fileViewPreferences: fileViewPreferencesMapSchema,
 })
 
 export const connectionsFileSchema = z.object({
-  schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
+  schemaVersion: z.literal(CONNECTIONS_SCHEMA_VERSION),
   connections: z.array(connectionSchema),
   secrets: z.record(z.string(), z.string()),
 })
@@ -148,7 +165,7 @@ export const knownHostSchema = z.object({
 })
 
 export const knownHostsFileSchema = z.object({
-  schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
+  schemaVersion: z.literal(KNOWN_HOSTS_SCHEMA_VERSION),
   hosts: z.array(knownHostSchema),
 })
 

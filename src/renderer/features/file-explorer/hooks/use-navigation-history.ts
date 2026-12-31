@@ -1,7 +1,6 @@
 import { useCallback, useEffect } from 'react'
-import { useSessionStore } from '../../session/stores/session.js'
 import { useNavigationHistoryStore } from '../stores/navigation-history.js'
-import { useDirectoryInvalidation } from './use-directory-invalidation.js'
+import { useDirectoryNavigationCommand } from './use-directory-navigation-command.js'
 
 export interface NavigationHistoryControls {
   canGoBack: boolean
@@ -21,9 +20,7 @@ export function useNavigationHistory(
 ): NavigationHistoryControls {
   const history = useNavigationHistoryStore((state) => state.histories[connectionId])
   const record = useNavigationHistoryStore((state) => state.record)
-  const step = useNavigationHistoryStore((state) => state.step)
-  const updateCurrentPath = useSessionStore((state) => state.updateCurrentPath)
-  const { markSessionStale } = useDirectoryInvalidation()
+  const { stepHistory } = useDirectoryNavigationCommand()
 
   useEffect(() => {
     if (connectionId === '' || sessionId === '') return
@@ -33,12 +30,9 @@ export function useNavigationHistory(
   const go = useCallback(
     (delta: -1 | 1) => {
       if (connectionId === '' || sessionId === '') return
-      const target = step(connectionId, delta)
-      if (target === null) return
-      updateCurrentPath(sessionId, target)
-      void markSessionStale(sessionId)
+      void stepHistory(sessionId, connectionId, delta)
     },
-    [connectionId, markSessionStale, sessionId, step, updateCurrentPath],
+    [connectionId, sessionId, stepHistory],
   )
 
   return {

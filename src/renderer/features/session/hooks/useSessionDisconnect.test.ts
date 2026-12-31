@@ -120,18 +120,6 @@ describe('useSessionDisconnect', () => {
     })
   })
 
-  it('should not remove session if no session found for connection', () => {
-    mockGetSessionByConnectionId.mockReturnValue(undefined)
-
-    renderHook(() => useSessionDisconnect())
-
-    if (!capturedCallback) throw new Error('Callback not registered')
-    capturedCallback({ connectionId: 'conn-unknown', protocol: 'webdav', name: 'UnknownServer' })
-
-    expect(mockRemoveSession).not.toHaveBeenCalled()
-    expect(mockAddToast).toHaveBeenCalled()
-  })
-
   it('should still show toast even when no session found', () => {
     mockGetSessionByConnectionId.mockReturnValue(undefined)
 
@@ -140,6 +128,7 @@ describe('useSessionDisconnect', () => {
     if (!capturedCallback) throw new Error('Callback not registered')
     capturedCallback({ connectionId: 'conn-unknown', protocol: 'webdav', name: 'WebDAVServer' })
 
+    expect(mockRemoveSession).not.toHaveBeenCalled()
     expect(mockAddToast).toHaveBeenCalledWith({
       type: 'error',
       message: 'toast.connectionLost: WEBDAV WebDAVServer',

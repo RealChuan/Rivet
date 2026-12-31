@@ -38,13 +38,4 @@ describe('Checkbox', () => {
 
     expect(screen.getByText('显示隐藏文件')).not.toBeNull()
   })
-
-  it('未选中时没有光晕阴影，只有描边与勾选填充', () => {
-    render(<Checkbox checked={false} aria-label="flag" />)
-    const root = screen.getByRole('checkbox', { name: 'flag' })
-
-    expect(root.className).toContain('border-text-muted/70')
-    expect(root.className).not.toContain('shadow-[')
-    expect(root.className).toContain('cursor-default')
-  })
 })

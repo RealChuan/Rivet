@@ -12,9 +12,8 @@ export const useFileListState = () => {
   const [renameDialogOpen, setRenameDialogOpen] = useState(false)
   const [renameTarget, setRenameTarget] = useState<FileInfo | null>(null)
   const [fileToDelete, setFileToDelete] = useState<FileInfo[] | null>(null)
-  const [newFolderDialogOpen, setNewFolderDialogOpen] = useState(false)
-  const [hoveredFile, setHoveredFile] = useState<string | null>(null)
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
+  const [fastDeleteFile, setFastDeleteFile] = useState<FileInfo | null>(null)
   const [propertiesDialogOpen, setPropertiesDialogOpen] = useState(false)
   const [propertiesDialogFile, setPropertiesDialogFile] = useState<FileInfo | null>(null)
   const [permissionsDialogOpen, setPermissionsDialogOpen] = useState(false)
@@ -49,6 +48,14 @@ export const useFileListState = () => {
     setContextMenu(null)
   }, [])
 
+  const openFastDeleteDialog = (file: FileInfo) => {
+    setFastDeleteFile(file)
+  }
+
+  const closeFastDeleteDialog = () => {
+    setFastDeleteFile(null)
+  }
+
   const openPropertiesDialog = (file: FileInfo) => {
     setPropertiesDialogFile(file)
     setPropertiesDialogOpen(true)
@@ -82,17 +89,16 @@ export const useFileListState = () => {
     renameDialogOpen,
     renameTarget,
     fileToDelete,
-    newFolderDialogOpen,
-    setNewFolderDialogOpen,
-    hoveredFile,
-    setHoveredFile,
     contextMenu,
+    fastDeleteFile,
     openDeleteDialog,
     closeDeleteDialog,
     openRenameDialog,
     closeRenameDialog,
     openContextMenu,
     closeContextMenu,
+    openFastDeleteDialog,
+    closeFastDeleteDialog,
     propertiesDialogOpen,
     propertiesDialogFile,
     openPropertiesDialog,

@@ -15,6 +15,7 @@ import { parseConnectionAddress } from '../utils/parse-connection-address.js'
 import ConnectionDialog from './ConnectionDialog.js'
 import ConnectionList from './ConnectionList.js'
 import SidebarHeader from './SidebarHeader.js'
+import SidebarRail from './SidebarRail.js'
 
 export const ConnectionSidebar = () => {
   const { t } = useTranslation()
@@ -29,6 +30,8 @@ export const ConnectionSidebar = () => {
   const setSortOrder = useConnectionStore((state) => state.setSortOrder)
   const sortConnections = useConnectionStore((state) => state.sortConnections)
   const reorderConnections = useConnectionStore((state) => state.reorderConnections)
+  const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed)
+  const setSidebarCollapsed = useUiStore((state) => state.setSidebarCollapsed)
 
   const handleSortClick = () => {
     const nextOrder: typeof sortOrder =
@@ -134,28 +137,48 @@ export const ConnectionSidebar = () => {
 
   return (
     <>
-      <div className="h-full flex flex-col bg-transparent" data-testid="connection-page">
-        <SidebarHeader
-          onNewConnection={handleNewConnection}
-          onPasteAddress={() => void handlePasteAddress()}
-        />
-
-        <div className="flex-1 overflow-hidden">
-          <ConnectionList
+      <div
+        className="h-full flex flex-col bg-transparent"
+        data-testid="connection-page"
+        data-collapsed={sidebarCollapsed ? 'true' : undefined}
+      >
+        {sidebarCollapsed ? (
+          <SidebarRail
             connections={connections}
             activeSessionId={activeSessionId ?? undefined}
-            sortOrder={sortOrder}
-            onSortClick={handleSortClick}
-            onReorderConnections={(activeId, overId) => void reorderConnections(activeId, overId)}
-            onSelectSession={setActiveSession}
-            onDisconnect={(id) => void handleDisconnect(id)}
-            onReconnect={(conn) => void wrappedHandleReconnect(conn)}
-            onCancelConnect={cancelConnect}
-            onEdit={(conn) => wrappedHandleEdit(conn)}
-            onDelete={handleDelete}
             getSessionByConnectionId={getSessionByConnectionId}
+            onSelectSession={setActiveSession}
+            onNewConnection={handleNewConnection}
+            onExpand={() => setSidebarCollapsed(false)}
           />
-        </div>
+        ) : (
+          <>
+            <SidebarHeader
+              onNewConnection={handleNewConnection}
+              onPasteAddress={() => void handlePasteAddress()}
+            />
+
+            <div className="flex-1 overflow-hidden">
+              <ConnectionList
+                connections={connections}
+                activeSessionId={activeSessionId ?? undefined}
+                sortOrder={sortOrder}
+                onSortClick={handleSortClick}
+                onReorderConnections={(activeId, overId) =>
+                  void reorderConnections(activeId, overId)
+                }
+                onSelectSession={setActiveSession}
+                onDisconnect={(id) => void handleDisconnect(id)}
+                onReconnect={(conn) => void wrappedHandleReconnect(conn)}
+                onCancelConnect={cancelConnect}
+                onEdit={(conn) => wrappedHandleEdit(conn)}
+                onDelete={handleDelete}
+                getSessionByConnectionId={getSessionByConnectionId}
+                onCollapseSidebar={() => setSidebarCollapsed(true)}
+              />
+            </div>
+          </>
+        )}
 
         <ConnectionDialog
           open={connectionDialogOpen}

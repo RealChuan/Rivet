@@ -136,4 +136,60 @@ describe('useSelection', () => {
 
     expect(result.current.selectedEntries.map((entry) => entry.name)).toEqual(['b', 'd'])
   })
+
+  it('moveCursor 只移动焦点，不改变选择与锚点', () => {
+    const { result } = renderHook(() => useSelection(entries))
+
+    act(() => result.current.select('/b', NONE))
+    act(() => result.current.moveCursor(2))
+
+    expect(result.current.focusedPath).toBe('/d')
+    expect([...result.current.selectedPaths]).toEqual(['/b'])
+    expect(result.current.anchorPath).toBe('/b')
+  })
+
+  it('moveCursorTo 与 toggleFocused 支持仅键盘多选', () => {
+    const { result } = renderHook(() => useSelection(entries))
+
+    act(() => result.current.select('/a', NONE))
+    act(() => result.current.moveCursor(1))
+    expect(result.current.focusedPath).toBe('/b')
+
+    act(() => result.current.toggleFocused())
+    expect([...result.current.selectedPaths]).toEqual(['/a', '/b'])
+    expect(result.current.anchorPath).toBe('/b')
+
+    act(() => result.current.toggleFocused())
+    expect([...result.current.selectedPaths]).toEqual(['/a'])
+
+    act(() => result.current.moveCursorTo('end'))
+    expect(result.current.focusedPath).toBe('/e')
+    expect([...result.current.selectedPaths]).toEqual(['/a'])
+  })
+
+  it('entries 变化时裁剪已消失的选择、焦点与锚点', () => {
+    const { result, rerender } = renderHook(({ list }) => useSelection(list), {
+      initialProps: { list: entries },
+    })
+
+    act(() => result.current.replace(['/b', '/d']))
+    rerender({ list: entries.filter((entry) => entry.name !== 'b' && entry.name !== 'd') })
+
+    expect(result.current.selectedPaths.size).toBe(0)
+    expect(result.current.focusedPath).toBeNull()
+    expect(result.current.anchorPath).toBeNull()
+  })
+
+  it('entries 变化时保留仍存在的选择', () => {
+    const { result, rerender } = renderHook(({ list }) => useSelection(list), {
+      initialProps: { list: entries },
+    })
+
+    act(() => result.current.replace(['/b', '/c']))
+    rerender({ list: entries.filter((entry) => entry.name !== 'b') })
+
+    expect([...result.current.selectedPaths]).toEqual(['/c'])
+    expect(result.current.focusedPath).toBe('/c')
+    expect(result.current.anchorPath).toBeNull()
+  })
 })

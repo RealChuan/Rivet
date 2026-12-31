@@ -1,19 +1,19 @@
 import { type DragEvent as ReactDragEvent, useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ERROR_CODE, FILE_TYPE, TOAST_TYPE } from '@shared/constants/index.js'
-import { toAppError } from '@shared/domain/error.js'
+import { ERROR_CODE, FILE_OPERATION, FILE_TYPE, TOAST_TYPE } from '@shared/constants/index.js'
 import {
   type BatchOperationFailure,
   type CopyMoveItem,
   type FileInfo,
 } from '@shared/types/index.js'
-import { getParentPath, joinPaths, pathBasename } from '@shared/utils/index.js'
+import { isSubPath, joinPaths } from '@shared/utils/index.js'
 import { protocolApi } from '../../../api/protocol.js'
-import { isApiError } from '../../../api/result.js'
 import { resolveErrorMessage } from '../../../i18n/error-message.js'
 import { useUiStore } from '../../../stores/index.js'
 import { useSessionStore } from '../../session/stores/session.js'
+import { detectCopyMoveConflicts, filterMoveCandidates } from '../utils/copy-move-plan.js'
 import { showFileDragImage } from '../utils/drag-image.js'
+import { batchFailureMessage, batchFailuresOf } from '../utils/file-operation-outcome.js'
 import { useDirectoryInvalidation } from './use-directory-invalidation.js'
 import { type SelectionModel } from './use-selection.js'
 
@@ -40,17 +40,12 @@ export interface FileDragMove {
   dropOn: (file: FileInfo) => void
 }
 
-/** 拖进自己或自己的子目录会让条目凭空消失，必须先挡掉。 */
-function isSelfOrDescendant(sourcePath: string, targetDir: string): boolean {
-  return targetDir === sourcePath || targetDir.startsWith(`${sourcePath}/`)
-}
-
 /** 目标是任一被拖动条目本身、或落在它内部时，整次拖拽都不允许投放到那里。 */
 export function isForbiddenDropTarget(
   dragged: readonly { absolutePath: string }[],
   targetDir: string,
 ): boolean {
-  return dragged.some((entry) => isSelfOrDescendant(entry.absolutePath, targetDir))
+  return dragged.some((entry) => isSubPath(entry.absolutePath, targetDir))
 }
 
 /** 列表行 / 网格单元用：把共享的投放目标换算成这一行自己的状态。 */
@@ -119,11 +114,7 @@ export function useFileDragMove(sessionId: string, selection: SelectionModel): F
       if (target.type !== FILE_TYPE.DIRECTORY || files.length === 0 || forbidden) return
 
       const targetDir = target.absolutePath
-      const candidates = files.filter(
-        (file) =>
-          getParentPath(file.absolutePath) !== targetDir &&
-          !isSelfOrDescendant(file.absolutePath, targetDir),
-      )
+      const candidates = filterMoveCandidates(files, FILE_OPERATION.MOVE, targetDir)
       if (candidates.length === 0) return
 
       void (async () => {
@@ -132,8 +123,7 @@ export function useFileDragMove(sessionId: string, selection: SelectionModel): F
         let succeeded = 0
         try {
           const existing = await protocolApi.list(sessionId, targetDir)
-          const taken = new Set(existing.map((entry) => entry.name))
-          const conflicts = candidates.filter((file) => taken.has(file.name))
+          const conflicts = detectCopyMoveConflicts(candidates, existing, targetDir)
           if (conflicts.length > 0) {
             addToast({ type: TOAST_TYPE.ERROR, message: t(($) => $.fileExplorerList.moveConflict) })
             return
@@ -149,33 +139,18 @@ export function useFileDragMove(sessionId: string, selection: SelectionModel): F
           try {
             failures = await protocolApi.move(sessionId, items)
           } catch (error) {
-            const errorInfo = isApiError(error)
-              ? error.appError
-              : toAppError(error, ERROR_CODE.MOVE_ERROR)
-            failures = candidates.map((file) => ({ path: file.absolutePath, error: errorInfo }))
+            failures = batchFailuresOf(candidates, error, ERROR_CODE.MOVE_ERROR)
           }
           succeeded = candidates.length - failures.length
 
-          const [firstFailure] = failures
-          if (firstFailure) {
-            const firstFile = candidates.find((file) => file.absolutePath === firstFailure.path)
-            const name = firstFile?.name ?? pathBasename(firstFailure.path)
-            const reason = resolveErrorMessage(t, firstFailure.error)
-            const failed = t(($) => $.toast.moveFailed)
-            const message =
-              failures.length === 1
-                ? t(($) => $.toast.failureWithName, {
-                    failed,
-                    name,
-                    message: reason,
-                  })
-                : t(($) => $.toast.partialFailure, {
-                    failed,
-                    count: failures.length,
-                    name,
-                    message: reason,
-                  })
-            addToast({ type: TOAST_TYPE.ERROR, message })
+          const failureMessage = batchFailureMessage(
+            candidates,
+            failures,
+            t(($) => $.toast.moveFailed),
+            t,
+          )
+          if (failureMessage !== null) {
+            addToast({ type: TOAST_TYPE.ERROR, message: failureMessage })
           }
         } catch (error) {
           addToast({

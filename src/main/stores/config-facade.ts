@@ -2,6 +2,7 @@ import { ERROR_CODE, STORE_KEY } from '@shared/constants/index.js'
 import {
   bookmarksSchema,
   connectionsFileSchema,
+  fileViewPreferencesMapSchema,
   lastPathsSchema,
   playerSettingsSchema,
   transferSettingsSchema,
@@ -12,12 +13,14 @@ import { getConnections, replaceConnections } from './connections-repository.js'
 import {
   getBookmarks,
   getConnectionSortOrder,
+  getFileViewPreferences,
   getLastPaths,
   getPlayerSettings,
   getTransferSettings,
   getUiSettings,
   setBookmarks,
   setConnectionSortOrder,
+  setFileViewPreferences,
   setLastPaths,
   setPlayerSettings,
   setTransferSettings,
@@ -40,6 +43,8 @@ export function getConfigurationValue(key: string): Result<unknown, ErrorInfo> {
       return ok(getLastPaths())
     case STORE_KEY.PLAYER:
       return ok(getPlayerSettings())
+    case STORE_KEY.FILE_VIEW_PREFERENCES:
+      return ok(getFileViewPreferences())
     default:
       return invalid(`Unknown config key: ${key}`)
   }
@@ -81,6 +86,11 @@ export function setConfigurationValue(key: string, value: unknown): Result<void,
       const parsed = playerSettingsSchema.safeParse(value)
       if (!parsed.success) return invalid('Invalid player settings value')
       return setPlayerSettings(parsed.data)
+    }
+    case STORE_KEY.FILE_VIEW_PREFERENCES: {
+      const parsed = fileViewPreferencesMapSchema.safeParse(value)
+      if (!parsed.success) return invalid('Invalid file view preferences value')
+      return setFileViewPreferences(parsed.data)
     }
     default:
       return invalid(`Unknown config key: ${key}`)

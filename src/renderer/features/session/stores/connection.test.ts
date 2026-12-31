@@ -45,24 +45,14 @@ describe('useConnectionStore', () => {
   })
 
   describe('initial state', () => {
-    it('should have empty connections array', () => {
-      expect(useConnectionStore.getState().connections).toEqual([])
-    })
-
-    it('should have null pendingConnectionConfig', () => {
-      expect(useConnectionStore.getState().pendingConnectionConfig).toBeNull()
-    })
-
-    it('should have false pendingIsEditing', () => {
-      expect(useConnectionStore.getState().pendingIsEditing).toBe(false)
-    })
-
-    it('should have false closeConnectionDialog', () => {
-      expect(useConnectionStore.getState().closeConnectionDialog).toBe(false)
-    })
-
-    it('should have sortOrder as none', () => {
-      expect(useConnectionStore.getState().sortOrder).toBe(SORT_ORDER.NONE)
+    it('should start with empty defaults', () => {
+      expect(useConnectionStore.getState()).toMatchObject({
+        connections: [],
+        pendingConnectionConfig: null,
+        pendingIsEditing: false,
+        closeConnectionDialog: false,
+        sortOrder: SORT_ORDER.NONE,
+      })
     })
   })
 
@@ -74,13 +64,6 @@ describe('useConnectionStore', () => {
       expect(id).toBe('conn-1')
       expect(useConnectionStore.getState().connections).toHaveLength(1)
       expect(useConnectionStore.getState().connections[0]).toEqual(config)
-    })
-
-    it('should return the connection id', () => {
-      const config = createConnection({ id: 'my-unique-id' })
-      const id = useConnectionStore.getState().addConnection(config)
-
-      expect(id).toBe('my-unique-id')
     })
 
     it('should add multiple connections', () => {
@@ -432,13 +415,10 @@ describe('useConnectionStore', () => {
   })
 
   describe('setCloseConnectionDialog', () => {
-    it('should set closeConnectionDialog to true', () => {
+    it('should toggle closeConnectionDialog', () => {
       useConnectionStore.getState().setCloseConnectionDialog(true)
       expect(useConnectionStore.getState().closeConnectionDialog).toBe(true)
-    })
 
-    it('should set closeConnectionDialog to false', () => {
-      useConnectionStore.getState().setCloseConnectionDialog(true)
       useConnectionStore.getState().setCloseConnectionDialog(false)
       expect(useConnectionStore.getState().closeConnectionDialog).toBe(false)
     })

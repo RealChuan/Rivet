@@ -21,7 +21,12 @@ const VARIANT_CLASS: Record<IconButtonVariant, string> = {
   close: 'text-text-muted hover:bg-danger hover:text-white',
 }
 
-interface IconButtonProps {
+type NativeButtonProps = Omit<
+  React.ComponentPropsWithoutRef<'button'>,
+  'aria-label' | 'children' | 'className' | 'disabled' | 'onClick' | 'title' | 'type'
+>
+
+interface IconButtonProps extends NativeButtonProps {
   onClick: () => void
   /** tooltip 文案，同时作为缺省的无障碍名 */
   label: string
@@ -33,6 +38,9 @@ interface IconButtonProps {
   disabled?: boolean
   testId?: string
   className?: string
+  /** 外层使用统一 Tooltip 时关闭原生 title，避免双层提示。 */
+  nativeTitle?: boolean
+  ref?: React.Ref<HTMLButtonElement>
   children: React.ReactNode
 }
 
@@ -46,15 +54,20 @@ export const IconButton = ({
   disabled,
   testId,
   className,
+  nativeTitle = true,
+  ref,
   children,
+  ...props
 }: IconButtonProps) => (
   <button
-    type="button"
+    ref={ref}
+    {...props}
     {...(testId ? { 'data-testid': testId } : {})}
     {...(isActive === undefined ? {} : { 'aria-pressed': isActive })}
+    type="button"
     onClick={onClick}
     disabled={disabled}
-    title={label}
+    {...(nativeTitle ? { title: label } : {})}
     aria-label={ariaLabel ?? label}
     className={cn(
       'flex items-center justify-center shrink-0 rounded-md border-none bg-transparent',

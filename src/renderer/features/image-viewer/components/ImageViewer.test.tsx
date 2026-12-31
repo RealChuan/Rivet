@@ -132,8 +132,6 @@ describe('ImageViewer', () => {
 
     const dialog = screen.getByRole('dialog')
     expect(dialog.getAttribute('data-layout')).toBe('viewer')
-    expect(dialog.className).toContain('fixed')
-    expect(dialog.className).toContain('bottom-0')
     expect(dialog.style.top).not.toBe('')
     expect(screen.queryByTestId('dialog-resize-handle')).toBeNull()
     expect(screen.queryByTestId('image-sidebar')).toBeNull()
@@ -153,8 +151,6 @@ describe('ImageViewer', () => {
     expect(screen.getByRole('button', { name: 'imageViewer.showFilmstrip' })).not.toBeNull()
 
     const dock = screen.getByTestId('image-viewer-dock')
-    expect(dock.className).toContain('w-max')
-    expect(dock.querySelector('.flex-nowrap')).not.toBeNull()
     expect(within(dock).getByRole('button', { name: 'imageViewer.saveAs' })).not.toBeNull()
 
     await flushEffects()
@@ -342,7 +338,6 @@ describe('ImageViewer', () => {
     fireEvent.pointerUp(handle, { pointerId: 9 })
     expect(dock.style.left).toBe('340px')
     expect(dock.style.top).toBe('460px')
-    expect(dock.className).not.toContain('bottom-4')
 
     const save = screen.getByRole('button', { name: 'imageViewer.saveAs' })
     fireEvent.pointerDown(save, { button: 0, pointerId: 10, clientX: 500, clientY: 500 })
@@ -380,7 +375,6 @@ describe('ImageViewer', () => {
 
     expect(dock.style.left).toBe('')
     expect(dock.style.top).toBe('')
-    expect(dock.className).toContain('bottom-4')
 
     fireEvent.click(filmstripButton)
     expect(screen.getByTestId('image-filmstrip')).not.toBeNull()

@@ -1,18 +1,21 @@
-import { FILE_TYPE, ROOT_PATH } from '@shared/constants/index.js'
+import { FILE_TYPE } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
-import { getParentPath } from '@shared/utils/index.js'
+import {
+  parentDirectoryOf,
+  useDirectoryNavigationCommand,
+} from './use-directory-navigation-command.js'
 
 export const useDirectoryNavigation = (
   sessionId: string,
   currentPath: string,
-  updateCurrentPath: (sessionId: string, path: string) => void,
-  refreshCurrentDirectory: (sessionId: string) => Promise<void>,
   onNavigateComplete?: () => void,
 ) => {
+  const { navigate } = useDirectoryNavigationCommand()
+
   const handleNavigate = async (path: string) => {
-    updateCurrentPath(sessionId, path)
+    const pending = navigate(sessionId, path)
     onNavigateComplete?.()
-    await refreshCurrentDirectory(sessionId)
+    await pending
   }
 
   const handleDoubleClick = (file: FileInfo) => {
@@ -22,8 +25,9 @@ export const useDirectoryNavigation = (
   }
 
   const handleParentDirectory = () => {
-    if (currentPath === ROOT_PATH) return
-    void handleNavigate(getParentPath(currentPath))
+    const parent = parentDirectoryOf(currentPath)
+    if (parent === null) return
+    void handleNavigate(parent)
   }
 
   return {

@@ -1,18 +1,16 @@
 export { ConflictDialog } from './components/ConflictDialog.js'
+export { FileDetails } from './components/FileDetails.js'
+export { FileDetailsHeader } from './components/FileDetailsHeader.js'
 export { FileExplorerBreadcrumb } from './components/FileExplorerBreadcrumb.js'
 export { FileExplorerContainer } from './components/FileExplorerContainer.js'
 export { FileExplorerContextMenu } from './components/FileExplorerContextMenu.js'
 export { FileExplorerNavigation } from './components/FileExplorerNavigation.js'
 export { FileExplorerStatusBar } from './components/FileExplorerStatusBar.js'
-export { FileGrid } from './components/FileGrid.js'
-export { FileList } from './components/FileList.js'
-export { FileListHeader } from './components/FileListHeader.js'
-export {
-  FileExplorerListEmpty,
-  FileExplorerListError,
-  FileExplorerListLoading,
-} from './components/FileListStates.js'
+export { FileIcons } from './components/FileIcons.js'
+export { FileSortControls } from './components/FileSortControls.js'
 export { FileView } from './components/FileView.js'
+export { FileViewControls } from './components/FileViewControls.js'
+export { FileViewEmpty, FileViewError, FileViewLoading } from './components/FileViewStates.js'
 export { ParentDirectoryButton } from './components/ParentDirectoryButton.js'
 export { TargetFolderDialog } from './components/TargetFolderDialog.js'
 export * from './hooks/index.js'

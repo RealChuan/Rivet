@@ -7,9 +7,11 @@
     },
     "bookmarks": {
       "add": "添加到书签",
+      "addCurrent": "将当前目录加入书签",
       "empty": "还没有书签",
-      "hint": "在文件夹上右键即可添加书签",
+      "hint": "右键文件夹，或在这里加入当前目录",
       "remove": "从书签移除",
+      "removeCurrent": "移除当前目录书签",
       "title": "书签"
     },
     "common": {
@@ -52,11 +54,13 @@
     },
     "connection": {
       "cancelConnect": "取消连接",
+      "collapseSidebar": "收起侧栏",
       "connect": "连接",
       "connecting": "正在连接 {{host}}…",
       "connections": "连接列表",
       "disconnect": "断开连接",
       "edit": "编辑",
+      "expandSidebar": "展开侧栏",
       "moreActions": "更多操作",
       "newConnection": "新建连接",
       "newConnectionHint": "创建您的第一个连接",
@@ -244,6 +248,7 @@
       "editAddress": "编辑路径",
       "empty": "空目录",
       "error": "加载失败",
+      "errorHint": "请检查网络连接或稍后重试",
       "filteredCount": "匹配 {{count}} 项 / 共 {{total}} 项",
       "filterPlaceholder": "过滤当前目录",
       "forward": "前进",
@@ -257,18 +262,19 @@
       "notDirectory": "该路径不是目录",
       "owner": "所有者",
       "parentDirectory": "上级目录",
+      "pathSuggestions": "路径建议",
       "permissions": "权限",
+      "recentPaths": "最近访问",
       "reconnectHint": "点击重新连接",
       "retry": "重试",
       "selectedCount": "已选 {{count}} 项 / 共 {{total}} 项",
       "selectedFolders": "{{count}} 个文件夹",
+      "singleModifiedAt": "修改于 {{date}}",
       "size": "大小",
       "totalCount": "共 {{count}} 项",
-      "truncated": "目录条目超过 {{limit}}，仅显示前 {{limit}} 项",
+      "truncated": "已加载前 {{limit}} 项，可能还有更多；排序与过滤仅作用于已加载的 {{limit}} 项",
       "type": "类型",
-      "typeFilter": "按类型筛选",
-      "viewGrid": "宫格视图",
-      "viewList": "列表视图"
+      "typeFilter": "按类型筛选"
     },
     "fileKind": {
       "archive": "压缩包",
@@ -288,6 +294,50 @@
       "spreadsheet": "表格",
       "subtitle": "字幕",
       "video": "视频"
+    },
+    "fileView": {
+      "densityComfortable": "宽松",
+      "densityCompact": "紧凑",
+      "densityStandard": "标准",
+      "foldersAlwaysFirst": "永远在最前面",
+      "foldersFollow": "跟随排序",
+      "foldersMixed": "混在一起",
+      "foldersTitle": "文件夹",
+      "groupBy": "分组依据",
+      "groupFuture": "未来",
+      "groupLastMonth": "上个月",
+      "groupLastWeek": "上周",
+      "groupNone": "不分组",
+      "groupOther": "其他",
+      "groupSameAsSort": "与排序相同",
+      "groupThisMonth": "本月早些时候",
+      "groupThisWeek": "本周早些时候",
+      "groupThisYear": "今年早些时候",
+      "groupToday": "今天",
+      "groupToggle": "分组 {{label}}，共 {{count}} 项",
+      "groupYear": "{{year}}年",
+      "groupYesterday": "昨天",
+      "iconSizeLarge": "大",
+      "iconSizeMedium": "中",
+      "iconSizeSmall": "小",
+      "iconSizeTitle": "图标大小",
+      "layout": "布局",
+      "layoutDetails": "详细信息",
+      "layoutIcons": "图标",
+      "listDensity": "列表密度",
+      "options": "视图选项",
+      "showHidden": "显示隐藏的项目",
+      "sizeEmpty": "空（0 KB）",
+      "sizeGigantic": "巨大（超过 4 GB）",
+      "sizeHuge": "特大（1 – 4 GB）",
+      "sizeLarge": "大（128 MB – 1 GB）",
+      "sizeMedium": "中（1 – 128 MB）",
+      "sizeSmall": "小（16 KB – 1 MB）",
+      "sizeTiny": "微小（0 – 16 KB）",
+      "sort": "排序",
+      "sortBy": "排序方式",
+      "sortDirection": "排序方向",
+      "unknownDate": "未知"
     },
     "hostKey": {
       "algorithm": "密钥算法",
@@ -425,10 +475,6 @@
         "tray": "最小化到托盘"
       },
       "general": "通用",
-      "hiddenFiles": {
-        "hint": "名字以 . 开头的文件与目录",
-        "label": "显示隐藏文件"
-      },
       "log": {
         "dir": "日志位置",
         "open": "打开所在位置"
@@ -516,7 +562,6 @@
       "title": "终端"
     },
     "textInputDialog": {
-      "folderNamePlaceholder": "文件夹名称",
       "newFolderPlaceholder": "输入文件夹名称",
       "newNamePlaceholder": "新名称"
     },

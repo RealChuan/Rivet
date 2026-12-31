@@ -1,23 +1,20 @@
 import { ChevronLeft, ChevronRight, FolderPlus } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FILE_TYPE, ROOT_PATH, TOAST_TYPE, DIALOG_SIZE } from '@shared/constants/index.js'
+import { DIALOG_SIZE, FILE_TYPE, ROOT_PATH, ROW_DENSITY } from '@shared/constants/index.js'
 import { type FileInfo } from '@shared/types/index.js'
 import { getParentPath } from '@shared/utils/index.js'
-import { protocolApi } from '../../../api/protocol.js'
 import { FileIcon } from '../../../components/common/index.js'
 import TextInputDialog from '../../../components/common/TextInputDialog.js'
 import Button from '../../../components/ui/Button.js'
 import { DialogHeader } from '../../../components/ui/DialogFrame.js'
 import GlassDialog from '../../../components/ui/GlassDialog.js'
-import { resolveErrorMessage } from '../../../i18n/error-message.js'
-import { useUiStore } from '../../../stores/index.js'
+import { useVirtualRows } from '../../../hooks/use-virtual-rows.js'
 import { cn } from '../../../utils/index.js'
-import { useDirectoryInvalidation } from '../hooks/use-directory-invalidation.js'
 import { useDirectoryList } from '../hooks/use-directory-list.js'
-import { useElementWidth } from '../hooks/use-element-width.js'
-import { useVirtualRows } from '../hooks/use-virtual-rows.js'
-import { computeFileViewLayout, FILE_LIST_ROW_HEIGHT } from '../virtualization/layout.js'
+import { useFolderCreation } from '../hooks/use-folder-creation.js'
+import { directoryEntryOf } from '../utils/directory-entry.js'
+import { DETAILS_ROW_HEIGHT } from '../virtualization/layout.js'
 import FileExplorerBreadcrumb from './FileExplorerBreadcrumb.js'
 
 interface TargetFolderDialogProps {
@@ -38,13 +35,12 @@ export const TargetFolderDialog = ({
   sessionId,
 }: TargetFolderDialogProps) => {
   const { t } = useTranslation()
-  const addToast = useUiStore((state) => state.addToast)
   const [currentPath, setCurrentPath] = useState(ROOT_PATH)
   const [selectedFolder, setSelectedFolder] = useState<FolderItem | null>(null)
   const [newFolderDialogOpen, setNewFolderDialogOpen] = useState(false)
 
   const { files, isLoading } = useDirectoryList(open ? sessionId : '', currentPath)
-  const { invalidatePath } = useDirectoryInvalidation()
+  const { handleCreateFolder } = useFolderCreation(sessionId)
 
   const folders: FolderItem[] = files
     .filter((file) => file.type === FILE_TYPE.DIRECTORY)
@@ -52,29 +48,18 @@ export const TargetFolderDialog = ({
     .sort((a, b) => a.name.localeCompare(b.name))
 
   const parentItem: FolderItem = {
+    ...directoryEntryOf(getParentPath(currentPath)),
     name: '..',
-    type: FILE_TYPE.DIRECTORY,
     isParent: true,
-    size: 0,
-    modifyTime: 0,
-    permissions: '',
-    owner: '',
-    absolutePath: getParentPath(currentPath),
-    isHidden: false,
   }
 
   const allItems: FolderItem[] = currentPath !== ROOT_PATH ? [parentItem, ...folders] : folders
 
   const scrollRef = useRef<HTMLDivElement>(null)
-  const containerWidth = useElementWidth(scrollRef)
-  const layout = computeFileViewLayout({
-    entryCount: allItems.length,
-    mode: 'list',
-    containerWidth,
-  })
+  const rowHeight = DETAILS_ROW_HEIGHT[ROW_DENSITY.STANDARD]
   const virtualRows = useVirtualRows({
-    rowCount: layout.rowCount,
-    rowHeight: FILE_LIST_ROW_HEIGHT,
+    rowCount: allItems.length,
+    rowHeight,
     scrollRef,
   })
 
@@ -95,34 +80,11 @@ export const TargetFolderDialog = ({
   }
 
   const handleNewFolder = async (folderName: string) => {
-    const newFolderPath =
-      currentPath === ROOT_PATH ? `/${folderName}` : `${currentPath}/${folderName}`
-
-    try {
-      await protocolApi.mkdir(sessionId, newFolderPath)
-    } catch (error) {
-      addToast({
-        type: TOAST_TYPE.ERROR,
-        message: `${t(($) => $.toast.createFolderFailed)}: ${resolveErrorMessage(t, error)}`,
-      })
-      return
-    }
-
-    addToast({ type: TOAST_TYPE.SUCCESS, message: t(($) => $.toast.createFolderSuccess) })
-    await invalidatePath(sessionId, currentPath)
+    await handleCreateFolder(currentPath, folderName)
   }
 
   const handleConfirm = () => {
-    const targetDir: FileInfo = selectedFolder ?? {
-      name: currentPath === ROOT_PATH ? ROOT_PATH : (currentPath.split('/').pop() ?? ''),
-      type: FILE_TYPE.DIRECTORY,
-      size: 0,
-      modifyTime: 0,
-      permissions: '',
-      owner: '',
-      absolutePath: currentPath,
-      isHidden: false,
-    }
+    const targetDir: FileInfo = selectedFolder ?? directoryEntryOf(currentPath)
     void onConfirm(targetDir)
   }
 
@@ -182,11 +144,7 @@ export const TargetFolderDialog = ({
           <DialogHeader title={t(($) => $.targetFolderDialog.title)} onClose={onClose} />
 
           <div className="pb-3 border-b border-border mb-3 shrink-0">
-            <FileExplorerBreadcrumb
-              path={currentPath}
-              sessionId={sessionId}
-              onNavigate={handleBreadcrumbNavigate}
-            />
+            <FileExplorerBreadcrumb path={currentPath} onNavigate={handleBreadcrumbNavigate} />
           </div>
 
           <div className="flex-1 min-h-10">
@@ -202,7 +160,7 @@ export const TargetFolderDialog = ({
               </div>
             ) : (
               <div ref={scrollRef} className="h-full overflow-auto">
-                <div style={{ height: layout.totalSize, position: 'relative' }}>
+                <div style={{ height: allItems.length * rowHeight, position: 'relative' }}>
                   {virtualRows.map((row) => {
                     const item = allItems[row.index]
                     if (!item) return null
@@ -214,7 +172,7 @@ export const TargetFolderDialog = ({
                           top: 0,
                           left: 0,
                           right: 0,
-                          height: FILE_LIST_ROW_HEIGHT,
+                          height: rowHeight,
                           transform: `translateY(${row.start}px)`,
                         }}
                       >
@@ -267,7 +225,7 @@ export const TargetFolderDialog = ({
         onSubmit={(name) => void handleNewFolder(name)}
         title={t(($) => $.file.action.newFolder)}
         placeholder={t(($) => $.textInputDialog.newFolderPlaceholder)}
-        submitText={t(($) => $.common.action.confirm)}
+        submitText={t(($) => $.common.action.create)}
       />
     </>
   )

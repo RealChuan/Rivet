@@ -1,6 +1,10 @@
 import path from 'node:path'
 import { ERROR_CODE } from '@shared/constants/index.js'
-import { knownHostsFileSchema, type KnownHostsFile } from '@shared/schemas/config.js'
+import {
+  KNOWN_HOSTS_SCHEMA_VERSION,
+  knownHostsFileSchema,
+  type KnownHostsFile,
+} from '@shared/schemas/config.js'
 import {
   createErrorInfo,
   err,
@@ -30,7 +34,7 @@ export function initializeKnownHosts(baseDir: string): void {
   knownHostsStore = new JsonStore<KnownHostsFile>({
     filePath: path.join(baseDir, 'known-hosts.json'),
     schema: knownHostsFileSchema,
-    createDefault: () => ({ schemaVersion: 1, hosts: [] }),
+    createDefault: () => ({ schemaVersion: KNOWN_HOSTS_SCHEMA_VERSION, hosts: [] }),
   })
 }
 

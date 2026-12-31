@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ErrorInfo, FolderStatsProgress } from '@shared/types/index.js'
 import { ERROR_CODE } from '@shared/constants/index.js'
-import { toAppError } from '@shared/domain/error.js'
 import { protocolApi } from '../../../api/protocol.js'
+import { toErrorInfo } from '../utils/file-operation-outcome.js'
 
 interface UseFolderStatsOptions {
   sessionId: string
@@ -39,7 +39,7 @@ export function useFolderStats({
     updateCalculating(true)
 
     void protocolApi.calculateFolderStats(sessionId, path).catch((cause: unknown) => {
-      setError(toAppError(cause, ERROR_CODE.LIST_ERROR))
+      setError(toErrorInfo(cause, ERROR_CODE.LIST_ERROR))
       updateCalculating(false)
     })
   }, [path, sessionId, updateCalculating])

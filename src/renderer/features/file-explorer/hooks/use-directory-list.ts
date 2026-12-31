@@ -1,4 +1,4 @@
-import { keepPreviousData, useIsFetching, useQuery } from '@tanstack/react-query'
+import { useIsFetching, useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 import type { FileInfo } from '@shared/types/index.js'
 import { protocolApi } from '../../../api/protocol.js'
@@ -13,8 +13,10 @@ export interface DirectoryListResult {
   refetch: () => Promise<void>
 }
 
+const EMPTY_FILES: FileInfo[] = []
+
 const EMPTY: DirectoryListResult = {
-  files: [],
+  files: EMPTY_FILES,
   isLoading: false,
   isFetching: false,
   error: null,
@@ -48,7 +50,6 @@ export function useDirectoryList(
       return files
     },
     enabled,
-    placeholderData: keepPreviousData,
     select: sanitizeFiles,
   })
 
@@ -57,7 +58,8 @@ export function useDirectoryList(
   }
 
   return {
-    files: query.data ?? [],
+    // 加载中必须复用同一空数组：下游行模型按引用 memo，每次返回新 [] 会触发虚拟化重排循环。
+    files: query.data ?? EMPTY_FILES,
     isLoading: query.isPending,
     isFetching: query.isFetching,
     error: query.error,

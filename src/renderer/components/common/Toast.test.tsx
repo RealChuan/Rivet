@@ -15,26 +15,10 @@ describe('Toast component', () => {
     }
   })
 
-  it('should export Toast component', () => {
-    expect(typeof Toast).toBe('function')
-  })
-
   it('renders toast message from store', async () => {
     useUiStore.getState().addToast({ type: 'success', message: '已保存文件' })
     render(<Toast />)
     expect(await screen.findByText('已保存文件')).toBeTruthy()
-  })
-
-  it.each([
-    ['success', 'bg-toast-success'],
-    ['error', 'bg-toast-error'],
-    ['info', 'bg-toast-info'],
-    ['warning', 'bg-toast-warning'],
-  ] as const)('applies %s background class to toast root', async (type, bgClass) => {
-    useUiStore.getState().addToast({ type, message: `${type}-toast` })
-    render(<Toast />)
-    const li = await screen.findByRole('listitem')
-    expect(li.className).toContain(bgClass)
   })
 
   it('provides role=status announcer for screen readers', async () => {

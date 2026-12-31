@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
+import type { FileInfo } from '@shared/types/index.js'
 import { PROTOCOL, type ProtocolType } from '@shared/constants/index.js'
-import { formatFileSize } from '@shared/utils/index.js'
+import { formatDate, formatFileSize } from '@shared/utils/index.js'
 import ParentDirectoryButton from './ParentDirectoryButton.js'
 import { SystemInfoPanel } from './SystemInfoPanel.js'
 
@@ -13,6 +14,8 @@ interface FileExplorerStatusBarProps {
   selectedSize: number
   /** 已选文件夹数量；不做递归统计 */
   selectedFolderCount: number
+  /** 仅选中一个条目时传入，用于展示已加载的修改时间。 */
+  singleSelection?: FileInfo | undefined
   /** 过滤后可见条目数 */
   visibleCount: number
   /** 当前目录已列出的条目数（受列举上限截断） */
@@ -23,13 +26,14 @@ interface FileExplorerStatusBarProps {
   protocol?: ProtocolType | undefined
 }
 
-/** 底部状态条：左侧上级目录与系统信息入口，右侧已选/匹配/总数。列表与宫格共用，高度固定。 */
+/** 底部状态条：左侧上级目录与系统信息入口，右侧已选/匹配/总数。详细信息与图标布局共用，高度固定。 */
 export const FileExplorerStatusBar = ({
   currentPath,
   onNavigate,
   selectedCount,
   selectedSize,
   selectedFolderCount,
+  singleSelection,
   visibleCount,
   listedCount,
   isFiltering,
@@ -49,9 +53,20 @@ export const FileExplorerStatusBar = ({
           <SystemInfoPanel sessionId={sessionId} currentPath={currentPath} />
         </>
       )}
+      <span className="flex-1" />
+      {singleSelection && (
+        <span
+          data-testid="file-explorer-single-meta"
+          className="min-w-0 truncate text-xs text-text-muted tabular-nums"
+        >
+          {t(($) => $.fileExplorerList.singleModifiedAt, {
+            date: formatDate(singleSelection.modifyTime, i18n.language),
+          })}
+        </span>
+      )}
       <span
         data-testid="file-explorer-count"
-        className="ml-auto text-xs text-text-muted tabular-nums whitespace-nowrap"
+        className="text-xs text-text-muted tabular-nums whitespace-nowrap"
       >
         {selectedCount > 0 ? (
           <>

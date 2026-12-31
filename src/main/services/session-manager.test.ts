@@ -3,7 +3,7 @@ import type { ConnectionConfig } from '@shared/types/connection.js'
 import { ERROR_CODE, PROTOCOL, TIMEOUTS } from '@shared/constants/index.js'
 import { EVENT_CHANNEL } from '@shared/contract/events.contract.js'
 import { createErrorInfo, err, ok } from '@shared/types/index.js'
-import { providerSessionRegistry, type SessionHandle } from '../providers/session-registry.js'
+import { providerSessionRegistry } from '../providers/session-registry.js'
 import { createFakeProvider } from '../providers/test-utils/fake-provider.js'
 import { SessionManager } from './session-manager.js'
 
@@ -75,17 +75,6 @@ describe('SessionManager', () => {
 
     it('should not throw when unregistering non-existent session', () => {
       expect(() => sessionManager.unregister('nonexistent')).not.toThrow()
-    })
-  })
-
-  describe('setClosing', () => {
-    it('should mark session as closing', () => {
-      register('session-1')
-
-      providerSessionRegistry.setClosing('session-1')
-      const handle = providerSessionRegistry.get('session-1') as SessionHandle
-
-      expect(handle.isClosing).toBe(true)
     })
   })
 

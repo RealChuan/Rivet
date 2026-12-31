@@ -32,9 +32,9 @@ interface ConflictDialogProps {
     targetDir?: FileInfo | null,
   ) => void | Promise<void>
   conflicts: ConflictItem[]
-  operation?: CopyMoveOperation
-  files?: FileInfo[]
-  targetDir?: FileInfo | null
+  operation?: CopyMoveOperation | undefined
+  files?: FileInfo[] | undefined
+  targetDir?: FileInfo | null | undefined
 }
 
 export const ConflictDialog = ({

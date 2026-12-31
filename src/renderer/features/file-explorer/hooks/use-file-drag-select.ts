@@ -1,8 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 
-import type { FileInfo } from '@shared/types/index.js'
 import { FILE_DATA_SELECTOR } from '../utils/data-attributes.js'
-import { computeDragSelectionIndices } from '../virtualization/layout.js'
+import { selectPathsInRows, type DragSelectRow } from '../virtualization/layout.js'
 
 interface Point {
   x: number
@@ -10,10 +9,8 @@ interface Point {
 }
 
 interface UseFileDragSelectOptions {
-  entries: FileInfo[]
-  columns: number
-  cellWidth: number
-  rowHeight: number
+  rows: readonly DragSelectRow[]
+  contentHeight: number
   scrollContainerRef: React.RefObject<HTMLElement | null>
   onDragStart?: () => void
   onDragSelect?: (paths: string[]) => void
@@ -30,15 +27,6 @@ interface UseFileDragSelectReturn {
 const SCROLL_ZONE_SIZE = 40
 const MAX_SCROLL_SPEED = 15
 const MIN_DRAG_DISTANCE = 5
-
-function getRowCount(entryCount: number, columns: number): number {
-  return Math.ceil(entryCount / Math.max(1, columns))
-}
-
-/** Max Y in content coords: rows total height or container visible height, whichever is larger */
-function getMaxContentY(rows: number, rowHeight: number, containerHeight: number): number {
-  return Math.max(rows * rowHeight, containerHeight)
-}
 
 function readScrollOffset(container: HTMLElement): Point {
   return { x: container.scrollLeft, y: container.scrollTop }
@@ -75,28 +63,8 @@ function dragDistance(a: Point, b: Point): number {
   return Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2)
 }
 
-function selectPaths(
-  dragStart: Point,
-  dragEnd: Point,
-  options: { entries: FileInfo[]; columns: number; cellWidth: number; rowHeight: number },
-): string[] {
-  const indices = computeDragSelectionIndices({
-    start: dragStart,
-    end: dragEnd,
-    rowHeight: options.rowHeight,
-    cellWidth: options.cellWidth,
-    columns: options.columns,
-    entryCount: options.entries.length,
-  })
-
-  return indices
-    .map((index) => options.entries[index]?.absolutePath)
-    .filter((path): path is string => path !== undefined)
-}
-
 export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDragSelectReturn {
-  const { entries, columns, cellWidth, rowHeight, scrollContainerRef, onDragStart, onDragSelect } =
-    options
+  const { rows, contentHeight, scrollContainerRef, onDragStart, onDragSelect } = options
 
   const [isDragging, setIsDragging] = useState(false)
   const [hasStartedDrag, setHasStartedDrag] = useState(false)
@@ -110,8 +78,8 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
   const hasStartedDragRef = useRef(hasStartedDrag)
   const dragStartRef = useRef(dragStart)
   const dragEndRef = useRef(dragEnd)
-  const entriesRef = useRef<FileInfo[]>(entries)
-  const geometryRef = useRef({ columns, cellWidth, rowHeight })
+  const rowsRef = useRef<readonly DragSelectRow[]>(rows)
+  const contentHeightRef = useRef(contentHeight)
   const lastMouseClientRef = useRef<Point>({ x: 0, y: 0 })
   const scrollRafRef = useRef<number | null>(null)
 
@@ -133,8 +101,7 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
     if (!scrollContainer) return
     if (isOnScrollbar(e.clientX, e.clientY, scrollContainer)) return
 
-    const rows = getRowCount(entries.length, columns)
-    const maxY = getMaxContentY(rows, rowHeight, scrollContainer.clientHeight)
+    const maxY = Math.max(contentHeight, scrollContainer.clientHeight)
     const scroll = readScrollOffset(scrollContainer)
     const point = clientToContent(e.clientX, e.clientY, scrollContainer, maxY, scroll)
 
@@ -149,8 +116,8 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
     hasStartedDragRef.current = false
     dragStartRef.current = point
     dragEndRef.current = point
-    entriesRef.current = entries
-    geometryRef.current = { columns, cellWidth, rowHeight }
+    rowsRef.current = rows
+    contentHeightRef.current = contentHeight
     lastMouseClientRef.current = { x: e.clientX, y: e.clientY }
   }
 
@@ -213,12 +180,7 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
             currentScrollEl.scrollBy(0, clampedDelta)
           }
 
-          const geometry = geometryRef.current
-          const maxY = getMaxContentY(
-            getRowCount(entriesRef.current.length, geometry.columns),
-            geometry.rowHeight,
-            currentScrollEl.clientHeight,
-          )
+          const maxY = Math.max(contentHeightRef.current, currentScrollEl.clientHeight)
           const scroll = readScrollOffset(currentScrollEl)
           const newDragEnd = clientToContent(
             lastMouseClientRef.current.x,
@@ -235,12 +197,7 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
           const currentDragStart = dragStartRef.current
           if (dragDistance(currentDragStart, newDragEnd) >= MIN_DRAG_DISTANCE) {
             setDragSelection(
-              new Set(
-                selectPaths(currentDragStart, newDragEnd, {
-                  entries: entriesRef.current,
-                  ...geometry,
-                }),
-              ),
+              new Set(selectPathsInRows(rowsRef.current, currentDragStart, newDragEnd)),
             )
           }
         }
@@ -255,12 +212,7 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
       if (!isDraggingRef.current || !scrollContainerRef.current) return
 
       const scrollEl = scrollContainerRef.current
-      const geometry = geometryRef.current
-      const maxY = getMaxContentY(
-        getRowCount(entriesRef.current.length, geometry.columns),
-        geometry.rowHeight,
-        scrollEl.clientHeight,
-      )
+      const maxY = Math.max(contentHeightRef.current, scrollEl.clientHeight)
       const scroll = readScrollOffset(scrollEl)
       const point = clientToContent(e.clientX, e.clientY, scrollEl, maxY, scroll)
 
@@ -285,14 +237,7 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
         callDragStart()
       }
 
-      setDragSelection(
-        new Set(
-          selectPaths(currentDragStart, point, {
-            entries: entriesRef.current,
-            ...geometry,
-          }),
-        ),
-      )
+      setDragSelection(new Set(selectPathsInRows(rowsRef.current, currentDragStart, point)))
 
       const rect = scrollEl.getBoundingClientRect()
       const distanceFromTop = e.clientY - rect.top
@@ -318,10 +263,7 @@ export function useFileDragSelect(options: UseFileDragSelectOptions): UseFileDra
         return
       }
 
-      const paths = selectPaths(dragStartRef.current, dragEndRef.current, {
-        entries: entriesRef.current,
-        ...geometryRef.current,
-      })
+      const paths = selectPathsInRows(rowsRef.current, dragStartRef.current, dragEndRef.current)
       callDragSelect(paths)
 
       setDragSelection(new Set())
